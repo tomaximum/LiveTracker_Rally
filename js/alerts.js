@@ -172,6 +172,7 @@ function minDistanceToRoute(p, routePoints) {
 
     let minDist = Infinity;
     for (let i = 0; i < routePoints.length - 1; i++) {
+        if (routePoints[i+1].segmentStart) continue;
         let d = Infinity;
         if (typeof GeoTools !== 'undefined' && typeof GeoTools.pointToSegmentDistance === 'function') {
             d = GeoTools.pointToSegmentDistance(p, routePoints[i], routePoints[i+1]);

@@ -164,7 +164,9 @@ function rebuildGlobalRoute() {
     state.routePoints = [];
     state.waypoints = [];
     for (const gpx of state.loadedGpx.values()) {
-        state.routePoints.push(...gpx.routePoints);
+        for (const point of gpx.routePoints) {
+            state.routePoints.push(point.id === 0 ? {...point, segmentStart:true} : point);
+        }
         state.waypoints.push(...gpx.waypoints);
     }
     updateRouteStats(state.routePoints);
@@ -174,6 +176,7 @@ function updateRouteStats(route) {
     let dist = 0, eleGain = 0;
     if (route && route.length > 1) {
         for (let i = 1; i < route.length; i++) {
+            if (route[i].segmentStart) continue;
             if (typeof haversineDistance === 'function') {
                 dist += haversineDistance(route[i-1], route[i]) / 1000;
             }
@@ -199,7 +202,7 @@ function loadGPX(xmlText, name, id, fromSave = false, color = '#3b82f6', visible
         const parsed = parseGPX(xmlText);
         console.log(`[GPX] Loaded ${name} (${parsed.route.length} pts, ${parsed.waypoints.length} wps)`);
 
-        const latlngs = parsed.route.map(p => [p.lat, p.lng]);
+        const latlngs = parsed.segments.map(seg => seg.map(p => [p.lat, p.lng]));
         const routeLayer = L.polyline(latlngs, {
             color: color || '#3b82f6', weight: 4, opacity: 0.8
         });
@@ -218,14 +221,10 @@ function loadGPX(xmlText, name, id, fromSave = false, color = '#3b82f6', visible
                 stroke: state.settings.showRadii !== false
             }).addTo(wpLayer);
             
-            let popupContent = `<b>#${idx + 1}</b>`;
-            if (wp.name && isNaN(wp.name.trim())) {
-                popupContent = `<b>#${idx + 1} ${wp.name}</b>`;
-            }
-            if (wp.type) popupContent += `<br>${wp.type}`;
-            if (wp.km) popupContent += `<br>${wp.km}`;
-            
-            marker.bindTooltip(popupContent, { 
+            const tooltip = document.createElement('span');
+            tooltip.style.whiteSpace = 'pre-line';
+            tooltip.textContent = ['#' + (idx+1), wp.name, wp.type, wp.km].filter(Boolean).join('\n');
+            marker.bindTooltip(tooltip, { 
                 permanent: true, 
                 direction: 'top', 
                 className: 'wp-label' 
@@ -244,8 +243,11 @@ function loadGPX(xmlText, name, id, fromSave = false, color = '#3b82f6', visible
 
         rebuildGlobalRoute();
         
-        if (routeLayer.getBounds) {
+        if (routeLayer.getBounds().isValid()) {
             state.map.fitBounds(routeLayer.getBounds(), { padding: [40, 40] });
+        } else if (parsed.waypoints.length) {
+            state.map.fitBounds(parsed.waypoints.map(w => [w.lat,w.lng]), {maxZoom:16});
+        
         }
         
         if (!fromSave) {
@@ -1720,4 +1722,3 @@ async function sendSafetyAlert(message) {
         return false;
     }
 }
-

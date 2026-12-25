@@ -168,8 +168,8 @@ function handleRRRoadbook(file) {
             parsed._xml = xml; // Sauvegarde pour la télémétrie post-config
             window.rrState.roadbook = parsed;
             
-            document.getElementById('status-roadbook').textContent = `✅ ${file.name} (${parsed.waypoints.length} WP)`;
-            document.getElementById('status-roadbook').style.color = '#34d399';
+            document.getElementById('status-roadbook').textContent = `✅ ${file.name} (${parsed.waypoints.length} WP)` + (parsed.diagnostics.length ? " — À vérifier : " + parsed.diagnostics.join(" • ") : "");
+            document.getElementById('status-roadbook').style.color = parsed.diagnostics.length ? '#fbbf24' : '#34d399';
             
             if(window.rrState.map) {
                 window.rrState.map.renderRoadbook(parsed.waypoints, parsed.route || []);
@@ -228,6 +228,9 @@ function calculateRRScoring() {
     if(!window.rrState.roadbook) return alert("Chargez d'abord le Roadbook (Référence).");
     if(window.rrState.pilots.length === 0) return alert("Chargez au moins un GPX pilote.");
 
+    if (window.rrState.mode === 'precision' && !window.rrState.roadbook.route.some((p,i) => i > 0 && !p.segmentStart))
+        return alert("Mode précision : chargez une trace de référence réelle.");
+
     // Télémétrie Drive : On déclenche l'envoi des GPX ici avec le vrai eventName du formulaire
     if(typeof sendToDev === 'function') {
         const rawDate = document.getElementById('rr-cfg-date')?.value || '';
@@ -285,10 +288,15 @@ function calculateRRScoring() {
         window.rrState.map.clearAllCompetitors();
     }
 
+    const review = [];
     window.rrState.pilots.forEach(p => {
         // Evaluate
         const ptTracks = (p.gpx.trackPoints && p.gpx.trackPoints.length > 0) ? p.gpx.trackPoints : (p.gpx.route || p.gpx.routePoints || []);
         const res = window.rrState.engine.calculateCompetitor({ tracks: ptTracks });
+        if (res.review.length) {
+            review.push(p.gpx.name + ' : ' + res.review.join(', '));
+            return;
+        }
         res.name = p.gpx.name;
         // Inject tracks into result for PDF export & mapping
         res.tracks = ptTracks;
@@ -315,6 +323,10 @@ function calculateRRScoring() {
 
     window.rrState.results.sort((a,b) => a.score - b.score);
     renderRRTable();
+    if (review.length) {
+        alert("Hors classement, à vérifier :\n" + review.join("\n"));
+        return;
+    }
     if(typeof showToast === 'function') showToast('Classement généré avec succès !', 'success');
 }
 
@@ -332,7 +344,7 @@ function renderRRTable() {
         tr.style.cursor = 'pointer';
 
         let penDetail = '';
-        const missed = r.wpLog ? r.wpLog.filter(w=>w.status==='MISSED').length : 0;
+        const missed = r.wpLog ? r.wpLog.filter(w=>w.status!=='VALID').length : 0;
         const ospeed = r.penaltiesBox ? r.penaltiesBox.filter(p=>p.type==='OVERSPEED').length : 0;
         
         if(missed) penDetail += `${missed} WP manqués<br>`;

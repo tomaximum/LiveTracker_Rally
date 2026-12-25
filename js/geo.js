@@ -2,11 +2,30 @@
 
 window.haversineDistance = function(p1, p2) {
     if (!p1 || !p2) return 0;
-    return GeoTools.distance(p1.lat, p1.lng || p1.lon, p2.lat, p2.lng || p2.lon);
+    return GeoTools.distance(p1.lat, p1.lng ?? p1.lon, p2.lat, p2.lng ?? p2.lon);
 };
 class GeoTools {
     static _getLon(p) { return p.lon !== undefined ? p.lon : p.lng; }
     static _getLat(p) { return p.lat; }
+
+    // Intersection segment / disque en projection locale. Le premier point
+    // déjà dans le disque compte à son propre instant.
+    static entryFraction(w, a, b) {
+        const scale = 6371000 * Math.PI / 180;
+        const lonScale = scale * Math.cos(w.lat * Math.PI / 180);
+        const x = (this._getLon(a) - this._getLon(w)) * lonScale;
+        const y = (a.lat - w.lat) * scale;
+        const dx = (this._getLon(b) - this._getLon(a)) * lonScale;
+        const dy = (b.lat - a.lat) * scale;
+        const c = x*x + y*y - w.clear*w.clear;
+        if (c <= 0) return 0;
+        const aa = dx*dx + dy*dy;
+        const h = x*dx + y*dy;
+        const disc = h*h - aa*c;
+        if (!aa || disc < 0 || h >= 0) return null;
+        const t = c / (-h + Math.sqrt(disc));
+        return t <= 1 ? t : null;
+    }
 
     /**
      * Calcule la distance en mètres entre deux coordonnées géographiques
@@ -31,7 +50,7 @@ class GeoTools {
      * Calcule la vitesse en km/h entre deux points horaires
      */
     static speed(pt1, pt2) {
-        if (!pt1.time || !pt2.time || pt1.time === pt2.time) return 0;
+        if (!Number.isFinite(pt1.time) || !Number.isFinite(pt2.time) || pt1.time === pt2.time) return 0;
         const d = this.distance(pt1.lat, this._getLon(pt1), pt2.lat, this._getLon(pt2));
         const t = Math.abs(pt2.time - pt1.time) / 1000;
         return (d / t) * 3.6;
@@ -89,4 +108,3 @@ class GeoTools {
         }
     }
 }
-

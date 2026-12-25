@@ -8,6 +8,7 @@ class ScoringEngine {
 
     getMissedWptPenalty(type) {
         let t = type ? type.toLowerCase() : '';
+        if (t === 'checkpoint' && this.config.wptPenalties.cp !== undefined) t = 'cp';
         if (this.config.wptPenalties[t] !== undefined) {
             return this.config.wptPenalties[t];
         }
@@ -57,8 +58,8 @@ class ScoringEngine {
         
         // Status vars
         let inSpecial = false;
-        let inDZ = false;
-        let currentSpeedLimit = this.config.speedLimit;
+        let zoneLimit = null;
+        let neutralLimit = null;
         
         let inNeutral = false;
         let neutralStartPt = null;
@@ -71,19 +72,12 @@ class ScoringEngine {
         // trackPoints contient uniquement les trkpt AVEC timestamp (traces pilotes)
         // routePoints (= this.roadbook.route) contient les trkpt/rtept SANS timestamp (roadbook organisateur)
         let idealPath = (this.roadbook.route && this.roadbook.route.length >= 2) ? this.roadbook.route : [];
-        let hasRealTrack = idealPath.length >= 2;
+        let hasRealTrack = idealPath.some((pt,i) => i > 0 && !pt.segmentStart);
         
-        // v3.1.9: Si pas de tracé GPX réel, on utilise le tracé généré par le parseur (lignes WP-à-WP)
-        // On avertit l'utilisateur que c'est moins précis.
-        if (isPrecisionMode && !hasRealTrack && idealPath.length >= 2) {
-            console.warn('[ScoringEngine] ⚠️ Mode Précision activé sur un Roadbook sans tracé réel. Le corridor est basé sur des lignes droites entre Waypoints. Précision réduite.');
-        } else if (isPrecisionMode && !hasRealTrack) {
-            console.warn('[ScoringEngine] ⚠️ Mode Précision activé mais aucun point de tracé ou waypoint disponible. Le corridor est DÉSACTIVÉ.');
-            isPrecisionMode = false;
-        }
+        if (isPrecisionMode && !hasRealTrack)
+            throw new RangeError("Mode précision : tracé de référence absent");
 
-        // v2.9.0.005: Simplification ultra-légère (RDP) pour éliminer les doublons sans déformer les courbes
-        if (isPrecisionMode && idealPath.length > 200) {
+        if (isPrecisionMode && idealPath.length > 200 && !idealPath.some(p => p.segmentStart)) {
             const beforeLen = idealPath.length;
             idealPath = GeoTools.simplifyPath(idealPath, 0.5); // 0.5 mètre de tolérance RDP (v2.9.0.005)
             console.log(`[ScoringEngine] Roadbook nettoyé par RDP : ${beforeLen} pts -> ${idealPath.length} pts`);
@@ -98,25 +92,69 @@ class ScoringEngine {
         }
 
         let dssTime = null;
-        let assTime = null;
+        result.stages = [];
+        result.review = [];
+        const timed = wpts.some(w => (w.roles || [w.type]).includes('dss'));
+        let stageNeutral = 0;
+        const checkSpeed = (v, start, end) => {
+            if (end <= start) return;
+            const limit = zoneLimit ?? neutralLimit ?? this.config.speedLimit;
+            if (limit && v > limit) {
+                let over = v - limit;
+                let dtSeconds = (end - start) / 1000;
+                let pen = over * dtSeconds * (this.config.speedCoef ?? 1);
+                let lastPen = result.penaltiesBox[result.penaltiesBox.length - 1];
+                if (lastPen && lastPen.type === 'OVERSPEED' && lastPen.limit === limit && start === lastPen.lastTime) {
+                     lastPen.cost += pen;
+                     lastPen.maxOver = Math.max(lastPen.maxOver, over);
+                     lastPen.maxSpeed = Math.max(lastPen.maxSpeed || 0, Math.round(v));
+                     lastPen.durationSeconds += dtSeconds;
+                     lastPen.lastTime = end;
+                } else {
+                     result.penaltiesBox.push({
+                        type: 'OVERSPEED',
+                        desc: `Survitesse (${Math.round(v)} km/h > ${limit})`,
+                        cost: pen,
+                        limit: limit,
+                        maxOver: over,
+                        maxSpeed: Math.round(v),
+                        durationSeconds: dtSeconds,
+                        startTime: start,
+                        lastTime: end
+                    });
+                }
+            }
+
+        };
 
         for (let i = 1; i < tracks.length; i++) {
-            let p_curr = tracks[i];
-            
-            // Advance distance
+            const p_curr = tracks[i];
+            if (p_curr.segmentStart || (this.config.maxGapSeconds > 0 &&
+                    p_curr.time - p_prev.time > this.config.maxGapSeconds * 1000)) {
+                result.review.push("Rupture GPS au point " + (i+1));
+                // Après une coupure, aucune durée commencée avant ne peut être certifiée.
+                inSpecial = inNeutral = false;
+                zoneLimit = neutralLimit = null;
+                p_prev = p_curr;
+                continue;
+            }
             result.distanceTraveled += GeoTools.distance(p_prev.lat, GeoTools._getLon(p_prev), p_curr.lat, GeoTools._getLon(p_curr));
-
-            // 1. Waypoint Validation (Look ahead for missed wpts)
-            let lookAheadLimit = Math.min(wpts.length, nextWptIdx + 4);
-            for (let j = nextWptIdx; j < lookAheadLimit; j++) {
-                let w = wpts[j];
-                let d = GeoTools.pointToSegmentDistance(w, p_prev, p_curr);
-                
-                if (d <= w.clear) {
-                    // Validé !
-                    w.validationDist = d;
-                    w.validationTime = p_curr.time;
-
+            const speed = GeoTools.speed(p_prev, p_curr);
+            let cursor = p_prev.time;
+            // Une fenêtre locale évite les faux recalages au croisement de boucles.
+            while (nextWptIdx < wpts.length) {
+                let found = false;
+                for (let j = nextWptIdx; j < Math.min(wpts.length, nextWptIdx + 4); j++) {
+                    const w = wpts[j];
+                    const fraction = GeoTools.entryFraction(w, p_prev, p_curr);
+                    if (fraction === null) continue;
+                    const time = Math.round(p_prev.time + fraction * (p_curr.time - p_prev.time));
+                    if (time < cursor) continue;
+                    const d = GeoTools.pointToSegmentDistance(w, p_prev, p_curr);
+                    const roles = new Set(w.roles || [w.type]);
+                    found = true;
+                    checkSpeed(speed, cursor, time);
+                    cursor = time;
                     // v2.9.0.006: Le premier waypoint validé active le scoring de course
                     result.racingStarted = true;
 
@@ -131,38 +169,30 @@ class ScoringEngine {
                         result.wpLog.push({ waypoint: missed, status: 'MISSED' });
                     }
 
-                    result.wpLog.push({ waypoint: w, status: 'VALID', dist: d, time: p_curr.time });
-                    
-                    // State mutations
-                    if (w.type === 'dss') {
+                    result.wpLog.push({ waypoint:w, status:'VALID', dist:d, time, segment:i });
+
+                    if (roles.has('dss')) {
+                        if (inSpecial) result.review.push('DSS avant fermeture de la spéciale');
                         inSpecial = true;
-                        dssTime = p_curr.time;
+                        stageNeutral = 0;
+                        dssTime = time;
                     }
-                    if (w.type === 'ass') {
-                        inSpecial = false;
-                        assTime = p_curr.time;
-                    }
-
-                    if (w.type === 'dz' || w.type === 'fz') {
-                         inDZ = (w.type === 'dz');
-                         if (inDZ && w.speedLimit) currentSpeedLimit = w.speedLimit;
-                         if (!inDZ) currentSpeedLimit = this.config.speedLimit;
-                    }
-
-                    if (w.type === 'dn' || w.type === 'dt') {
+                    if (roles.has('fz')) zoneLimit = null;
+                    if (roles.has('dz')) zoneLimit = w.speedLimit || null;
+                    if (roles.has('dn') || roles.has('dt')) {
+                        if (inNeutral) result.review.push('Zone horaire déjà ouverte');
                         inNeutral = true;
-                        neutralStartPt = p_curr;
+                        neutralStartPt = {time, end:roles.has('dn') ? 'fn' : 'ft'};
                         neutralWpt = w;
-                        if (w.speedLimit) currentSpeedLimit = w.speedLimit;
+                        neutralLimit = w.speedLimit || null;
                     }
-
-                    if (w.type === 'fn' || w.type === 'ft') {
-                        if (inNeutral && neutralStartPt) {
-                            let durMs = p_curr.time - neutralStartPt.time;
-                            let durS = durMs / 1000;
-                            result.neutralizedTime += durS;
-
-                            let allowedMins = neutralWpt.timecontrol || neutralWpt.neutralization;
+                    if (roles.has('fn') || roles.has('ft')) {
+                        if (inNeutral && roles.has(neutralStartPt.end)) {
+                            const durS = (time - neutralStartPt.time) / 1000;
+                            if (inSpecial) stageNeutral += durS;
+                            let allowedMins = neutralStartPt.end === 'fn'
+                                ? neutralWpt.neutralization ?? neutralWpt.timecontrol
+                                : neutralWpt.timecontrol;
                             if (allowedMins) {
                                 let allowedS = allowedMins * 60;
                                 let lateGrace = (this.config.lateNeutralGrace !== undefined) ? this.config.lateNeutralGrace : 60;
@@ -183,9 +213,20 @@ class ScoringEngine {
                                     });
                                 }
                             }
-                        }
+                        } else result.review.push('Fin de zone horaire sans début correspondant');
                         inNeutral = false;
-                        currentSpeedLimit = this.config.speedLimit;
+                        neutralLimit = null;
+                    }
+                    if (roles.has('ass')) {
+                        if (inSpecial) {
+                            const gross = (time - dssTime) / 1000;
+                            result.stages.push({start:dssTime, end:time, gross, neutral:stageNeutral, net:gross-stageNeutral});
+                            result.grossTime += gross;
+                            result.neutralizedTime += stageNeutral;
+                        } else result.review.push('ASS sans départ');
+                        if (inNeutral) result.review.push('Zone horaire ouverte à l’arrivée');
+                        inSpecial = inNeutral = false;
+                        neutralLimit = null;
                     }
 
                     nextWptIdx = j + 1;
@@ -195,36 +236,10 @@ class ScoringEngine {
                     }
                     break;
                 }
+                if (!found) break;
             }
 
-            // 2. Speed checking
-            let v = GeoTools.speed(p_prev, p_curr);
-            let limit = currentSpeedLimit;
-            if (limit && v > limit) {
-                let over = v - limit;
-                let dtSeconds = (p_curr.time - p_prev.time) / 1000;
-                let pen = over * dtSeconds * this.config.speedCoef;
-                let lastPen = result.penaltiesBox[result.penaltiesBox.length - 1];
-                if (lastPen && lastPen.type === 'OVERSPEED' && lastPen.limit === limit && (p_curr.time - lastPen.lastTime) < 5000) {
-                     lastPen.cost += pen;
-                     lastPen.maxOver = Math.max(lastPen.maxOver, over);
-                     lastPen.maxSpeed = Math.max(lastPen.maxSpeed || 0, Math.round(v));
-                     lastPen.durationSeconds += dtSeconds;
-                     lastPen.lastTime = p_curr.time;
-                } else {
-                     result.penaltiesBox.push({
-                        type: 'OVERSPEED',
-                        desc: `Survitesse (${Math.round(v)} km/h > ${limit})`,
-                        cost: pen,
-                        limit: limit,
-                        maxOver: over,
-                        maxSpeed: Math.round(v),
-                        durationSeconds: dtSeconds,
-                        startTime: p_prev.time,
-                        lastTime: p_curr.time
-                    });
-                }
-            }
+            checkSpeed(speed, cursor, p_curr.time);
 
             // 3. Corridor / Off-track checking (Mode Précision)
             if (isPrecisionMode && idealPath.length >= 2) {
@@ -235,6 +250,7 @@ class ScoringEngine {
                 let searchEnd = Math.min(idealPath.length - 1, lastIdealIdx + 500);
 
                 for (let k = searchStart; k < searchEnd; k++) {
+                    if (idealPath[k+1].segmentStart) continue;
                     let d = GeoTools.pointToSegmentDistance(p_curr, idealPath[k], idealPath[k+1]);
                     if (d < minDist) {
                         minDist = d;
@@ -244,7 +260,8 @@ class ScoringEngine {
 
                 if (minDist > 100) {
                     for (let k = 0; k < idealPath.length - 1; k++) {
-                        let d = GeoTools.pointToSegmentDistance(p_curr, idealPath[k], idealPath[k+1]);
+                        if (idealPath[k+1].segmentStart) continue;
+                    let d = GeoTools.pointToSegmentDistance(p_curr, idealPath[k], idealPath[k+1]);
                         if (d < minDist) {
                             minDist = d;
                             bestIdx = k;
@@ -255,10 +272,10 @@ class ScoringEngine {
                 lastIdealIdx = bestIdx;
                 p_curr.offTrackDist = minDist;
                 // v2.9.0.009: Actif uniquement ENTRE le 1er et le dernier WP validé
-                p_curr.racingActive = result.racingStarted && !result.racingEnded;
+                p_curr.racingActive = (timed ? inSpecial : result.racingStarted && !result.racingEnded);
 
                 // On ne pénalise que si la course a commencé ET pas encore terminée
-                if (result.racingStarted && !result.racingEnded && minDist > corridorTol) {
+                if ((timed ? inSpecial : result.racingStarted && !result.racingEnded) && minDist > corridorTol) {
                     let dtSeconds = (p_curr.time - p_prev.time) / 1000;
                     let pen = dtSeconds * corridorCoef;
                     let lastPen = result.penaltiesBox[result.penaltiesBox.length - 1];
@@ -297,14 +314,13 @@ class ScoringEngine {
         }
 
         // Calculs temps
-        if (dssTime && assTime) {
-            result.grossTime = (assTime - dssTime) / 1000; // secondes
-            result.netTime = result.grossTime - result.neutralizedTime;
-        } else if (tracks.length > 0) {
-            // mode dégradé si pas de DSS/ASS
-            result.grossTime = (tracks[tracks.length-1].time - tracks[0].time) / 1000;
-            result.netTime = result.grossTime;
-        }
+        if (inSpecial) result.review.push('Spéciale sans arrivée');
+        if (inNeutral) result.review.push('Zone horaire non fermée');
+        if (result.wpLog.some(e => e.status !== 'VALID' &&
+            (e.waypoint.roles || [e.waypoint.type]).some(role => ['dss','ass','dn','fn','dt','ft','dz','fz'].includes(role))))
+            result.review.push('Contrôle de zone ou de spéciale manquant');
+        if (!timed) result.grossTime = (tracks.at(-1).time - tracks[0].time) / 1000;
+        result.netTime = result.grossTime - result.neutralizedTime;
 
         // Pénalité de temps (Mode Régularité : seul le dépassement est pénalisé)
         result.timePenalty = 0;
@@ -338,4 +354,3 @@ class ScoringEngine {
         return `${h.toString().padStart(2, '0')}:${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
     }
 }
-

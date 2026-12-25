@@ -30,19 +30,42 @@ class GPXParser {
 
       const trackPoints = this.extractTrackPoints(xml, pilot);  // Avec timestamp obligatoire (concurrents)
       const routePoints = this.extractRoutePoints(xml);   // Sans timestamp (roadbook)
-      const waypoints = this.extractWaypoints(xml);
+      const allWaypoints = this.extractWaypoints(xml, true);
+      const waypoints = allWaypoints.filter(w => w.isScoringWpt);
 
-      // v3.1.9: Fallback - If no tracks or routes, generate a synthetic route by connecting waypoints
-      const finalRoute = (routePoints && routePoints.length >= 2) 
-          ? routePoints 
-          : waypoints.map((w, i) => ({ 
-              id: i, 
-              lat: w.lat, 
-              lon: w.lon,
-              isGenerated: true 
-          }));
+      if (xml.documentElement.localName !== 'gpx') throw new Error('Racine GPX attendue');
+      const segments = [];
+      for (const point of routePoints) {
+          if (!segments.length || point.segmentStart) segments.push([]);
+          segments.at(-1).push(point);
+      }
+      const diagnostics = this.diagnose(waypoints);
+      for (const wp of allWaypoints) {
+          if (!wp.isScoringWpt && wp.roles.some(role => role !== 'note'))
+              diagnostics.push(wp.name + " : contrôle ignoré, rayons absents");
+      }
+      if (!pilot && !routePoints.length) diagnostics.push("Tracé absent : contrôle du corridor indisponible.");
+      return { trackPoints, routePoints, waypoints, route: routePoints, segments, diagnostics, allWaypoints };
+  }
 
-      return { trackPoints, routePoints, waypoints, route: finalRoute };
+  static diagnose(waypoints) {
+      const errors = [];
+      for (const [start,end] of [['dss','ass'],['dz','fz'],['dn','fn'],['dt','ft']]) {
+          let opened = null;
+          for (const wp of waypoints) {
+              if (wp.roles.includes(end)) {
+                  if (!opened) errors.push(wp.name + ' : ' + end + ' sans ' + start);
+                  opened = null;
+              }
+              if (wp.roles.includes(start)) {
+                  if (opened) errors.push(opened.name + ' : ' + end + ' manquant');
+                  opened = wp;
+                  if (start === 'dz' && !(wp.speedLimit > 0)) errors.push(wp.name + ' : vitesse absente');
+              }
+          }
+          if (opened) errors.push(opened.name + ' : ' + end + ' manquant');
+      }
+      return errors;
   }
 
   // Points avec timestamp obligatoire — pour le calcul des concurrents
@@ -57,7 +80,7 @@ class GPXParser {
           if (timeNode && timeNode.textContent) {
               time = new Date(timeNode.textContent).getTime();
           }
-          return { id: index, lat, lon, time };
+          return { id: index, lat, lon, time, segmentStart: index > 0 && pt.parentNode !== trkpts[index-1].parentNode };
       }).filter(pt => pilot || pt.time !== null);
   }
 
@@ -69,14 +92,19 @@ class GPXParser {
       const allPts = trkpts.length >= rtepts.length ? trkpts : rtepts;
       
       return allPts.map((pt, index) => {
-          const lat = parseFloat(pt.getAttribute('lat'));
-          const lon = parseFloat(pt.getAttribute('lon'));
-          return { id: index, lat, lon };
-      }).filter(pt => !isNaN(pt.lat) && !isNaN(pt.lon));
+          const lat = Number(pt.getAttribute("lat")?.trim() || NaN);
+          const lon = Number(pt.getAttribute("lon")?.trim() || NaN);
+          if (!(Math.abs(lat) <= 90 && Math.abs(lon) <= 180)) throw new Error("Point GPS invalide : " + (index+1));
+          const ele = this.getAllElements(pt, 'ele')[0]?.textContent;
+          const time = this.getAllElements(pt, 'time')[0]?.textContent;
+          return { id:index, lat, lon, lng:lon, ele:ele ? Number(ele) : null,
+              time:time ? Date.parse(time) : null,
+              segmentStart:index > 0 && pt.parentNode !== allPts[index-1].parentNode };
+      });
   }
 
   static getExtNode(wpt, tagName) {
-      const ext = wpt.getElementsByTagName("extensions")[0];
+      const ext = wpt.getElementsByTagNameNS("*", "extensions")[0];
       if (!ext) return null;
 
       // 1. Essai avec le namespace wildcard
@@ -102,17 +130,19 @@ class GPXParser {
       return null;
   }
 
-  static extractWaypoints(xml) {
-      const wpts = Array.from(xml.getElementsByTagName("wpt"));
+  static extractWaypoints(xml, includeNotes = false) {
+      const wpts = this.getAllElements(xml, "wpt");
       
+      const imperial = this.getAllElements(xml, 'units')[0]?.textContent.trim() === 'statute';
       let parsedWpts = wpts.map(wpt => {
           const lat = parseFloat(wpt.getAttribute("lat"));
           const lon = parseFloat(wpt.getAttribute("lon"));
-          const nameNode = wpt.getElementsByTagName("name")[0];
+          const nameNode = wpt.getElementsByTagNameNS("*", "name")[0];
           const name = nameNode ? nameNode.textContent : "WPT";
-          const descNode = wpt.getElementsByTagName("desc")[0];
+          const descNode = wpt.getElementsByTagNameNS("*", "desc")[0];
           const desc = descNode ? descNode.textContent : "";
 
+          const roles = new Set();
           let type = null;
           let openRaw = null;
           let clearRaw = null;
@@ -121,7 +151,7 @@ class GPXParser {
           let neutralization = null;
 
           // 1. Recherche du noeud OpenRally (ex: <openrally:dss open="800" clear="90">)
-          const ext = wpt.getElementsByTagName("extensions")[0];
+          const ext = wpt.getElementsByTagNameNS("*", "extensions")[0];
           let orNode = null;
           
           if (ext) {
@@ -145,6 +175,7 @@ class GPXParser {
                       let candidateType = localName === 'waypointextension' ? null : localName;
                       const tPriority = { 'dss': 100, 'ass': 100, 'dn': 90, 'dt': 90, 'fn': 90, 'ft': 90, 'checkpoint': 80, 'dz': 50, 'fz': 50 };
                       if (candidateType && isKnownType) {
+                          roles.add(candidateType);
                           let curPrio = type ? (tPriority[type] || 10) : -1;
                           let newPrio = tPriority[candidateType] || 10;
                           if (newPrio > curPrio) {
@@ -176,7 +207,7 @@ class GPXParser {
           
           const tcNode = this.getExtNode(wpt, "timecontrol");
           if (tcNode && tcNode.hasAttribute("allowed")) {
-              timecontrol = parseFloat(tcNode.getAttribute("allowed")) / 60;
+              timecontrol = parseFloat(tcNode.getAttribute("allowed"));
           }
 
           const neutralNode = this.getExtNode(wpt, "neutralization");
@@ -202,7 +233,7 @@ class GPXParser {
           const validTypes = ['dss', 'ass', 'dz', 'fz', 'wpm', 'wpe', 'wps', 'wpc', 'wpv', 'wpp', 'wpn', 'checkpoint', 'dn', 'fn', 'dt', 'ft'];
           const tPriorityGlobal = { 'dss': 100, 'ass': 100, 'dn': 90, 'dt': 90, 'fn': 90, 'ft': 90, 'checkpoint': 80, 'dz': 50, 'fz': 50 };
           
-          const symNode = wpt.getElementsByTagName("sym")[0];
+          const symNode = wpt.getElementsByTagNameNS("*", "sym")[0];
           if (symNode && symNode.textContent) {
               let symRaw = symNode.textContent.toLowerCase().trim();
               if (validTypes.includes(symRaw)) {
@@ -211,7 +242,7 @@ class GPXParser {
                   if (newPrio > curPrio) type = symRaw;
               }
           }
-          const stdTypeNode = wpt.getElementsByTagName("type")[0];
+          const stdTypeNode = wpt.getElementsByTagNameNS("*", "type")[0];
           if (stdTypeNode && stdTypeNode.textContent) {
               let typeRaw = stdTypeNode.textContent.toLowerCase().trim();
               if (validTypes.includes(typeRaw)) {
@@ -222,6 +253,11 @@ class GPXParser {
           }
 
           // Defaults en cas de valeur partielle
+          if (imperial) {
+              if (clear !== null) clear *= 0.9144;
+              if (open !== null) open *= 0.9144;
+              if (speedLimit !== null) speedLimit *= 1.609344;
+          }
           if (open === null) open = Math.max(800, clear || 0);
           if (clear === null) clear = 90;
 
@@ -235,8 +271,12 @@ class GPXParser {
               }
           }
 
+          if (!(Math.abs(lat)<=90 && Math.abs(lon)<=180) || !Number.isFinite(clear) || clear<=0)
+              throw new Error(name + ' : position ou rayon invalide');
+          roles.add(type || (isScoringWpt ? 'wpm' : 'note'));
+          const comment = this.getAllElements(wpt, "cmt")[0]?.textContent || "";
           return {
-              lat, lon, name, desc, 
+              roles: [...roles], comment, lat, lon, name, desc, 
               type: type || 'wpm', 
               open: parseFloat(open), 
               clear: parseFloat(clear), 
@@ -248,7 +288,7 @@ class GPXParser {
       });
 
       // Filtre : on expurge les cases du roadbook pur
-      return parsedWpts.filter(w => w.isScoringWpt);
+      return includeNotes ? parsedWpts : parsedWpts.filter(w => w.isScoringWpt);
   }
 
   static extractFromDesc(desc, prefix) {
@@ -259,4 +299,4 @@ class GPXParser {
       return match ? parseFloat(match[1]) : null;
   }
 }
-
+window.GPXParser = GPXParser;

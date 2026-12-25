@@ -90,14 +90,12 @@ class RallyMap {
         }
         this.roadbookLayer = L.layerGroup();
 
-        let routeLatLngs = [];
-        if (trackPoints && trackPoints.length > 1) {
-            routeLatLngs = trackPoints.map(p => [p.lat, p.lng !== undefined ? p.lng : p.lon]);
-        } else if (waypoints && waypoints.length > 1) {
-            routeLatLngs = waypoints.map(w => [w.lat, w.lng !== undefined ? w.lng : w.lon]);
+        const routeLatLngs = [];
+        for (const point of trackPoints || []) {
+            if (!routeLatLngs.length || point.segmentStart) routeLatLngs.push([]);
+            routeLatLngs.at(-1).push([point.lat, point.lng ?? point.lon]);
         }
-
-        if (routeLatLngs.length > 1) {
+        if (routeLatLngs.some(segment => segment.length > 1)) {
             L.polyline(routeLatLngs, {
                 color: '#1565C0',
                 weight: 5,
