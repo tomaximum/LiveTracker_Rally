@@ -32,12 +32,12 @@ function initRRBridge() {
     // Auto-fill configuration date and name to today
     if (dateInput && !dateInput.value) {
         const today = new Date();
-        const dateStr = today.toISOString().split('T')[0];
+        const dateStr = new Date(today.getTime()-today.getTimezoneOffset()*60000).toISOString().split('T')[0];
         dateInput.value = dateStr;
         
         const nameInput = document.getElementById('rr-cfg-name');
         if (nameInput && !nameInput.value) {
-            nameInput.value = `Classement du ${dateStr}`;
+            nameInput.value = 'Rallye';
         }
     }
 
@@ -76,13 +76,13 @@ function initRRBridge() {
 
     document.getElementById('btn-export-pdf').onclick = () => {
         if(window.rrState.results.length === 0) return alert('Calculez le classement d\'abord.');
-        ExportTools.generateRankingPDF(window.rrState.results, window.rrState.engine, {name: window.rrState.settings?.eventName || 'LiveTrack Rally'});
+        ExportTools.generateRankingPDF(window.rrState.results, window.rrState.engine, window.rrState.settings.eventInfo);
     };
     document.getElementById('btn-export-fiches').onclick = async () => {
         if(window.rrState.results.length === 0) return alert('Calculez le classement d\'abord.');
         const canvas = document.getElementById('hidden-map-canvas');
         if(typeof showToast === 'function') showToast('Génération du PDF combiné des fiches en cours...', 'info');
-        await ExportTools.generateAllFichesPDF(window.rrState.results, window.rrState.engine, window.rrState.roadbook, canvas, {name: window.rrState.settings?.eventName || 'LiveTrack Rally'});
+        await ExportTools.generateAllFichesPDF(window.rrState.results, window.rrState.engine, window.rrState.roadbook, canvas, window.rrState.settings.eventInfo);
         if(typeof showToast === 'function') showToast('Export terminé !', 'success');
     };
     document.getElementById('btn-export-csv').onclick = () => {
@@ -151,6 +151,7 @@ function initRRBridge() {
             window.rrState.mode = document.getElementById('rr-cfg-mode').value;
             window.rrState.settings = {
                 eventName: finalEventName,
+                eventInfo: {name:rawName.trim(), date:rawDate.split('-').reverse().join('/') || 'Date non précisée'},
                 mode: window.rrState.mode,
                 maxTimeSeconds: reference,
                 referenceSource: source,
@@ -179,7 +180,6 @@ function initRRBridge() {
                 }
             };
             configModal.classList.remove('open');
-            if(typeof showToast === 'function') showToast('Calcul en cours...', 'info');
             calculateRRScoring();
         };
     }
@@ -362,9 +362,10 @@ function renderReview(items) {
     const panel = document.getElementById('rr-review');
     if (!panel) return;
     panel.hidden = !items.length;
+    panel.open = items.length > 0 && items.length <= 3;
     panel.replaceChildren();
     if (!items.length) return;
-    const title = document.createElement('strong');
+    const title = document.createElement('summary');
     title.textContent = 'Hors classement · ' + items.length + ' à vérifier';
     panel.append(title);
     for (const {name,reasons} of items) {
@@ -490,7 +491,7 @@ function renderRRTable() {
         btnPdf.onclick = (e) => {
             e.stopPropagation();
             const canvas = document.getElementById('hidden-map-canvas');
-            ExportTools.generatePDF(r, window.rrState.engine, window.rrState.roadbook, canvas, {name: window.rrState.settings?.eventName || 'LiveTrack Rally'});
+            ExportTools.generatePDF(r, window.rrState.engine, window.rrState.roadbook, canvas, window.rrState.settings.eventInfo);
         };
 
         // Rename Button

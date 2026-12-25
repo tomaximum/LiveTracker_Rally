@@ -66,6 +66,7 @@ test('Démarrage dans l’ordre HTML puis chargement d’une simulation complèt
     rr.pilots[0].gpx.trackPoints[1].segmentStart=true;
     save();
     assert.equal(rr.results.length,1);
+    assert.ok(find('rr-review').open);
     assert.match(find('rr-review').textContent,/Rupture GPS/);
     w.document.querySelector('#rr-review button').click();
     assert.equal(find('rc-pilot').value,rr.pilots[0].gpx.name);

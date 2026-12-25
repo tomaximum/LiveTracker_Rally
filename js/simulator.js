@@ -11,7 +11,7 @@ window.RallySimulator=(()=>{
         let xml=header;
         for(const [index,role] of [[0,'dss'],[50,'wpm'],[100,'dz'],[150,'fz'],[200,'wpe'],[275,'wpv'],[330,'wpc'],[400,'ass']]) {
             xml+='<wpt '+coord(points[index])+'><name>'+role.toUpperCase()+' '+index+'</name><extensions><or:'+role+' clear="45"/>'+
-                (role==='dz'?'<or:speed>40</or:speed>':'')+'</extensions></wpt>';
+                (role==='dz'?'<or:speed>70</or:speed>':'')+'</extensions></wpt>';
         }
         xml+='<trk><trkseg>'+points.map(p=>'<trkpt '+coord(p)+'/>').join('')+'</trkseg></trk></gpx>';
         return {...GPXParser.parse(xml),_xml:xml,name:'Zagora fictif.gpx'};

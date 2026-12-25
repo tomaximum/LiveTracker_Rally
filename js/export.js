@@ -62,7 +62,7 @@ class ExportTools {
         doc.setTextColor(255, 255, 255);
         doc.setFont(undefined, 'bold');
         doc.setFontSize(20);
-        doc.text('Classement Officiel', pageW / 2, 13, { align: 'center' });
+        doc.text('Classement provisoire', pageW / 2, 13, { align: 'center' });
         doc.setFontSize(12);
         doc.setFont(undefined, 'normal');
         doc.text(`${eventName}  —  ${eventDate}`, pageW / 2, 23, { align: 'center' });
@@ -217,9 +217,9 @@ class ExportTools {
      * Formate un timestamp (ms) en HH:MM:SS
      */
     static formatTimestamp(ms) {
-        if (!ms) return '--:--:--';
+        if (!Number.isFinite(ms)) return '--:--:--';
         const d = new Date(ms);
-        return d.toTimeString().substring(0, 8);
+        return d.toISOString().slice(11,19);
     }
 
     /**
@@ -305,7 +305,7 @@ class ExportTools {
         doc.setFont(undefined, 'bold');
         doc.text(eventName, pageW / 2, 10, { align: 'center' });
         doc.setFontSize(14);
-        doc.text("Fiche de Résultat Officiel", pageW / 2, 18, { align: 'center' });
+        doc.text("Fiche de résultat provisoire", pageW / 2, 18, { align: 'center' });
         doc.setFontSize(11);
         doc.setFont(undefined, 'normal');
         doc.text(`Concurrent : ${competitorResult.name}  —  ${eventDate}`, pageW / 2, 24, { align: 'center' });
@@ -366,8 +366,8 @@ class ExportTools {
         y += 4;
 
         // Colonnes : N° | Type | Heure | Statut
-        const wpCols = [0, 14, 30, 62];  // offsets depuis margin
-        const wpLabels = ['N°', 'Type', 'Heure', 'Statut / Détail'];
+        const wpCols = [0, 48, 72, 100];  // offsets depuis margin
+        const wpLabels = ['Contrôle', 'Type', 'Heure UTC', 'Statut / Détail'];
 
         doc.setFillColor(30, 30, 60);
         doc.rect(margin, y, colW, 6, 'F');
@@ -386,16 +386,16 @@ class ExportTools {
 
             doc.setTextColor(0, 0, 0);
             doc.setFontSize(8);
-            doc.text(w.name || String(idx + 1), margin + wpCols[0] + 1, y + 4);
+            doc.text(doc.splitTextToSize(w.name || String(idx + 1),46)[0], margin + wpCols[0] + 1, y + 4);
             doc.text((w.type || '').toUpperCase(), margin + wpCols[1] + 1, y + 4);
             doc.text(ExportTools.formatTimestamp(entry.time), margin + wpCols[2] + 1, y + 4);
 
             if (isOk) {
                 doc.setTextColor(0, 120, 0);
-                doc.text(`✓ Validé  (à ${Math.round(entry.dist || 0)} m)`, margin + wpCols[3] + 1, y + 4);
+                doc.text(`Validé  (à ${Math.round(entry.dist || 0)} m)`, margin + wpCols[3] + 1, y + 4);
             } else {
                 doc.setTextColor(180, 0, 0);
-                doc.text(`✗ ${entry.status === 'MISSED' ? 'Raté' : 'Non atteint'}`, margin + wpCols[3] + 1, y + 4);
+                doc.text(`${entry.status === 'MISSED' ? 'Raté' : 'Non atteint'}`, margin + wpCols[3] + 1, y + 4);
             }
             doc.setTextColor(0, 0, 0);
             y += 5.5;
@@ -462,23 +462,26 @@ class ExportTools {
 
         // ── Carte ────────────────────────────────────────────────────
         if (canvas && roadbook) {
-            doc.addPage();
+            // Conserver une carte lisible sans imposer une deuxième feuille.
+            if (282-y < 96) {
+                doc.addPage();
+                y = 15;
+            }
             doc.setFont(undefined, 'bold');
-            doc.setFontSize(12);
+            doc.setFontSize(11);
             doc.setTextColor(30, 30, 60);
-            doc.text('Carte du Parcours', margin, 18);
+            doc.text('Carte du parcours', margin, y+5);
 
             try {
                 const mapDataUrl = MapCanvas.renderToCanvas(canvas, roadbook, competitorResult);
-                // Calcul de la taille pour remplir la page (A4 = 210x297mm, marges = 15mm)
-                const imgW = pageW - margin * 2;
-                const imgH = Math.round(imgW * (canvas.height / canvas.width));
-                doc.addImage(mapDataUrl, 'PNG', margin, 24, imgW, imgH);
+                const scale = Math.min(colW/canvas.width, (282-y-9)/canvas.height);
+                const imgW = canvas.width*scale;
+                doc.addImage(mapDataUrl, 'PNG', (pageW-imgW)/2, y+9, imgW, canvas.height*scale);
             } catch (err) {
                 console.error('Erreur rendu carte PDF', err);
                 doc.setFontSize(10);
                 doc.setTextColor(150, 0, 0);
-                doc.text('Impossible de générer la carte.', margin, 30);
+                doc.text('Impossible de générer la carte.', margin, y+15);
             }
         }
 

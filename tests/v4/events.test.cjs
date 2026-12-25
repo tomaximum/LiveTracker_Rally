@@ -75,6 +75,7 @@ test('Simulation sur 30 GPX : 5 abandons, 5 coupures, 20 classables',t=>{
         const {trackPoints}=a.GPXParser.parse(pilot.xml,{pilot:true});
         const r=engine.calculateCompetitor({tracks:trackPoints});
         if(r.review.length)review++;
+        if(pilot.name.endsWith('Normal')) assert.equal(r.totalPenalties,0);
         if(trackPoints.some(p=>p.segmentStart))gaps++;
         if(trackPoints.some((p,i)=>i&&trackPoints[i-1].lon===p.lon))stops++;
         if(r.penaltiesBox.some(p=>p.type==='OVERSPEED'))speed++;
@@ -82,7 +83,7 @@ test('Simulation sur 30 GPX : 5 abandons, 5 coupures, 20 classables',t=>{
     assert.equal(review,10);
     assert.equal(gaps,5);
     assert.equal(stops,5);
-    assert.ok(speed>=5);
+    assert.equal(speed,5);
 });
 test('Simulation isolée et rejet des tracés discontinus',async t=>{
     const a=page(t);

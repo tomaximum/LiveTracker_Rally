@@ -138,3 +138,10 @@ test('Les colonnes CSV distinguent les temps, la référence et les pénalités'
     row.score=94;
     assert.equal(csv(),'1,"A, ""B""",100,10,90,,,4,94');
 });
+
+test('Les fiches emploient le même horaire UTC que le replay',()=>{
+    const exporter=require('node:vm').runInNewContext(read('js/export.js')+';ExportTools');
+    assert.equal(exporter.formatTimestamp(0),'00:00:00');
+    assert.equal(exporter.formatTimestamp(null),'--:--:--');
+    assert.equal(exporter.formatTimestamp(Date.parse('2026-03-01T11:00:00+02:00')),'09:00:00');
+});
