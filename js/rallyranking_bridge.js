@@ -333,7 +333,7 @@ function calculateRRScoring() {
 
         // Map rendering
         if(window.rrState.map) {
-            window.rrState.map.renderCompetitor(res.name, res.tracks, res.wpLog);
+            window.rrState.map.renderCompetitor(res.name, res.tracks, res.wpLog, res.penaltiesBox);
         }
     });
 

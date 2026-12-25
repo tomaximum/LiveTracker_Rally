@@ -126,3 +126,77 @@ test('Approche du départ découpée entre deux relevés, ASS plus petite',()=>{
     const r=engine.calculateCompetitor({tracks:[point(-100,0),point(-10,9),point(0,10),point(100,20),point(0,30)]});
     assert.equal(r.grossTime,21.5);
 });
+
+const geometry=vm.runInNewContext(src[0]+';GeoTools',{window:{}});
+const xy=(x,y,t=0)=>({...point(x,t),lat:y/111195});
+test('Traversée perpendiculaire : seules les deux extrémités sont hors couloir',()=>{
+    const outside=geometry.corridor([xy(-100,0),xy(100,0)],20);
+    const ranges=outside(xy(0,-50,0),xy(0,50,10));
+    assert.equal(JSON.stringify(ranges),'[[100000,103000],[107000,110000]]');
+});
+test('Deux tronçons disjoints : aucun raccourci entre les extrémités arrondies',()=>{
+    const outside=geometry.corridor([point(0,0),point(20,0),{...point(80,0),segmentStart:true},point(100,0)],10);
+    assert.equal(JSON.stringify(outside(point(0,0),point(100,10))),'[[103000,107000]]');
+});
+test('Couloirs superposés, arrêt et rayon nul',()=>{
+    const outside=geometry.corridor([point(0,0),point(100,0),point(0,0)],0);
+    assert.equal(outside(point(0,0),point(100,10)).length,0);
+    assert.equal(outside(point(50,0),point(50,10)).length,0);
+    assert.equal(outside(xy(50,1,0),xy(50,1,10)).length,1);
+});
+test('DSS et ASS dans un seul intervalle GPS : sortie limitée à la spéciale',()=>{
+    const waypoints=[{...point(25,0),clear:5,type:'dss'},{...point(75,0),clear:5,type:'ass'}];
+    const route=[xy(0,50),xy(100,50)];
+    const tracks=[point(0,0),point(100,10)].map(Object.freeze);
+    const config={mode:'precision',corridorTolerance:20,corridorCoef:2};
+    const engine=new ScoringEngine({waypoints,route},config);
+    const r=engine.calculateCompetitor({tracks});
+    assert.equal(r.penaltiesBox[0].durationSeconds,5);
+    assert.equal(r.totalPenalties,10);
+    const [line]=geometry.penaltyLines(tracks,r.penaltiesBox,'OFFTRACK');
+    assert.equal(Math.round(line[0][1]*111195),20);
+    assert.equal(Math.round(line[1][1]*111195),70);
+    assert.equal(engine.calculateCompetitor({tracks}).score,r.score);
+});
+test('La présence du hors-piste ne fractionne pas la survitesse ni son arrondi',()=>{
+    const waypoints=[{...point(0,0),clear:5,type:'dss'},{...point(25,0),clear:5,type:'ass'}];
+    const route=[xy(0,50),xy(100,50)];
+    const tracks=[point(0,0),point(10,1),point(20,2)];
+    const engine=new ScoringEngine({waypoints,route},{mode:'precision',speedLimit:32,speedCoef:0.1});
+    const r=engine.calculateCompetitor({tracks});
+    assert.equal(r.penaltiesBox.length,2);
+    assert.equal(r.penaltiesBox[0].durationSeconds,2);
+    assert.equal(r.totalPenalties,3);
+});
+
+test('200 traversées obliques déterministes comparées à une intégration indépendante',()=>{
+    let seed=23;
+    const random=()=>((seed=seed*16807%2147483647)/2147483647)*200-100;
+    for(let i=0;i<200;i++) {
+        const a=random(), b=random(), c=random(), d=random();
+        const radius=5+i%30;
+        const outside=geometry.corridor([xy(-40,0),xy(40,0)],radius);
+        const ranges=outside(xy(a,b,0),xy(c,d,100));
+        const measured=ranges.reduce((n,[x,y])=>n+y-x,0);
+        let expected=0;
+        for(let j=0;j<10000;j++) {
+            const t=(j+0.5)/10000;
+            const x=Math.max(0,Math.abs(a+(c-a)*t)-40);
+            const y=b+(d-b)*t;
+            if(x*x+y*y>radius*radius) expected+=10;
+        }
+        assert.ok(Math.abs(measured-expected)<=12,'cas '+i+' : '+measured+' / '+expected);
+    }
+});
+test('Carte PDF : pas de liaison entre les segments et coordonnées nulles acceptées',()=>{
+    const code=fs.readFileSync(path.join(__dirname,'../../js/mapCanvas.js'),'utf8');
+    const renderer=vm.runInNewContext(code+';MapCanvas',{GeoTools:geometry});
+    const calls=[];
+    const ctx=new Proxy({}, {get:(obj,key)=>obj[key]??((...args)=>calls.push([key,...args]))});
+    const canvas={width:1200,height:800,getContext:()=>ctx,toDataURL:()=>'image'};
+    const route=[point(0,0),point(5,1),{...point(50,2),segmentStart:true},point(100,3)];
+    assert.equal(renderer.renderToCanvas(canvas,{route,waypoints:[]},{tracks:route,penaltiesBox:[]}), 'image');
+    const drawing=calls.filter(([op])=>op==='lineTo'||op==='moveTo').slice(0,4);
+    assert.deepEqual(drawing.map(p=>p[0]),['moveTo','lineTo','moveTo','lineTo']);
+    assert.ok(drawing.every(([,x,y])=>Number.isFinite(x)&&Number.isFinite(y)));
+});

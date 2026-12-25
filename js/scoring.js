@@ -128,37 +128,19 @@ class ScoringEngine {
         let neutralStartPt = null;
         let neutralWpt = null;
 
-        // Variables pour le mode Précision (Corridor)
-        let isPrecisionMode = (this.config.mode === 'precision');
-        
-        // v2.9.0.008: Sélectionner uniquement un tracé GPX réel (trkpt/rtept sans timestamp)
-        // trackPoints contient uniquement les trkpt AVEC timestamp (traces pilotes)
-        // routePoints (= this.roadbook.route) contient les trkpt/rtept SANS timestamp (roadbook organisateur)
-        let idealPath = (this.roadbook.route && this.roadbook.route.length >= 2) ? this.roadbook.route : [];
-        let hasRealTrack = idealPath.some((pt,i) => i > 0 && !pt.segmentStart);
-        
-        if (isPrecisionMode && !hasRealTrack)
-            throw new RangeError("Mode précision : tracé de référence absent");
-
-        if (isPrecisionMode && idealPath.length > 200 && !idealPath.some(p => p.segmentStart)) {
-            const beforeLen = idealPath.length;
-            idealPath = GeoTools.simplifyPath(idealPath, 0.5); // 0.5 mètre de tolérance RDP (v2.9.0.005)
-            console.log(`[ScoringEngine] Roadbook nettoyé par RDP : ${beforeLen} pts -> ${idealPath.length} pts`);
-        }
-
-        let lastIdealIdx = 0;
-        let corridorTol = this.config.corridorTolerance ?? 20;
-        let corridorCoef = this.config.corridorCoef ?? 1;
-
-        if (isPrecisionMode) {
-            console.log(`[ScoringEngine] Mode PRÉCISION / Corridor actif. Tolérance: ${corridorTol}m, Coef: ${corridorCoef}`);
-        }
+        const corridorTol=this.config.corridorTolerance ?? 20;
+        const corridorCoef=this.config.corridorCoef ?? 1;
+        if (this.config.mode==='precision' && !this.outside)
+            this.outside=GeoTools.corridor(this.roadbook.route || [],corridorTol);
+        const outside=this.config.mode==='precision' ? this.outside : null;
+        let previousExit=null;
 
         let dssTime = null;
         result.stages = [];
         result.review = [];
         const timed = wpts.some(w => (w.roles || [w.type]).includes('dss'));
         let stageNeutral = 0;
+        let lastPen=null;
         const checkSpeed = (v, start, end) => {
             if (end <= start) return;
             const limit = zoneLimit ?? neutralLimit ?? this.config.speedLimit;
@@ -166,15 +148,15 @@ class ScoringEngine {
                 let over = v - limit;
                 let dtSeconds = (end - start) / 1000;
                 let pen = over * dtSeconds * (this.config.speedCoef ?? 1);
-                let lastPen = result.penaltiesBox[result.penaltiesBox.length - 1];
                 if (lastPen && lastPen.type === 'OVERSPEED' && lastPen.limit === limit && start === lastPen.lastTime) {
                      lastPen.cost += pen;
                      lastPen.maxOver = Math.max(lastPen.maxOver, over);
                      lastPen.maxSpeed = Math.max(lastPen.maxSpeed || 0, Math.round(v));
+                     lastPen.desc = `Survitesse (max. ${lastPen.maxSpeed} km/h > ${limit})`;
                      lastPen.durationSeconds += dtSeconds;
                      lastPen.lastTime = end;
                 } else {
-                     result.penaltiesBox.push({
+                     lastPen = {
                         type: 'OVERSPEED',
                         desc: `Survitesse (${Math.round(v)} km/h > ${limit})`,
                         cost: pen,
@@ -184,7 +166,8 @@ class ScoringEngine {
                         durationSeconds: dtSeconds,
                         startTime: start,
                         lastTime: end
-                    });
+                    };
+                    result.penaltiesBox.push(lastPen);
                 }
             }
 
@@ -202,13 +185,31 @@ class ScoringEngine {
             }
             result.distanceTraveled += GeoTools.distance(p_prev.lat, GeoTools._getLon(p_prev), p_curr.lat, GeoTools._getLon(p_curr));
             const speed = GeoTools.speed(p_prev, p_curr);
+            let ranges;
+            const checkInterval=(start,end)=>{
+                checkSpeed(speed,start,end);
+                if (!outside || end<=start || !(timed ? inSpecial : result.racingStarted && !result.racingEnded)) return;
+                ranges ??= outside(p_prev,p_curr);
+                for (const [from,to] of ranges) {
+                    const lo=Math.max(from,start), hi=Math.min(to,end);
+                    if (hi<=lo) continue;
+                    if (!previousExit || previousExit.lastTime!==lo) {
+                        previousExit={type:'OFFTRACK',startTime:lo};
+                        result.penaltiesBox.push(previousExit);
+                    }
+                    previousExit.lastTime=hi;
+                    previousExit.durationSeconds=(hi-previousExit.startTime)/1000;
+                    previousExit.cost=previousExit.durationSeconds*corridorCoef;
+                    previousExit.desc='Hors couloir de '+corridorTol+' m pendant '+previousExit.durationSeconds+' s';
+                }
+            };
             let cursor = p_prev.time;
             while (passage?.segment === i) {
                 const {index:j,time}=passage;
                 const w=wpts[j];
                 const d = GeoTools.pointToSegmentDistance(w, p_prev, p_curr);
                 const roles = new Set(w.roles || [w.type]);
-                checkSpeed(speed, cursor, time);
+                checkInterval(cursor,time);
                 cursor = time;
                 // v2.9.0.006: Le premier waypoint validé active le scoring de course
                 result.racingStarted = true;
@@ -292,66 +293,7 @@ class ScoringEngine {
                 passage=passages.next().value;
             }
 
-            checkSpeed(speed, cursor, p_curr.time);
-
-            // 3. Corridor / Off-track checking (Mode Précision)
-            if (isPrecisionMode && idealPath.length >= 2) {
-                let minDist = Infinity;
-                let bestIdx = lastIdealIdx;
-
-                let searchStart = Math.max(0, lastIdealIdx - 100); // v2.9.0.006 : Plus de look-back
-                let searchEnd = Math.min(idealPath.length - 1, lastIdealIdx + 500);
-
-                for (let k = searchStart; k < searchEnd; k++) {
-                    if (idealPath[k+1].segmentStart) continue;
-                    let d = GeoTools.pointToSegmentDistance(p_curr, idealPath[k], idealPath[k+1]);
-                    if (d < minDist) {
-                        minDist = d;
-                        bestIdx = k;
-                    }
-                }
-
-                if (minDist > 100) {
-                    for (let k = 0; k < idealPath.length - 1; k++) {
-                        if (idealPath[k+1].segmentStart) continue;
-                    let d = GeoTools.pointToSegmentDistance(p_curr, idealPath[k], idealPath[k+1]);
-                        if (d < minDist) {
-                            minDist = d;
-                            bestIdx = k;
-                        }
-                    }
-                }
-
-                lastIdealIdx = bestIdx;
-                p_curr.offTrackDist = minDist;
-                // v2.9.0.009: Actif uniquement ENTRE le 1er et le dernier WP validé
-                p_curr.racingActive = (timed ? inSpecial : result.racingStarted && !result.racingEnded);
-
-                // On ne pénalise que si la course a commencé ET pas encore terminée
-                if ((timed ? inSpecial : result.racingStarted && !result.racingEnded) && minDist > corridorTol) {
-                    let dtSeconds = (p_curr.time - p_prev.time) / 1000;
-                    let pen = dtSeconds * corridorCoef;
-                    let lastPen = result.penaltiesBox[result.penaltiesBox.length - 1];
-                    if (lastPen && lastPen.type === 'OFFTRACK' && (p_curr.time - lastPen.lastTime) < 5000) {
-                        lastPen.cost += pen;
-                        lastPen.maxDist = Math.max(lastPen.maxDist || 0, Math.round(minDist));
-                        lastPen.durationSeconds += dtSeconds;
-                        lastPen.lastTime = p_curr.time;
-                        lastPen.desc = `Sortie de tracé continue (Écart max ${lastPen.maxDist}m, tolérance ${corridorTol}m)`;
-                    } else {
-                        result.penaltiesBox.push({
-                            type: 'OFFTRACK',
-                            desc: `Sortie de tracé (${Math.round(minDist)}m > ${corridorTol}m)`,
-                            cost: pen,
-                            maxDist: Math.round(minDist),
-                            durationSeconds: dtSeconds,
-                            startTime: p_prev.time,
-                            lastTime: p_curr.time
-                        });
-                    }
-                }
-            }
-
+            checkInterval(cursor,p_curr.time);
             p_prev = p_curr;
         }
 

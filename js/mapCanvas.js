@@ -41,23 +41,18 @@ class MapCanvas {
         ctx.fillRect(0, 0, W, H);
 
         // ── Projection lat/lon → pixels ───────────────────────────────
-        const allPoints = [
-            ...(roadbook.trackPoints || []),
-            ...(roadbook.waypoints || []),
-            ...(competitorResult.tracks || [])
-        ].filter(p => p && p.lat && p.lon);
-
-        if (allPoints.length === 0) {
-            ctx.fillStyle = '#888';
-            ctx.font = '16px sans-serif';
-            ctx.fillText('Aucune donnée géographique', W / 2 - 100, H / 2);
-            return canvas.toDataURL('image/png');
+        const rbTrack=roadbook.route?.length ? roadbook.route : roadbook.trackPoints || [];
+        let minLat=Infinity,maxLat=-Infinity,minLon=Infinity,maxLon=-Infinity;
+        for (const list of [rbTrack,roadbook.waypoints || [],competitorResult.tracks || []]) {
+            for (const p of list) {
+                if (!Number.isFinite(p?.lat) || !Number.isFinite(p.lon)) continue;
+                minLat=Math.min(minLat,p.lat);
+                maxLat=Math.max(maxLat,p.lat);
+                minLon=Math.min(minLon,p.lon);
+                maxLon=Math.max(maxLon,p.lon);
+            }
         }
-
-        const minLat = Math.min(...allPoints.map(p => p.lat));
-        const maxLat = Math.max(...allPoints.map(p => p.lat));
-        const minLon = Math.min(...allPoints.map(p => p.lon));
-        const maxLon = Math.max(...allPoints.map(p => p.lon));
+        if (!Number.isFinite(minLat)) return canvas.toDataURL('image/png');
 
         const latRange = maxLat - minLat || 0.001;
         const lonRange = maxLon - minLon || 0.001;
@@ -71,17 +66,17 @@ class MapCanvas {
         const lonScale = Math.cos(latMidRad);
 
         const scaleH = drawH / latRange;
-        const scaleW = drawW / (lonRange / lonScale);
+        const scaleW = drawW / (lonRange * lonScale);
         const scale = Math.min(scaleH, scaleW);
 
-        const offsetX = PAD + (drawW - lonRange / lonScale * scale) / 2;
+        const offsetX = PAD + (drawW - lonRange * lonScale * scale) / 2;
         const offsetY = PAD + (drawH - latRange * scale) / 2;
 
-        const toX = lon => offsetX + (lon - minLon) / lonScale * scale;
+        const toX = lon => offsetX + (lon - minLon) * lonScale * scale;
         const toY = lat => offsetY + (maxLat - lat) * scale;
 
         // ── Trace Roadbook (bleu tiretée) ─────────────────────────────
-        const rbTrack = roadbook.trackPoints || [];
+
         if (rbTrack.length > 1) {
             ctx.beginPath();
             ctx.setLineDash([8 * S, 5 * S]);
@@ -89,7 +84,7 @@ class MapCanvas {
             ctx.lineWidth = 2 * S;
             ctx.globalAlpha = 0.6;
             rbTrack.forEach((p, i) => {
-                i === 0 ? ctx.moveTo(toX(p.lon), toY(p.lat)) : ctx.lineTo(toX(p.lon), toY(p.lat));
+                i === 0 || p.segmentStart ? ctx.moveTo(toX(p.lon), toY(p.lat)) : ctx.lineTo(toX(p.lon), toY(p.lat));
             });
             ctx.stroke();
             ctx.setLineDash([]);
@@ -100,59 +95,27 @@ class MapCanvas {
         const tracks = competitorResult.tracks || [];
         const penalties = competitorResult.penaltiesBox || [];
 
-        // Construire un index des intervalles de survitesse (par timestamp)
-        const overspeedIntervals = penalties
-            .filter(p => p.type === 'OVERSPEED' && p.startTime && p.lastTime)
-            .map(p => ({ start: p.startTime, end: p.lastTime }));
-
         if (tracks.length > 1) {
             // Trace de base
             ctx.beginPath();
             ctx.strokeStyle = '#222222'; // Noir pour la trace pilote
             ctx.lineWidth = 3 * S;
             tracks.forEach((p, i) => {
-                i === 0 ? ctx.moveTo(toX(p.lon), toY(p.lat)) : ctx.lineTo(toX(p.lon), toY(p.lat));
+                i === 0 || p.segmentStart ? ctx.moveTo(toX(p.lon), toY(p.lat)) : ctx.lineTo(toX(p.lon), toY(p.lat));
             });
             ctx.stroke();
 
-            // Surcouche rouge plus épaisse pour les segments en survitesse
-            if (overspeedIntervals.length > 0) {
-                ctx.lineWidth = 8 * S;
-                ctx.strokeStyle = '#E74C3C'; // Rouge
-                ctx.globalAlpha = 0.85;
-                for (let i = 1; i < tracks.length; i++) {
-                    const p = tracks[i];
-                    const pPrev = tracks[i - 1];
-                    const isOver = overspeedIntervals.some(iv => p.time >= iv.start && p.time <= iv.end);
-                    if (isOver) {
-                        ctx.beginPath();
-                        ctx.moveTo(toX(pPrev.lon), toY(pPrev.lat));
-                        ctx.lineTo(toX(p.lon), toY(p.lat));
-                        ctx.stroke();
-                    }
+            for (const [type,color,width] of [['OVERSPEED','#E74C3C',8],['OFFTRACK','#f39c12',5]]) {
+                ctx.lineWidth=width*S;
+                ctx.strokeStyle=color;
+                ctx.globalAlpha=0.85;
+                for (const line of GeoTools.penaltyLines(tracks,penalties,type)) {
+                    ctx.beginPath();
+                    line.forEach(([lat,lon],i)=>i ? ctx.lineTo(toX(lon),toY(lat)) : ctx.moveTo(toX(lon),toY(lat)));
+                    ctx.stroke();
                 }
-                ctx.globalAlpha = 1;
             }
-
-            // v2.9.0.003: Surcouche orange pour les écarts hors-piste
-            const tol = (window.rrState && window.rrState.settings && window.rrState.settings.corridorTolerance) || 20;
-            const hasOffTrack = tracks.some(p => p.offTrackDist > tol);
-            if (hasOffTrack) {
-                ctx.lineWidth = 6 * S;
-                ctx.strokeStyle = '#f39c12'; // Orange
-                ctx.globalAlpha = 0.8;
-                for (let i = 1; i < tracks.length; i++) {
-                    const p = tracks[i];
-                    const pPrev = tracks[i-1];
-                    if (p.offTrackDist > tol) {
-                        ctx.beginPath();
-                        ctx.moveTo(toX(pPrev.lon), toY(pPrev.lat));
-                        ctx.lineTo(toX(p.lon), toY(p.lat));
-                        ctx.stroke();
-                    }
-                }
-                ctx.globalAlpha = 1;
-            }
+            ctx.globalAlpha=1;
         }
 
         // ── Waypoints ─────────────────────────────────────────────────
@@ -296,4 +259,3 @@ class MapCanvas {
         });
     }
 }
-

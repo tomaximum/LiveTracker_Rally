@@ -162,7 +162,7 @@ class RallyMap {
         return this.competitorColors[name];
     }
 
-    renderCompetitor(name, tracks, wpLog) {
+    renderCompetitor(name, tracks, wpLog, penalties=[]) {
         this.removeCompetitor(name);
 
         const color = this.getColor(name);
@@ -180,48 +180,15 @@ class RallyMap {
                 lineCap: 'round'
             });
 
-            // v2.9.0.004 : Tooltip avec écart max
-            const maxOffTrack = Math.round(Math.max(...tracks.map(p => p.offTrackDist || 0)));
-            let tooltipContent = `<strong>${name}</strong>`;
-            if (maxOffTrack > 0) tooltipContent += `<br/>Écart max : ${maxOffTrack}m`;
-            
-            polyline.bindTooltip(tooltipContent, { sticky: true });
+            const tooltip=document.createElement('span');
+            const off=penalties.filter(p=>p.type==='OFFTRACK').reduce((n,p)=>n+p.durationSeconds,0);
+            tooltip.textContent=name+(off ? ' · Hors couloir '+off.toFixed(1)+' s' : '');
+            polyline.bindTooltip(tooltip,{sticky:true});
             polyline.addTo(group);
-
-            // v2.9.0.003: Overlayer pour le hors-piste (Orange)
-            let offTrackSegments = [];
-            let currentSeg = [];
-            let lastOnTrackPoint = null;
-
-            tracks.forEach((p, idx) => {
-                const tol = (window.rrState.settings && window.rrState.settings.corridorTolerance) || 20;
-                const isOffLimit = (p.offTrackDist > tol);
-                const isActive = (p.racingActive !== false); // v2.9.0.006
-
-                if (isActive && isOffLimit) {
-                    if (currentSeg.length === 0 && lastOnTrackPoint) {
-                        currentSeg.push(lastOnTrackPoint);
-                    }
-                    currentSeg.push([p.lat, p.lon]);
-                } else {
-                    if (currentSeg.length > 1) {
-                        currentSeg.push([p.lat, p.lon]);
-                        offTrackSegments.push(currentSeg);
-                    }
-                    currentSeg = [];
-                }
-                lastOnTrackPoint = [p.lat, p.lon];
-            });
-            if (currentSeg.length > 1) offTrackSegments.push(currentSeg);
-
-            offTrackSegments.forEach(seg => {
-                L.polyline(seg, {
-                    color: '#f39c12', // Orange
-                    weight: 6,
-                    opacity: 0.8,
-                    dashArray: '10, 5' // Optionnel: pointillés pour distinguer
-                }).addTo(group);
-            });
+            const lines=GeoTools.penaltyLines(tracks,penalties,'OFFTRACK');
+            if (lines.length) L.polyline(lines,{
+                color:'#f39c12',weight:6,opacity:0.8,dashArray:'10, 5'
+            }).addTo(group);
         }
 
         if (wpLog) {

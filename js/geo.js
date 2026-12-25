@@ -5,6 +5,107 @@ window.haversineDistance = function(p1, p2) {
     return GeoTools.distance(p1.lat, p1.lng ?? p1.lon, p2.lat, p2.lng ?? p2.lon);
 };
 class GeoTools {
+    // Découpage d'un trajet à vitesse constante par l'union des couloirs
+    // du roadbook. Chaque tronçon est un rectangle et deux disques.
+    static corridor(route, radius) {
+        const blocks=[];
+        let block;
+        for (let i=1;i<route.length;i++) {
+            const a=route[i-1], b=route[i];
+            if (b.segmentStart) continue;
+            if (!block || block.lines.length===32) {
+                block={lines:[],south:Infinity,north:-Infinity,east:-Infinity,west:Infinity};
+                blocks.push(block);
+            }
+            block.lines.push([a,b]);
+            block.south=Math.min(block.south,a.lat,b.lat);
+            block.north=Math.max(block.north,a.lat,b.lat);
+            block.west=Math.min(block.west,this._getLon(a),this._getLon(b));
+            block.east=Math.max(block.east,this._getLon(a),this._getLon(b));
+        }
+        if (!blocks.length) throw new RangeError('Mode précision : tracé de référence absent');
+        return (a,b)=>{
+            const my=6371000*Math.PI/180, mx=my*Math.cos((a.lat+b.lat)*Math.PI/360);
+            const lon=this._getLon(a), endLon=this._getLon(b);
+            const dx=(endLon-lon)*mx, dy=(b.lat-a.lat)*my, speed2=dx*dx+dy*dy;
+            const r=radius+1e-7;
+            const inside=[];
+            const add=(start,end)=>{
+                if (start<1 && end>0 && end>start) inside.push([Math.max(0,start),Math.min(1,end)]);
+            };
+            const disk=(x,y)=>{
+                if (!speed2) {
+                    if (x*x+y*y<=r*r) add(0,1);
+                    return;
+                }
+                const cross=x*dy-y*dx;
+                const discriminant=r*r*speed2-cross*cross;
+                if (discriminant<0) return;
+                const mid=(x*dx+y*dy)/speed2, half=Math.sqrt(discriminant)/speed2;
+                add(mid-half,mid+half);
+            };
+            for (const box of blocks) {
+                if (box.south>Math.max(a.lat,b.lat)+r/my || box.north<Math.min(a.lat,b.lat)-r/my ||
+                    box.west>Math.max(lon,endLon)+r/mx || box.east<Math.min(lon,endLon)-r/mx) continue;
+                for (const [p,q] of box.lines) {
+                    const x=(this._getLon(p)-lon)*mx, y=(p.lat-a.lat)*my;
+                    const u=(this._getLon(q)-lon)*mx, v=(q.lat-a.lat)*my;
+                    if (Math.min(x,u)>Math.max(0,dx)+r || Math.max(x,u)<Math.min(0,dx)-r ||
+                        Math.min(y,v)>Math.max(0,dy)+r || Math.max(y,v)<Math.min(0,dy)-r) continue;
+                    disk(x,y);
+                    disk(u,v);
+                    const length=Math.hypot(u-x,v-y);
+                    if (!length) continue;
+                    const ex=(u-x)/length, ey=(v-y)/length;
+                    let start=0,end=1;
+                    function clip(pos,delta,low,high) {
+                        if (!delta) return pos>=low && pos<=high;
+                        const l=(low-pos)/delta, h=(high-pos)/delta;
+                        start=Math.max(start,Math.min(l,h));
+                        end=Math.min(end,Math.max(l,h));
+                        return end>start;
+                    }
+                    if (clip(-x*ex-y*ey,dx*ex+dy*ey,0,length) &&
+                        clip(x*ey-y*ex,dy*ex-dx*ey,-r,r)) add(start,end);
+                }
+            }
+            const outside=[];
+            let cursor=0;
+            for (const [start,end] of inside.sort((p,q)=>p[0]-q[0])) {
+                if (start>cursor) outside.push([cursor,start]);
+                cursor=Math.max(cursor,end);
+                if (cursor>=1) break;
+            }
+            if (cursor<1) outside.push([cursor,1]);
+            return outside.map(pair=>pair.map(f=>Math.round(a.time+f*(b.time-a.time))))
+                .filter(([start,end])=>end>start);
+        };
+    }
+
+    // Même découpage temporel pour les surcouches Leaflet et PDF.
+    static penaltyLines(tracks,penalties,type) {
+        const lines=[];
+        let i=1;
+        for (const pen of penalties) {
+            if (pen.type!==type) continue;
+            while (i<tracks.length && tracks[i].time<=pen.startTime) i++;
+            const line=[];
+            for (let j=i;j<tracks.length && tracks[j-1].time<pen.lastTime;j++) {
+                const a=tracks[j-1],b=tracks[j];
+                if (b.segmentStart) break;
+                const at=t=>{
+                    const f=(t-a.time)/(b.time-a.time);
+                    return [a.lat+(b.lat-a.lat)*f,this._getLon(a)+(this._getLon(b)-this._getLon(a))*f];
+                };
+                if (!line.length) line.push(at(Math.max(a.time,pen.startTime)));
+                line.push(at(Math.min(b.time,pen.lastTime)));
+            }
+            if (line.length>1) lines.push(line);
+        }
+        return lines;
+    }
+
+
     static _getLon(p) { return p.lon !== undefined ? p.lon : p.lng; }
     static _getLat(p) { return p.lat; }
 
