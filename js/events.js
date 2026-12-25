@@ -15,7 +15,9 @@ window.RallyEvents = (() => {
         }
         return list;
     }
-    const current = entries().find(item=>item.id===requested) || base;
+    const known=entries().find(item=>item.id===requested);
+    const missing=!!requested && !known;
+    const current=known || (missing ? {id:'unavailable',name:'Rallye introuvable'} : base);
     const scoped = (key,id=current.id) => id===base.id ? key : key+'_'+id;
     const settingsKey = scoped('livetrack_settings');
     const incidentKey = scoped('livetrack_incidents_v4');
@@ -190,10 +192,20 @@ window.RallyEvents = (() => {
     }
     let ready;
     function init() {
-        ready=restore().catch(error=>report('Restauration impossible : '+error.message));
+        ready=missing ? Promise.resolve() : restore().catch(error=>report('Restauration impossible : '+error.message));
         const select=get('event-choice');
         for(const item of entries()) select.add(new Option(item.name,item.id));
         select.value=current.id;
+        if(missing) {
+            const dialog=get('event-dialog');
+            dialog.addEventListener('cancel',e=>e.preventDefault());
+            dialog.querySelector('form[method=dialog]').hidden=true;
+            get('event-header').textContent='Rallye absent de ce navigateur';
+            dialog.querySelector('p').textContent='Ce lien ne contient pas les données du rallye. Restaurez son archive JSON ou ouvrez une session locale. Aucune collecte lancée.';
+            get('event-backup').hidden=true;
+            get('sim-course').querySelector('[value=own]').disabled=true;
+            dialog.showModal();
+        }
         get('event-open').textContent=current.name;
         get('wiz-events').onclick=get('event-open').onclick=()=>get('event-dialog').showModal();
         get('event-sim').hidden=!simulation;
@@ -238,5 +250,5 @@ window.RallyEvents = (() => {
         get('rr-config-form').addEventListener('change',save);
     }
     document.addEventListener('DOMContentLoaded',init);
-    return {appendSport,sportRecords,current,simulation,entries,scoped,database,settingsKey,incidentKey,save,archive,create,check,restore,pending,init};
+    return {missing,appendSport,sportRecords,current,simulation,entries,scoped,database,settingsKey,incidentKey,save,archive,create,check,restore,pending,init};
 })();

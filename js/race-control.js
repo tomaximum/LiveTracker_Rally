@@ -205,6 +205,7 @@ window.RaceControl = (() => {
         if (!box.childElementCount) box.append(element('p','Aucun incident à traiter.'));
     }
     function init() {
+        if (window.RallyEvents?.missing) return;
         try {
             const saved=JSON.parse(localStorage.getItem(key)||'[]');
             if(!Array.isArray(saved)||saved.some(c=>!Array.isArray(c.log))) throw Error();

@@ -9,6 +9,7 @@ window.rrState = {
 };
 
 document.addEventListener('DOMContentLoaded', () => {
+    if (window.RallyEvents?.missing) return;
     initRRBridge();
 });
 

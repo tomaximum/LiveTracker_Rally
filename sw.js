@@ -1,5 +1,5 @@
 const PREFIX = 'rally-control:' + self.registration.scope + ':';
-const CACHE_NAME = PREFIX + '4.0-alpha.9';
+const CACHE_NAME = PREFIX + '4.0-alpha.10';
 const ASSETS = [
   './',
   'index.html',

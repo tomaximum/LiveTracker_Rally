@@ -78,9 +78,12 @@ def exercise(browser,folder,width,count,ranked):
     page.route("**/*",serve)
     page.on("pageerror",lambda e: errors.append(str(e)))
     page.on("dialog",lambda d:(errors.append(d.message),d.dismiss()))
-    page.goto("https://rally.test/")
+    page.goto("https://rally.test/?rally=missing")
     select=page.locator
-    select("#wiz-events").click()
+    expect(select("#event-header")).to_contain_text("Rallye absent")
+    page.keyboard.press("Escape")
+    expect(select("#event-dialog")).to_be_visible()
+    assert page.evaluate("indexedDB.databases().then(dbs=>dbs.length)") == 0
     expect(select("#event-choice option")).to_have_count(1)
     select("#event-file").set_input_files(backup)
     select("#event-import").click()

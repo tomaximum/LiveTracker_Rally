@@ -255,5 +255,6 @@ window.Wizard = {
 
 // Start Onboarding
 document.addEventListener('DOMContentLoaded', () => {
+    if (window.RallyEvents?.missing) return;
     if (window.Wizard) window.Wizard.init();
 });
