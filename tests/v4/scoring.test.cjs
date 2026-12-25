@@ -81,3 +81,48 @@ test('Coupure au seuil configuré : contrôle manuel',()=>{
 test('ASS manquante exclue du classement automatique',()=>{
     assert.ok(simulate('dss ass',[[-10,0],[40,5]]).review.length);
 });
+
+function ordered(xs, samples) {
+    const waypoints=xs.map((x,i)=>({...point(x,0),name:'WP'+i,clear:5,
+        type:i===0?'dss':i===xs.length-1?'ass':'wpm'}));
+    return new ScoringEngine({waypoints},{mode:'scratch',wptPenalties:{default:60}})
+        .calculateCompetitor({tracks:samples.map((x,i)=>point(x,i*10))});
+}
+test('Six contrôles évités, arrivée chronométrée sur le même segment',()=>{
+    const r=ordered([0,500,600,700,800,900,1000,100], [0,100]);
+    assert.equal(r.grossTime,9.5);
+    assert.equal(r.totalPenalties,360);
+    assert.equal(r.wpLog.filter(e=>e.status==='MISSED').length,6);
+    assert.equal(r.review.length,0);
+});
+test('Boucle : premier passage devant ASS ignoré avant le contrôle attendu',()=>{
+    const r=ordered([0,200,100],[0,100,200,100]);
+    assert.equal(r.grossTime,29.5);
+    assert.equal(r.totalPenalties,0);
+});
+test('Arrivée à la frontière de deux blocs',()=>{
+    const r=ordered([0,645,650],Array.from({length:67},(_,i)=>10*i));
+    assert.equal(r.wpLog[2].segment,65);
+    assert.equal(r.wpLog[1].time,740000);
+});
+test('Une coupure ne permet pas de rattraper une arrivée',()=>{
+    const r=simulate('dss wpm wpm wpm wpm ass',[[0,0],[600,60,true],[650,65]]);
+    assert.equal(r.stages.length,0);
+    assert.ok(r.review.length);
+});
+test('DSS et ASS confondus : sortie puis retour obligatoire',()=>{
+    assert.equal(ordered([0,0],[0,0,100,0]).grossTime,29.5);
+    assert.equal(ordered([0,0],[0,0,0]).stages.length,0);
+});
+test('Même lieu, rayon ASS inférieur au DSS : ignorer la première approche',()=>{
+    const waypoints=[{...point(0,0),type:'dss',clear:20},{...point(0,0),type:'ass',clear:5}];
+    const engine=new ScoringEngine({waypoints},{mode:'scratch',wptPenalties:{default:0}});
+    const r=engine.calculateCompetitor({tracks:[point(-100,0),point(0,10),point(100,20),point(0,30)]});
+    assert.equal(r.grossTime,21.5);
+});
+test('Approche du départ découpée entre deux relevés, ASS plus petite',()=>{
+    const waypoints=[{...point(0,0),type:'dss',clear:20},{...point(0,0),type:'ass',clear:5}];
+    const engine=new ScoringEngine({waypoints},{mode:'scratch',wptPenalties:{default:0}});
+    const r=engine.calculateCompetitor({tracks:[point(-100,0),point(-10,9),point(0,10),point(100,20),point(0,30)]});
+    assert.equal(r.grossTime,21.5);
+});

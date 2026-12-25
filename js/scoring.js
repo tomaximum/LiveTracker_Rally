@@ -34,6 +34,67 @@ class ScoringEngine {
         }
     }
 
+    isGap(a, b) {
+        return b.segmentStart || (this.config.maxGapSeconds > 0 &&
+            b.time-a.time > this.config.maxGapSeconds*1000);
+    }
+
+    // Chercher chaque contrôle sur le reste de la trace. Les blocs incluent
+    // leur extrémité commune afin de ne perdre aucun segment à la frontière.
+    *passages(tracks, waypoints) {
+        const size = 64;
+        const blocks = [];
+        for (let start=0; start<tracks.length-1; start+=size) {
+            const end=Math.min(start+size,tracks.length-1);
+            let south=Infinity, north=-Infinity, west=Infinity, east=-Infinity;
+            for (let k=start; k<=end; k++) {
+                const p=tracks[k], lon=GeoTools._getLon(p);
+                south=Math.min(south,p.lat);
+                north=Math.max(north,p.lat);
+                west=Math.min(west,lon);
+                east=Math.max(east,lon);
+            }
+            blocks.push({start,end,south,north,west,east});
+        }
+
+        let segment=1, fraction=0, departure=null;
+        controls: for (let j=0; j<waypoints.length; j++) {
+            const w=waypoints[j], lon=GeoTools._getLon(w);
+            const roles=w.roles || [w.type];
+            const sharedFinish=departure && roles.includes('ass') &&
+                departure.lat===w.lat && GeoTools._getLon(departure)===lon;
+            let firstSegment=segment;
+            if (sharedFinish) {
+                let exit=departure.segment;
+                const outer={...w,clear:Math.max(w.clear,departure.clear)};
+                while (exit<tracks.length && GeoTools.entryFraction(outer,tracks[exit],tracks[exit])===0) exit++;
+                firstSegment=Math.max(firstSegment,exit+1);
+            }
+            // Enveloppe légèrement plus large que le cercle de entryFraction.
+            const latRadius=w.clear/111000;
+            const lonRadius=latRadius/Math.cos(w.lat*Math.PI/180);
+            for (let k=Math.floor((firstSegment-1)/size); k<blocks.length; k++) {
+                const b=blocks[k];
+                if (w.lat+latRadius<b.south || w.lat-latRadius>b.north ||
+                    lon+lonRadius<b.west || lon-lonRadius>b.east) continue;
+                for (let i=Math.max(firstSegment,b.start+1); i<=b.end; i++) {
+                    const a=tracks[i-1], point=tracks[i];
+                    if (this.isGap(a,point)) continue;
+                    const f=GeoTools.entryFraction(w,a,point);
+                    if (f===null || (i===segment && f<fraction)) continue;
+                    // Une position encore dans le cercle ne constitue pas une nouvelle entrée.
+                    if (f===0 && i>1 && !this.isGap(tracks[i-2],a)) continue;
+                    if (roles.includes('dss')) departure={...w,segment:i};
+                    if (roles.includes('ass')) departure=null;
+                    segment=i;
+                    fraction=f;
+                    yield {index:j,segment,time:Math.round(a.time+f*(point.time-a.time))};
+                    continue controls;
+                }
+            }
+        }
+    }
+
     calculateCompetitor(competitor) {
         ScoringEngine.validateTracks(competitor.tracks);
         let tracks = competitor.tracks;
@@ -53,6 +114,8 @@ class ScoringEngine {
         };
 
 
+        const passages=this.passages(tracks,wpts);
+        let passage=passages.next().value;
         let nextWptIdx = 0;
         let p_prev = tracks[0];
         
@@ -129,8 +192,7 @@ class ScoringEngine {
 
         for (let i = 1; i < tracks.length; i++) {
             const p_curr = tracks[i];
-            if (p_curr.segmentStart || (this.config.maxGapSeconds > 0 &&
-                    p_curr.time - p_prev.time > this.config.maxGapSeconds * 1000)) {
+            if (this.isGap(p_prev,p_curr)) {
                 result.review.push("Rupture GPS au point " + (i+1));
                 // Après une coupure, aucune durée commencée avant ne peut être certifiée.
                 inSpecial = inNeutral = false;
@@ -141,102 +203,93 @@ class ScoringEngine {
             result.distanceTraveled += GeoTools.distance(p_prev.lat, GeoTools._getLon(p_prev), p_curr.lat, GeoTools._getLon(p_curr));
             const speed = GeoTools.speed(p_prev, p_curr);
             let cursor = p_prev.time;
-            // Une fenêtre locale évite les faux recalages au croisement de boucles.
-            while (nextWptIdx < wpts.length) {
-                let found = false;
-                for (let j = nextWptIdx; j < Math.min(wpts.length, nextWptIdx + 4); j++) {
-                    const w = wpts[j];
-                    const fraction = GeoTools.entryFraction(w, p_prev, p_curr);
-                    if (fraction === null) continue;
-                    const time = Math.round(p_prev.time + fraction * (p_curr.time - p_prev.time));
-                    if (time < cursor) continue;
-                    const d = GeoTools.pointToSegmentDistance(w, p_prev, p_curr);
-                    const roles = new Set(w.roles || [w.type]);
-                    found = true;
-                    checkSpeed(speed, cursor, time);
-                    cursor = time;
-                    // v2.9.0.006: Le premier waypoint validé active le scoring de course
-                    result.racingStarted = true;
+            while (passage?.segment === i) {
+                const {index:j,time}=passage;
+                const w=wpts[j];
+                const d = GeoTools.pointToSegmentDistance(w, p_prev, p_curr);
+                const roles = new Set(w.roles || [w.type]);
+                checkSpeed(speed, cursor, time);
+                cursor = time;
+                // v2.9.0.006: Le premier waypoint validé active le scoring de course
+                result.racingStarted = true;
 
-                    // Les WPT précédents sont ratés
-                    for (let k = nextWptIdx; k < j; k++) {
-                        let missed = wpts[k];
-                        result.penaltiesBox.push({
-                            type: 'WPT_MISSED',
-                            desc: `Waypoint non validé: ${missed.name} (${missed.type.toUpperCase()})`,
-                            cost: this.getMissedWptPenalty(missed.type)
-                        });
-                        result.wpLog.push({ waypoint: missed, status: 'MISSED' });
-                    }
-
-                    result.wpLog.push({ waypoint:w, status:'VALID', dist:d, time, segment:i });
-
-                    if (roles.has('dss')) {
-                        if (inSpecial) result.review.push('DSS avant fermeture de la spéciale');
-                        inSpecial = true;
-                        stageNeutral = 0;
-                        dssTime = time;
-                    }
-                    if (roles.has('fz')) zoneLimit = null;
-                    if (roles.has('dz')) zoneLimit = w.speedLimit || null;
-                    if (roles.has('dn') || roles.has('dt')) {
-                        if (inNeutral) result.review.push('Zone horaire déjà ouverte');
-                        inNeutral = true;
-                        neutralStartPt = {time, end:roles.has('dn') ? 'fn' : 'ft'};
-                        neutralWpt = w;
-                        neutralLimit = w.speedLimit || null;
-                    }
-                    if (roles.has('fn') || roles.has('ft')) {
-                        if (inNeutral && roles.has(neutralStartPt.end)) {
-                            const durS = (time - neutralStartPt.time) / 1000;
-                            if (inSpecial) stageNeutral += durS;
-                            let allowedMins = neutralStartPt.end === 'fn'
-                                ? neutralWpt.neutralization ?? neutralWpt.timecontrol
-                                : neutralWpt.timecontrol;
-                            if (allowedMins) {
-                                let allowedS = allowedMins * 60;
-                                let lateGrace = (this.config.lateNeutralGrace !== undefined) ? this.config.lateNeutralGrace : 60;
-                                let late = durS - (allowedS + lateGrace);
-                                let early = allowedS - durS;
-                                let earlyRate = (this.config.earlyNeutralRate !== undefined) ? this.config.earlyNeutralRate : 5;
-                                if (early > 0 && earlyRate > 0) {
-                                    result.penaltiesBox.push({
-                                        type: 'EARLY_CH',
-                                        desc: `Sortie de neutralisation en avance (${Math.round(early)}s)`,
-                                        cost: Math.round(early) * earlyRate
-                                    });
-                                } else if (late > 0) {
-                                    result.penaltiesBox.push({
-                                        type: 'LATE_CH',
-                                        desc: `Sortie de neutralisation en retard (+${Math.round(late)}s au-delà de la tolérance)`,
-                                        cost: Math.round(late)
-                                    });
-                                }
-                            }
-                        } else result.review.push('Fin de zone horaire sans début correspondant');
-                        inNeutral = false;
-                        neutralLimit = null;
-                    }
-                    if (roles.has('ass')) {
-                        if (inSpecial) {
-                            const gross = (time - dssTime) / 1000;
-                            result.stages.push({start:dssTime, end:time, gross, neutral:stageNeutral, net:gross-stageNeutral});
-                            result.grossTime += gross;
-                            result.neutralizedTime += stageNeutral;
-                        } else result.review.push('ASS sans départ');
-                        if (inNeutral) result.review.push('Zone horaire ouverte à l’arrivée');
-                        inSpecial = inNeutral = false;
-                        neutralLimit = null;
-                    }
-
-                    nextWptIdx = j + 1;
-                    // v2.9.0.009: Fin de course dès que tous les WP sont validés
-                    if (nextWptIdx >= wpts.length) {
-                        result.racingEnded = true;
-                    }
-                    break;
+                // Les WPT précédents sont ratés
+                for (let k = nextWptIdx; k < j; k++) {
+                    let missed = wpts[k];
+                    result.penaltiesBox.push({
+                        type: 'WPT_MISSED',
+                        desc: `Waypoint non validé: ${missed.name} (${missed.type.toUpperCase()})`,
+                        cost: this.getMissedWptPenalty(missed.type)
+                    });
+                    result.wpLog.push({ waypoint: missed, status: 'MISSED' });
                 }
-                if (!found) break;
+
+                result.wpLog.push({ waypoint:w, status:'VALID', dist:d, time, segment:i });
+
+                if (roles.has('dss')) {
+                    if (inSpecial) result.review.push('DSS avant fermeture de la spéciale');
+                    inSpecial = true;
+                    stageNeutral = 0;
+                    dssTime = time;
+                }
+                if (roles.has('fz')) zoneLimit = null;
+                if (roles.has('dz')) zoneLimit = w.speedLimit || null;
+                if (roles.has('dn') || roles.has('dt')) {
+                    if (inNeutral) result.review.push('Zone horaire déjà ouverte');
+                    inNeutral = true;
+                    neutralStartPt = {time, end:roles.has('dn') ? 'fn' : 'ft'};
+                    neutralWpt = w;
+                    neutralLimit = w.speedLimit || null;
+                }
+                if (roles.has('fn') || roles.has('ft')) {
+                    if (inNeutral && roles.has(neutralStartPt.end)) {
+                        const durS = (time - neutralStartPt.time) / 1000;
+                        if (inSpecial) stageNeutral += durS;
+                        let allowedMins = neutralStartPt.end === 'fn'
+                            ? neutralWpt.neutralization ?? neutralWpt.timecontrol
+                            : neutralWpt.timecontrol;
+                        if (allowedMins) {
+                            let allowedS = allowedMins * 60;
+                            let lateGrace = (this.config.lateNeutralGrace !== undefined) ? this.config.lateNeutralGrace : 60;
+                            let late = durS - (allowedS + lateGrace);
+                            let early = allowedS - durS;
+                            let earlyRate = (this.config.earlyNeutralRate !== undefined) ? this.config.earlyNeutralRate : 5;
+                            if (early > 0 && earlyRate > 0) {
+                                result.penaltiesBox.push({
+                                    type: 'EARLY_CH',
+                                    desc: `Sortie de neutralisation en avance (${Math.round(early)}s)`,
+                                    cost: Math.round(early) * earlyRate
+                                });
+                            } else if (late > 0) {
+                                result.penaltiesBox.push({
+                                    type: 'LATE_CH',
+                                    desc: `Sortie de neutralisation en retard (+${Math.round(late)}s au-delà de la tolérance)`,
+                                    cost: Math.round(late)
+                                });
+                            }
+                        }
+                    } else result.review.push('Fin de zone horaire sans début correspondant');
+                    inNeutral = false;
+                    neutralLimit = null;
+                }
+                if (roles.has('ass')) {
+                    if (inSpecial) {
+                        const gross = (time - dssTime) / 1000;
+                        result.stages.push({start:dssTime, end:time, gross, neutral:stageNeutral, net:gross-stageNeutral});
+                        result.grossTime += gross;
+                        result.neutralizedTime += stageNeutral;
+                    } else result.review.push('ASS sans départ');
+                    if (inNeutral) result.review.push('Zone horaire ouverte à l’arrivée');
+                    inSpecial = inNeutral = false;
+                    neutralLimit = null;
+                }
+
+                nextWptIdx = j + 1;
+                // v2.9.0.009: Fin de course dès que tous les WP sont validés
+                if (nextWptIdx >= wpts.length) {
+                    result.racingEnded = true;
+                }
+                passage=passages.next().value;
             }
 
             checkSpeed(speed, cursor, p_curr.time);
