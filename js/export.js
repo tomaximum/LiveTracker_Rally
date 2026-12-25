@@ -493,9 +493,10 @@ class ExportTools {
     static generateGPXFromHistory(pilotName, history, eventName = 'Rallye') {
         if (!history || history.length === 0) return null;
 
+        const xmlName=String(pilotName).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
         let gpx = '<?xml version="1.0" encoding="UTF-8"?>\n';
         gpx += '<gpx version="1.1" creator="LiveTracker Rally" xmlns="http://www.topografix.com/GPX/1/1">\n';
-        gpx += `  <trk>\n    <name>${pilotName}</name>\n    <trkseg>\n`;
+        gpx += `  <trk>\n    <name>${xmlName}</name>\n    <trkseg>\n`;
 
         history.forEach(pt => {
             const time = new Date(pt.ts).toISOString();

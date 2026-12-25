@@ -118,3 +118,81 @@ test('Journal sportif : deux fenêtres, notes conservées après copie et aucune
     const old=page(t,a,await a.RallyEvents.create('Archive ancienne',backup));
     assert.equal((await old.RallyEvents.sportRecords()).length,0);
 });
+
+test('Blocs GPS : écriture du seul bloc actif, insertion ancienne, vidage et suppression',async t=>{
+    const a=page(t);
+    const history=Array.from({length:193},(_,i)=>({ts:i*10,lat:49,lng:4}));
+    const data={name:'A',lat:49,lng:4,history};
+    await a.dbSavePilot('1',data);
+    const conn=await a.initDB();
+    const tx=conn.transaction.bind(conn);
+    const sizes=[];
+    conn.transaction=(...args)=>{
+        const tr=tx(...args);
+        if(tr.mode==='readwrite'){
+            const store=tr.objectStore('liveTracks');
+            const put=store.put.bind(store);
+            store.put=(rows,k)=>{sizes.push(rows.length);return put(rows,k);};
+        }
+        return tr;
+    };
+    history.push({ts:1940,lat:49,lng:4});
+    await a.dbSavePilot('1',data);
+    assert.deepEqual(sizes,[2]);
+    history.splice(1,0,{ts:5,lat:49,lng:4});
+    await a.dbSavePilot('1',data);
+    assert.deepEqual((await a.dbGetAllPilots())[0].history,history);
+    await a.dbSavePilot('2',{...data,history:[]});
+    await a.dbDeletePilot('1');
+    assert.equal((await a.dbGetAllPilots()).length,1);
+    const count=tx('liveTracks').objectStore('liveTracks').count();
+    await new Promise(resolve=>count.onsuccess=resolve);
+    assert.equal(count.result,0);
+});
+test('Interruption entre les blocs et la fiche : restauration atomique et reprise',async t=>{
+    const a=page(t);
+    const history=Array.from({length:64},(_,i)=>({ts:i,lat:49,lng:4}));
+    const data={name:'A',lat:49,lng:4,history};
+    await a.dbSavePilot('A',data);
+    const conn=await a.initDB();
+    const tx=conn.transaction.bind(conn);
+    conn.transaction=(...args)=>{
+        const tr=tx(...args);
+        const store=tr.objectStore('pilots');
+        store.put=()=>{throw Error('Écriture interrompue');};
+        return tr;
+    };
+    history.push({ts:64,lat:50,lng:4});
+    data.lat=50;
+    await assert.rejects(a.dbSavePilot('A',data),/interrompue/);
+    conn.transaction=tx;
+    const [old]=await a.dbGetAllPilots();
+    assert.equal(old.lat,49);
+    assert.equal(old.history.length,64);
+    await a.dbSavePilot('A',data);
+    assert.deepEqual((await a.dbGetAllPilots())[0].history,history);
+});
+test('Migration IndexedDB v2 : pas de réécriture avant le premier ajout, puis lecture en blocs',async t=>{
+    const a=page(t);
+    const old=await new Promise((resolve,reject)=>{
+        const req=a.indexedDB.open(a.RallyEvents.database,2);
+        req.onupgradeneeded=()=>{
+            for(const name of ['pilots','gpx','ranking']) req.result.createObjectStore(name,{keyPath:'id'});
+        };
+        req.onsuccess=()=>resolve(req.result);
+        req.onerror=()=>reject(req.error);
+    });
+    const data={id:'1',name:'A',lat:49,lng:4,history:[{lat:49,lng:4,ts:123}]};
+    const tx=old.transaction('pilots','readwrite');
+    tx.objectStore('pilots').put(data);
+    await new Promise(resolve=>tx.oncomplete=resolve);
+    old.close();
+    const [pilot]=await a.dbGetAllPilots();
+    assert.deepEqual(pilot,data);
+    pilot.history.push({lat:49,lng:4,ts:456});
+    await a.dbSavePilot('1',pilot);
+    const b=page(t,a);
+    assert.deepEqual((await b.dbGetAllPilots())[0].history,pilot.history);
+    await b.dbClearAll();
+    assert.equal((await b.dbGetAllPilots()).length,0);
+});

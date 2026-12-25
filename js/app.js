@@ -54,7 +54,7 @@ const getSecrets = () => {
 };
 
 const getTelemetryUrl = () => getSecrets().GDRIVE_WEBHOOK_URL || '';
-const APP_VERSION = '4.0-alpha.10';
+const APP_VERSION = '4.0-alpha.11';
 
 /**
  * v3.1.5: Helper to ensure consistent folder naming on Google Drive (No spaces)
@@ -106,7 +106,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     applySettings();
 
     await restoreGpxFromLocal();
-    await restorePilotsFromLocal();
+    if (await restorePilotsFromLocal() === false) return;
     // Start Telegram Client if token exists
     if (state.settings.telegramToken) {
         initTelegramClient(state.settings.telegramToken);
@@ -311,11 +311,33 @@ async function restoreGpxFromLocal() {
     }
 }
 
+const unsavedPilots=new Set();
+let liveRestoreFailed=false;
+window.liveBackupPilots=()=>{
+    return [...unsavedPilots].flatMap(id=>{
+        const data=state.participants.get(id)?.data;
+        if(!data) return [];
+        const record=pilotFields(id,data);
+        delete record.historyLength;
+        return [{...record,history:[...(data.history || [])]}];
+    });
+};
+function reportLiveStorage() {
+    const status=document.getElementById('live-storage-error');
+    status.hidden=!unsavedPilots.size;
+    status.textContent=unsavedPilots.size ?
+        'Sauvegarde incomplète pour '+unsavedPilots.size+' pilote(s). Exportez le rallye en JSON avant de quitter.' : '';
+}
 async function savePilotToLocal(id, data) {
     try {
         await dbSavePilot(id, data);
+        if(unsavedPilots.delete(id)) reportLiveStorage();
+        return true;
     } catch (e) {
         console.warn('[Storage] Error saving pilot to IndexedDB', e);
+        unsavedPilots.add(id);
+        reportLiveStorage();
+        return false;
     }
 }
 
@@ -330,7 +352,12 @@ async function restorePilotsFromLocal() {
         });
         console.log(`[Storage] ${pilots.length} pilote(s) restauré(s).`);
     } catch (e) {
+        liveRestoreFailed=true;
         console.error('[Storage] Erreur de restauration des pilotes :', e);
+        const status=document.getElementById('live-storage-error');
+        status.hidden=false;
+        status.textContent='Restauration des pilotes impossible. Collecte suspendue pour préserver les traces.';
+        return false;
     }
 }
 
@@ -362,15 +389,15 @@ function exportLiveTraces() {
 async function clearLiveTraces() {
     if (!confirm("Voulez-vous vraiment effacer l'historique de TOUTES les traces live ? Les pilotes resteront sur la carte à leur dernière position.")) return;
     
-    state.participants.forEach(p => {
+    const writes=[...state.participants.values()].map(p => {
         p.data.history = [];
         if (p.trail) {
             p.trail.setLatLngs([]);
         }
-        savePilotToLocal(p.id, p.data);
+        return savePilotToLocal(p.data.id, p.data);
     });
     
-    showToast("Traces live réinitialisées", "success");
+    if ((await Promise.all(writes)).every(Boolean)) showToast("Traces live réinitialisées", "success");
 }
 
 function unloadGPX(id) {
@@ -397,7 +424,7 @@ function updateParticipant(data, restore = false) {
         mergeObservation(existingP?.data, data, state.settings.movementThresh ?? 20);
     if (participantData === existingP?.data) return;
     const {id, name, lat, lng, color, avatar, history = [], hidden} = participantData;
-    const trailPoints = displayTrail(history, state.settings.logInterval || 10);
+    const trailPoints = !hidden && state.settings.showPilotTraces ? displayTrail(history, state.settings.logInterval || 10) : [];
     if (state.alertEngine && !restore) {
         const offline = Date.now() - participantData.lastUpdate > (state.settings.offlineThresh || 2)*60000;
         state.alertEngine.setOffline(id, name, offline);
@@ -914,7 +941,7 @@ document.addEventListener('visibilitychange', async () => {
     }
 });
 function initTelegramClient(token) {
-    if (window.RallyEvents?.simulation) return;
+    if (liveRestoreFailed || window.RallyEvents?.simulation) return;
     if (state.telegramClient) state.telegramClient.stop();
     
     state.telegramClient = new TelegramClient(token, (participant) => {
@@ -1626,14 +1653,21 @@ window.changeGPXColor = function(id, color) {
     }
 }
 
-window.confirmDeletePilot = function(id, name) {
+window.confirmDeletePilot = async function(id, name) {
     if (confirm(`Supprimer le pilote "${name}" de cette session ?`)) {
         const p = state.participants.get(id);
         if (p) {
             if (p.marker) state.map.removeLayer(p.marker);
             if (p.trail) state.map.removeLayer(p.trail);
             state.participants.delete(id);
-            dbDeletePilot(id);
+            try {
+                await dbDeletePilot(id);
+                if (unsavedPilots.delete(id)) reportLiveStorage();
+            } catch(error) {
+                if (!state.participants.has(id)) updateParticipant(p.data,true);
+                showToast('Suppression impossible. Pilote conservé.', 'error');
+                return;
+            }
             renderParticipantList();
             showToast(`Pilote ${name} supprimé`);
         }
@@ -1644,7 +1678,10 @@ function updatePilotTraces() {
     const show = state.settings.showPilotTraces;
     state.participants.forEach(p => {
         if (p.trail) {
-            if (show) p.trail.addTo(state.map);
+            if (show && !p.data.hidden) {
+                p.trail.setLatLngs(displayTrail(p.data.history || [],state.settings.logInterval || 10));
+                p.trail.addTo(state.map);
+            }
             else state.map.removeLayer(p.trail);
         }
     });
@@ -1667,7 +1704,7 @@ function clearTelegramToken() {
 }
 
 async function clearDatabase() {
-    if (!confirm("Voulez-vous vraiment vider toutes les données (traces, pilotes, journal des incidents) ET réinitialiser la configuration Telegram pour l'assistant ?")) return;
+    if (!confirm("Voulez-vous vraiment vider toutes les données (traces, pilotes, classements, journal sportif et incidents) ET réinitialiser la configuration Telegram pour l'assistant ?")) return;
 
     state.telegramClient?.stop();
     await dbClearAll();

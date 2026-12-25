@@ -2,7 +2,10 @@
  * Storage Manager using IndexedDB to overcome localStorage 5MB limit.
  */
 const DB_NAME = window.RallyEvents?.database || 'LiveTrackRallyDB';
-const DB_VERSION = 2;
+const DB_VERSION = 3;
+const STORE_TRACKS = 'liveTracks';
+const TRACK_BLOCK = 64;
+const committedTracks = new Map();
 const STORE_GPX = 'gpx';
 const STORE_PILOTS = 'pilots';
 
@@ -20,6 +23,8 @@ function openRallyDB(name) {
 
         request.onupgradeneeded = (event) => {
             const database = event.target.result;
+            if (!database.objectStoreNames.contains(STORE_TRACKS))
+                database.createObjectStore(STORE_TRACKS);
             if (!database.objectStoreNames.contains('ranking')) database.createObjectStore('ranking',{keyPath:'id'});
             if (!database.objectStoreNames.contains(STORE_GPX)) {
                 database.createObjectStore(STORE_GPX, { keyPath: 'id' });
@@ -29,6 +34,14 @@ function openRallyDB(name) {
             }
         };
 
+        request.onblocked = () => {
+            const status=document.getElementById('event-status');
+            if (status) {
+                status.hidden=false;
+                status.textContent='Fermez les autres onglets du rallye pour terminer la mise à jour locale.';
+                request.addEventListener('success',()=>{status.hidden=true;});
+            }
+        };
         request.onsuccess = (event) => {
             const conn=event.target.result;
             conn.onversionchange=()=>{conn.close();if(db===conn) db=null;};
@@ -98,10 +111,9 @@ async function dbGetAllGpx() {
 /**
  * Save participant state (id, name, history, etc.)
  */
-async function dbSavePilot(id, data) {
-    if (!db) await initDB();
+function pilotFields(id,data) {
     // Only save serializable data (no Leaflet objects)
-    const payload = {
+    return {
         id: id,
         name: data.name,
         alias:data.alias, bib:data.bib, category:data.category,
@@ -111,50 +123,86 @@ async function dbSavePilot(id, data) {
         lastMoved: data.lastMoved, movementAnchor: data.movementAnchor,
         displaySpeed: data.displaySpeed, hidden: data.hidden, source:data.source,
         updateId: data.updateId, receivedTime:data.receivedTime, sourceTime:data.sourceTime,
-        history: data.history || [],
+        historyLength: data.history?.length || 0,
         color: data.color,
         avatar: data.avatar
     };
 
-    return new Promise((resolve, reject) => {
-        const transaction = db.transaction([STORE_PILOTS], 'readwrite');
-        const store = transaction.objectStore(STORE_PILOTS);
-        const request = store.put(payload);
-
-        transaction.oncomplete = () => resolve();
-        transaction.onabort = () => reject(transaction.error);
-        request.onerror = () => reject(request.error);
+}
+async function dbSavePilot(id,data) {
+    if (!db) await initDB();
+    const payload=pilotFields(id,data);
+    const history=data.history || [];
+    const length=history.length;
+    const last=history.at(-1);
+    // Les observations sont immuables et ordonnées. Une insertion ancienne
+    // déplace le dernier objet déjà validé et impose une reconstruction.
+    const prev=committedTracks.get(id);
+    const append=prev && prev.history===history && prev.length<=length &&
+        (!prev.length || history[prev.length-1]===prev.last);
+    const first=append ? Math.floor(prev.length/TRACK_BLOCK) : 0;
+    return new Promise((resolve,reject)=>{
+        const tx=db.transaction([STORE_PILOTS,STORE_TRACKS],'readwrite');
+        tx.oncomplete=()=>{
+            committedTracks.set(id,{history,length,last});
+            resolve();
+        };
+        tx.onabort=()=>reject(tx.error || Error('Sauvegarde pilote interrompue'));
+        try {
+            const chunks=tx.objectStore(STORE_TRACKS);
+            if (!append) chunks.delete(trackRange(id));
+            if (!append || prev.length!==length) {
+                for (let k=first;k*TRACK_BLOCK<length;k++)
+                    chunks.put(history.slice(k*TRACK_BLOCK,(k+1)*TRACK_BLOCK),[id,k]);
+            }
+            tx.objectStore(STORE_PILOTS).put(payload);
+        } catch(error) {
+            tx.abort();
+            reject(error);
+        }
     });
 }
 
-/**
- * Remove a pilot from IndexedDB
- */
+function trackRange(id) {
+    return IDBKeyRange.bound([id,0],[id,Number.MAX_SAFE_INTEGER]);
+}
+
 async function dbDeletePilot(id) {
     if (!db) await initDB();
-    return new Promise((resolve, reject) => {
-        const transaction = db.transaction([STORE_PILOTS], 'readwrite');
-        const store = transaction.objectStore(STORE_PILOTS);
-        const request = store.delete(id);
-
-        transaction.oncomplete = () => resolve();
-        transaction.onabort = () => reject(transaction.error);
-        request.onerror = () => reject(request.error);
+    committedTracks.delete(id);
+    return new Promise((resolve,reject)=>{
+        const tx=db.transaction([STORE_PILOTS,STORE_TRACKS],'readwrite');
+        tx.oncomplete=()=>{committedTracks.delete(id);resolve();};
+        tx.onabort=()=>reject(tx.error || Error('Suppression interrompue'));
+        tx.objectStore(STORE_TRACKS).delete(trackRange(id));
+        tx.objectStore(STORE_PILOTS).delete(id);
     });
 }
 
-/**
- * Get all saved pilots
- */
 async function dbGetAllPilots() {
     if (!db) await initDB();
-    return new Promise((resolve, reject) => {
-        const transaction = db.transaction([STORE_PILOTS], 'readonly');
-        const store = transaction.objectStore(STORE_PILOTS);
-        const request = store.getAll();
-
-        request.onsuccess = () => resolve(request.result);
-        request.onerror = () => reject(request.error);
+    return new Promise((resolve,reject)=>{
+        const tx=db.transaction([STORE_PILOTS,STORE_TRACKS],'readonly');
+        const req=tx.objectStore(STORE_PILOTS).getAll();
+        tx.onabort=()=>reject(tx.error || Error('Lecture interrompue'));
+        tx.oncomplete=()=>resolve(req.result);
+        req.onsuccess=()=>{
+            for (const pilot of req.result) {
+                // Une ancienne session ou une archive garde son historique intégré
+                // jusqu’à la première écriture dans le nouveau format.
+                if (Array.isArray(pilot.history)) continue;
+                const read=tx.objectStore(STORE_TRACKS).getAll(trackRange(pilot.id));
+                read.onsuccess=()=>{
+                    pilot.history=read.result.flat();
+                    if (pilot.history.length!==pilot.historyLength) {
+                        reject(Error('Historique incomplet pour '+pilot.name));
+                        tx.abort();
+                        return;
+                    }
+                    delete pilot.historyLength;
+                };
+            }
+        };
     });
 }
 
@@ -164,11 +212,13 @@ async function dbGetAllPilots() {
 async function dbClearAll() {
     if (!db) await initDB();
     return new Promise((resolve, reject) => {
-        const transaction = db.transaction([STORE_GPX, STORE_PILOTS,'ranking'], 'readwrite');
+        committedTracks.clear();
+        const transaction = db.transaction([STORE_GPX, STORE_PILOTS,STORE_TRACKS,'ranking'], 'readwrite');
+        transaction.objectStore(STORE_TRACKS).clear();
         transaction.objectStore('ranking').clear();
         transaction.objectStore(STORE_GPX).clear();
         transaction.objectStore(STORE_PILOTS).clear();
-        transaction.oncomplete = () => resolve();
-        transaction.onerror = () => reject(transaction.error);
+        transaction.oncomplete = () => {committedTracks.clear();resolve();};
+        transaction.onabort = () => reject(transaction.error);
     });
 }

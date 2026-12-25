@@ -119,16 +119,24 @@ class TelegramClient {
 window.TelegramClient = TelegramClient;
 
 // Les données brutes restent exportables. Seule la ligne Leaflet est échantillonnée.
+const observationIndexes=new WeakMap();
 function mergeObservation(previous, data, threshold) {
     const history = previous?.history || [];
     const ts = data.lastUpdate;
     const updateId = data.updateId;
-    if (updateId != null && history.some(p => p.updateId === updateId)) return previous;
+    let indexInfo=observationIndexes.get(history);
+    if (!indexInfo || indexInfo.length!==history.length) {
+        indexInfo={ids:new Set(history.map(p=>p.updateId)),length:history.length};
+        observationIndexes.set(history,indexInfo);
+    }
+    if (updateId != null && indexInfo.ids.has(updateId)) return previous;
     const point = {lat:data.lat, lng:data.lng, ts, updateId, receivedTime:data.receivedTime ?? ts};
     let index = history.length;
     while (index && (history[index-1].ts > ts ||
         (history[index-1].ts === ts && history[index-1].updateId > updateId))) index--;
     history.splice(index, 0, point);
+    indexInfo.length=history.length;
+    if (updateId!=null) indexInfo.ids.add(updateId);
     if (previous && (ts < previous.lastUpdate || index < history.length - 1)) {
         return {...previous, history, receivedTime:point.receivedTime};
     }

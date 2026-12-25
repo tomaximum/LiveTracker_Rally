@@ -142,7 +142,10 @@ window.RallyEvents = (() => {
     }
     async function archive() {
         await ready;
-        const [routes,pilots]=await Promise.all([dbGetAllGpx(),dbGetAllPilots()]);
+        const [routes,saved]=await Promise.all([dbGetAllGpx(),dbGetAllPilots()]);
+        const byId=new Map(saved.map(p=>[p.id,p]));
+        for(const p of window.liveBackupPilots?.() || []) byId.set(p.id,p);
+        const pilots=[...byId.values()];
         return {format:'rally-control/1',simulation,name:current.name,date:new Date().toISOString(),
             routes,pilots,sportLog:await sportRecords(),ranking:snapshot(),incidents:JSON.parse(localStorage.getItem(incidentKey)||'[]')};
     }
