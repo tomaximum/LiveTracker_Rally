@@ -71,6 +71,7 @@ function initRRBridge() {
 
     document.getElementById('btn-calc-score').onclick = () => {
         const configModal = document.getElementById('rr-config-modal');
+        document.body.classList.remove('sidebar-open');
         if(configModal) configModal.classList.add('open');
     };
 

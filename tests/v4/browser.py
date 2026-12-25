@@ -1,0 +1,118 @@
+"""Recette Chromium locale. Aucune connexion au bot ou aux services de carte."""
+from pathlib import Path
+from urllib.parse import urlparse
+import json
+import os
+import tempfile
+from playwright.sync_api import sync_playwright, expect
+
+root = Path(__file__).resolve().parents[2]
+pdf = Path(os.environ.get("JSPDF_FILE",root/"node_modules/jspdf/dist/jspdf.umd.min.js"))
+assert pdf.is_file(), "Renseigner JSPDF_FILE (jsPDF 2.5.1)"
+
+def serve(route):
+    url = urlparse(route.request.url)
+    relative = url.path.lstrip("/") or "index.html"
+    if url.hostname == "unpkg.com":
+        path = root / "node_modules/leaflet/dist" / Path(relative).name
+    elif url.hostname == "cdnjs.cloudflare.com" and relative.endswith("jspdf.umd.min.js"):
+        path = pdf
+    elif url.hostname == "rally.test" and relative != "js/secrets.js":
+        path = (root / relative).resolve()
+        if not path.is_relative_to(root):
+            return route.abort()
+    else:
+        return route.abort()
+    if path.is_file():
+        return route.fulfill(path=path)
+    return route.abort()
+
+def exercise(browser,folder,width,count,ranked):
+    page = browser.new_page(viewport={"width":width,"height":844},service_workers="block")
+    page.set_default_timeout(12000)
+    page.route("**/*",serve)
+    errors=[]
+    page.on("pageerror",lambda e: errors.append(str(e)))
+    page.on("dialog",lambda d:(errors.append(d.message),d.dismiss()))
+    page.goto("https://rally.test/")
+    select = page.locator
+    select("#wiz-events").click()
+    select("#sim-count").fill(str(count))
+    select("#sim-start").click()
+    page.wait_for_url("**/?rally=*")
+    expect(select("#dashboard-container")).to_be_visible()
+    page.wait_for_function("() => !!window.rrState.map")
+    def sidebar():
+        if width < 720:
+            page.locator("#mobile-menu-btn").click()
+    sidebar()
+    select("#btn-calc-score").click()
+    select("#rr-cfg-mode").select_option("precision")
+    assert select("#rr-config-modal .modal-box").evaluate("el=>el.scrollWidth<=el.clientWidth")
+    select("#btn-save-rr-config").click()
+    expect(select("#ranking-tbody tr")).to_have_count(ranked)
+    expect(select("#rr-review button")).to_have_count(count-ranked)
+    assert page.evaluate("document.body.scrollWidth <= innerWidth")
+    select("#sport-log > summary").click()
+    expect(select("#sport-list > details")).to_have_count(1)
+    select("#sport-author").fill("PC test")
+    select("#sport-reason").fill("Contrôle des arrivées")
+    select("#sport-submit").click()
+    expect(select("#sport-list article")).to_have_count(1)
+    page.reload()
+    expect(select("#dashboard-container")).to_be_visible()
+    select("#sport-log > summary").click()
+    expect(select("#sport-list article")).to_contain_text("Contrôle des arrivées")
+    select("#event-open").click()
+    with page.expect_download() as dl:
+        select("#event-backup").click()
+    archive=json.loads(dl.value.path().read_text())
+    assert len(archive["sportLog"])==2 and len(archive["ranking"]["pilots"])==count
+    assert archive["simulation"]
+    names=[(r["name"],r["score"]) for r in archive["sportLog"][0]["rows"]]
+    backup=folder/"rally.json"
+    dl.value.save_as(backup)
+    page.close()
+    # browser.new_page crée un contexte vierge, sans stockage partagé.
+    page=browser.new_page(viewport={"width":width,"height":844},service_workers="block")
+    page.route("**/*",serve)
+    page.on("pageerror",lambda e: errors.append(str(e)))
+    page.on("dialog",lambda d:(errors.append(d.message),d.dismiss()))
+    page.goto("https://rally.test/")
+    select=page.locator
+    select("#wiz-events").click()
+    expect(select("#event-choice option")).to_have_count(1)
+    select("#event-file").set_input_files(backup)
+    select("#event-import").click()
+    page.wait_for_url("**/?rally=*")
+    expect(select("#dashboard-container")).to_be_visible()
+    page.wait_for_function("() => !!window.rrState.map")
+    select("#sport-log > summary").click()
+    expect(select("#sport-list article")).to_contain_text("Contrôle des arrivées")
+    sidebar()
+    select("#btn-calc-score").click()
+    expect(select("#rr-cfg-mode")).to_have_value("precision")
+    select("#btn-save-rr-config").click()
+    expect(select("#ranking-tbody tr")).to_have_count(ranked)
+    recovered=page.evaluate("rrState.results.map(r=>[r.name,r.score])")
+    assert [tuple(row) for row in recovered]==names
+    if width>720:
+        for kind in ("csv","pdf","fiches"):
+            with page.expect_download(timeout=30000) as dl:
+                select("#btn-export-"+kind).click()
+            file=folder/kind
+            dl.value.save_as(file)
+            if kind=="csv":
+                assert len(file.read_text().splitlines())==ranked+1
+            else:
+                assert file.read_bytes().startswith(b"%PDF")
+    assert not errors,errors
+    print(width,count,ranked,"OK")
+    page.close()
+
+if __name__=="__main__":
+    with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
+        browser=pw.chromium.launch(executable_path=os.getenv("CHROMIUM_BIN"))
+        if not os.getenv("ONLY_MOBILE"): exercise(browser,Path(tmp),1400,30,20)
+        exercise(browser,Path(tmp),390,50,34)
+        browser.close()
