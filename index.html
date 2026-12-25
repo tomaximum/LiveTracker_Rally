@@ -4,14 +4,14 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Rally Control v4.0-alpha.2 — Live Tracking & Scoring</title>
+  <title>Rally Control v4.0-alpha.3 — Live Tracking & Scoring</title>
   <meta name="description"
-    content="Version v4.0-alpha.2 Cloud : Suivi en direct et calcul automatique des classements rallye (GPX) sans serveur." />
+    content="Version v4.0-alpha.3 Cloud : Suivi en direct et calcul automatique des classements rallye (GPX) sans serveur." />
 
   <!-- Leaflet CSS -->
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <!-- App CSS -->
-  <link rel="stylesheet" href="css/style.css?v=4.0-alpha.2" />
+  <link rel="stylesheet" href="css/style.css?v=4.0-alpha.3" />
   <!-- PWA -->
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" type="image/png" href="favicon.png" />
@@ -22,7 +22,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="LiveTrack" />
-  <link rel="stylesheet" href="css/race-control.css?v=4.0-alpha.2">
+  <link rel="stylesheet" href="css/race-control.css?v=4.0-alpha.3">
 </head>
 
 <body>
@@ -32,8 +32,8 @@
     <header id="topbar">
       <button id="mobile-menu-btn" class="btn" style="display:none;padding:5px 10px;font-size:18px">☰</button>
       <div class="logo">
-        <div class="dot">📡</div>
-        Rally Control <span style="font-size:10px; opacity:0.6; margin-left:5px; font-weight:normal;" class="hide-mobile">v4.0-alpha.2</span>
+        <div class="dot">RC</div>
+        Rally Control <span style="font-size:10px; opacity:0.6; margin-left:5px; font-weight:normal;" class="hide-mobile">v4.0-alpha.3</span>
       </div>
 
       <button id="event-open" class="btn" aria-haspopup="dialog" title="Gérer les rallyes">Rallyes</button>
@@ -59,14 +59,15 @@
       
       <!-- Nav Tabs (V2) -->
       <nav class="sidebar-tabs">
-        <button class="tab-btn active" data-tab="tab-live">🛰️ Suivi Live</button>
-        <button class="tab-btn" data-tab="tab-results">🏆 Résultats</button>
+        <button class="tab-btn active" data-tab="tab-live">Suivi direct</button>
+        <button class="tab-btn" data-tab="tab-results">Classement et replay</button>
       </nav>
 
       <!-- Tab: Live Tracking -->
       <div id="tab-live" class="tab-content active">
+        <details id="course-tools" open><summary>Parcours et calques</summary>
         <!-- GPX Drop Zone & Library -->
-        <div class="sidebar-header">📍 Traces GPX</div>
+
         <div id="gpx-drop">
         <div class="drop-icon">🗂️</div>
         <div class="drop-text">Glissez un fichier GPX ici</div>
@@ -112,17 +113,22 @@
         </div>
       </div>
 
+      </details>
       <!-- Participants -->
       <div id="participants-section">
         <div class="sidebar-header">
-          🏍️ Participants
+          Pilotes
           <span class="stat-count" id="stat-pilots">0</span>
           <button class="btn btn-icon-add" id="btn-add-pilot" title="Gérer Pilotes">➕</button>
         </div>
         <div style="display:flex;gap:6px;align-items:center;padding:8px 12px;flex-wrap:wrap">
-          <input type="search" id="pilot-search" placeholder="Nom ou identifiant" aria-label="Rechercher un pilote"
+          <input type="search" id="pilot-search" placeholder="Nom, dossard, catégorie…" aria-label="Rechercher un pilote"
             style="min-width:100px;flex:1;padding:8px;color:var(--text-primary);background:var(--bg-card);border:1px solid var(--border);border-radius:6px">
           <label style="font-size:12px;cursor:pointer"><input id="pilot-alerts-only" type="checkbox"> En alerte</label>
+        </div>
+        <div class="pilot-sort">
+          <label for="pilot-order">Trier par</label>
+          <select id="pilot-order"><option value="alert">Alertes en premier</option><option value="bib">Dossard</option><option value="age">Signal le plus ancien</option><option value="name">Nom</option></select>
         </div>
         <div id="participants-list">
           <div class="empty-state">
@@ -145,7 +151,7 @@
       <!-- Alerts -->
       <div id="alerts-section">
         <div class="alerts-head">
-          🚨 Alertes
+          Journal des alertes
           <span id="alert-badge">0</span>
           <span class="stat-count-alerts" id="stat-alerts">0 active(s)</span>
         </div>
@@ -157,7 +163,7 @@
       </div>
       <!-- Version Footer -->
       <div style="margin-top:auto;padding:12px;font-size:10px;color:var(--text-muted);border-top:1px solid var(--border);text-align:center;">
-        <em>Développé par Antigravity et Tomaximum — Version 4.0-alpha.2 (Cloud ☁️)</em><br>
+        <em>Développé par Antigravity et Tomaximum — Version 4.0-alpha.3 (Cloud ☁️)</em><br>
         <small>Licence MIT — <a href="LICENSE" style="color:var(--text-secondary)">Voir la licence</a></small>
       </div>
       </div> <!-- End tab-live -->
@@ -208,6 +214,14 @@
       
       <!-- Container Carte Leaflet -->
       <div id="map-container" style="display:flex; flex-direction:column; width:100%; height:100%;">
+        <div id="race-summary" aria-label="Filtrer la liste des pilotes">
+          <button data-status="all" aria-pressed="true"><b>0</b> Pilotes</button>
+          <button data-status="ok"><b>0</b> Sans alerte</button>
+          <button data-status="immobile"><b>0</b> Immobiles</button>
+          <button data-status="off_route"><b>0</b> Hors trace</button>
+          <button data-status="offline"><b>0</b> Hors ligne</button>
+          <span id="feed-status">Suivi non connecté</span>
+        </div>
         <div id="leaflet-map"></div>
 
         <!-- Map layer controls -->
@@ -634,11 +648,23 @@
   <!-- ── Scripts (Consolidated & Cache-Busted) ─────────────────── -->
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
-  <script src="js/geo.js?v=4.0-alpha.2"></script>
-  <script src="js/gpx.js?v=4.0-alpha.2"></script>
-  <script src="js/alerts.js?v=4.0-alpha.2"></script>
-  <script src="js/qrcode.min.js?v=4.0-alpha.2"></script>
-  <script src="js/telegram-client.js?v=4.0-alpha.2"></script>
+  <script src="js/geo.js?v=4.0-alpha.3"></script>
+  <script src="js/gpx.js?v=4.0-alpha.3"></script>
+  <script src="js/alerts.js?v=4.0-alpha.3"></script>
+  <script src="js/qrcode.min.js?v=4.0-alpha.3"></script>
+  <script src="js/telegram-client.js?v=4.0-alpha.3"></script>
+  <dialog class="rc-panel" id="pilot-profile" aria-labelledby="profile-title">
+    <div class="rc-row"><h2 id="profile-title">Fiche pilote</h2><form method="dialog" style="margin-left:auto"><button>Fermer</button></form></div>
+    <div id="profile-telemetry"></div>
+    <form id="profile-form">
+      <label>Nom affiché<input id="profile-name" required maxlength="80"></label>
+      <label>Dossard<input id="profile-bib" placeholder="Non attribué" inputmode="numeric" pattern="[0-9]{1,4}" maxlength="4"></label>
+      <label>Catégorie<input id="profile-class" maxlength="40" placeholder="Moto, Auto, SSV…"></label>
+      <p role="alert" id="profile-error"></p>
+      <div class="rc-row"><button type="submit">Enregistrer</button><button type="button" id="profile-locate">Localiser</button>
+      <button type="button" id="profile-hide">Masquer</button><button type="button" id="profile-delete">Supprimer</button></div>
+    </form>
+  </dialog>
   <dialog id="event-dialog" class="rc-panel" aria-labelledby="event-header">
     <div class="rc-row"><h2 id="event-header">Mes rallyes</h2><form method="dialog" style="margin-left:auto"><button>Fermer</button></form></div>
     <p>Les données restent dans ce navigateur. Un changement de rallye recharge la page et interrompt le suivi en cours.</p>
@@ -659,15 +685,15 @@
   </dialog>
   <script src="js/events.js"></script>
   <script src="js/simulator.js"></script>
-  <script src="js/storage.js?v=4.0-alpha.2"></script>
-  <script src="js/scoring.js?v=4.0-alpha.2"></script>
-  <script src="js/parser.js?v=4.0-alpha.2"></script>
-  <script src="js/mapCanvas.js?v=4.0-alpha.2"></script>
-  <script src="js/export.js?v=4.0-alpha.2"></script>
-  <script src="js/wizard.js?v=4.0-alpha.2"></script>
-  <script src="js/map.js?v=4.0-alpha.2"></script>
-  <script src="js/rallyranking_bridge.js?v=4.0-alpha.2"></script>
-  <script src="js/secrets.js?v=4.0-alpha.2"></script>
+  <script src="js/storage.js?v=4.0-alpha.3"></script>
+  <script src="js/scoring.js?v=4.0-alpha.3"></script>
+  <script src="js/parser.js?v=4.0-alpha.3"></script>
+  <script src="js/mapCanvas.js?v=4.0-alpha.3"></script>
+  <script src="js/export.js?v=4.0-alpha.3"></script>
+  <script src="js/wizard.js?v=4.0-alpha.3"></script>
+  <script src="js/map.js?v=4.0-alpha.3"></script>
+  <script src="js/rallyranking_bridge.js?v=4.0-alpha.3"></script>
+  <script src="js/secrets.js?v=4.0-alpha.3"></script>
   <dialog class="rc-panel" id="rc-dialog" aria-labelledby="rc-title">
     <div class="rc-row"><h2 id="rc-title">Journal des incidents</h2>
       <form method="dialog" style="margin-left:auto"><button>Fermer</button></form></div>
@@ -677,12 +703,12 @@
       <button id="rc-export">Exporter le journal JSON</button></div>
     <div id="rc-cases"></div>
   </dialog>
-  <script src="js/race-control.js?v=4.0-alpha.2"></script>
-  <script src="js/app.js?v=4.0-alpha.2"></script>
+  <script src="js/race-control.js?v=4.0-alpha.3"></script>
+  <script src="js/app.js?v=4.0-alpha.3"></script>
   <script>
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('./sw.js?v=4.0-alpha.2').then(reg => {
+        navigator.serviceWorker.register('./sw.js?v=4.0-alpha.3').then(reg => {
           console.log('SW enregistré !', reg.scope);
         }).catch(err => {
           console.log('SW échec :', err);

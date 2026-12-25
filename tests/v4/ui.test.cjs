@@ -47,3 +47,17 @@ test('Accès au classement sans configuration Telegram',()=>{
     assert.equal(w.model.settings.telegramToken,null);
     w.close();
 });
+test('Tri et recherche par dossard',()=>{
+    const w=screen();
+    const get=id=>w.document.getElementById(id);
+    for(const [id,bib,status] of [['1','112','ok'],['2','004','immobile']])
+        w.model.participants.set(id,{data:{id,name:'Pilote '+id,bib,status,lastUpdate:Date.now()}});
+    get('pilot-order').value='bib';
+    w.renderParticipantList();
+    assert.equal(w.document.querySelector('.pilot-bib').textContent,'004');
+    get('pilot-search').value='112';
+    w.renderParticipantList();
+    assert.equal(w.document.querySelectorAll('.pilot-summary').length,1);
+    assert.equal(w.document.querySelector('.p-name').textContent,'Pilote 1');
+    w.close();
+});

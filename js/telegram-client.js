@@ -56,6 +56,8 @@ class TelegramClient {
             const data = await response.json();
 
             if (!this.isRunning) return;
+            this.lastPollOk = !!(response.ok && data.ok);
+            this.lastPollAt = Date.now();
             if (data.ok && data.result) {
                 if (data.result.length > 0) {
                      console.log(`[Telegram] Polling OK, ${data.result.length} messages reçus. offset=${this.offset}`);
@@ -102,6 +104,8 @@ class TelegramClient {
                 }
             }
         } catch (e) {
+            this.lastPollOk = false;
+            this.lastPollAt = Date.now();
             console.error("[Telegram] Erreur polling:", e);
         }
 
@@ -133,7 +137,9 @@ function mergeObservation(previous, data, threshold) {
     const last = history[index-1];
     const displaySpeed = last && ts > last.ts
         ? Math.round(haversineDistance(last,point)*3600/(ts-last.ts)) : 0;
-    return {...data, history, displaySpeed, hidden:previous?.hidden ?? data.hidden ?? false,
+    return {...data, history, displaySpeed,
+        name:previous?.alias || data.name, alias:previous?.alias,
+        bib:previous?.bib, category:previous?.category, hidden:previous?.hidden ?? data.hidden ?? false,
         movementAnchor:moved ? {lat:point.lat,lng:point.lng} : {lat:anchor.lat,lng:anchor.lng},
         lastMoved:moved ? ts : previous.lastMoved ?? ts};
 }

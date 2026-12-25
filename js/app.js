@@ -54,7 +54,7 @@ const getSecrets = () => {
 };
 
 const getTelemetryUrl = () => getSecrets().GDRIVE_WEBHOOK_URL || '';
-const APP_VERSION = '4.0-alpha.2';
+const APP_VERSION = '4.0-alpha.3';
 
 /**
  * v3.1.5: Helper to ensure consistent folder naming on Google Drive (No spaces)
@@ -233,6 +233,7 @@ function loadGPX(xmlText, name, id, fromSave = false, color = '#3b82f6', visible
             });
         });
 
+        document.getElementById('course-tools').open = false;
         state.loadedGpx.set(id, {
             id, name, xml: xmlText,
             routePoints: parsed.route,
@@ -452,8 +453,8 @@ function updateParticipant(data, restore = false) {
             data: participantData
         });
         
-        // Save to IndexedDB
-        savePilotToLocal(id, participantData);
+        updateMarkerStyle(state.participants.get(id), status);
+        if (!restore) savePilotToLocal(id, participantData);
     }
 
     // Performance: Throttle re-rendering the list
@@ -471,7 +472,7 @@ function createParticipantMarker({ id, lat, lng, color, avatar, name }) {
     el.className = 'p-marker-dot pulse';
     el.style.borderColor = color;
     el.style.setProperty('color', color);
-    el.innerHTML = avatar || '🏍️';
+    el.textContent = avatar || '•';
 
     const icon = L.divIcon({
         className: '',
@@ -487,6 +488,12 @@ function updateMarkerStyle(participant, status) {
     const el = participant.marker.getElement();
     if (!el) return;
     const dot = el.querySelector('.p-marker-dot') || el;
+    const data=participant.data;
+    const label=data.bib || data.name.trim().split(/\s+/).slice(0,2).map(s=>s[0]).join('').toUpperCase();
+    dot.textContent=label || '–';
+    dot.style.removeProperty('border-color');
+    dot.style.color='#fff';
+    el.title=data.name;
     // Remove all status classes then add the current one
     dot.classList.remove('status-ok', 'status-immobile', 'status-off_route', 'status-offline');
     dot.classList.add(`status-${status || 'ok'}`);
@@ -582,6 +589,7 @@ function checkPilotHealth() {
         }
     });
 
+    updateSummary([...state.participants.values()]);
     if (hasChanges || state.participants.size) {
         renderParticipantList();
         updateStats();
@@ -602,73 +610,128 @@ function focusParticipant(id) {
         state.map.invalidateSize();
         state.map.setView([p.data.lat, p.data.lng], 15, { animate: true });
         
+        if (p.data.hidden) window.toggleParticipantVisibility(id);
         if (p.marker) p.marker.openPopup();
+        document.body.classList.remove('sidebar-open');
         
         renderParticipantList();
     }
 }
 
 /* ── Participant List UI ────────────────────────────────────────────────────── */
-function renderParticipantList() {
-    const container = document.getElementById('participants-list');
-    const parts = [...state.participants.values()];
-
-    if (parts.length === 0) {
-        container.innerHTML = `
-            <div class="empty-state">
-                <div class="empty-icon">📡</div>
-                <div class="empty-text">En attente de participants (connectez le bot Telegram)...</div>
-            </div>`;
-        return;
+let deskStatus='all';
+const pilotStatus={offline:'Hors ligne',immobile:'Immobile',off_route:'Hors trace',ok:'Sans alerte'};
+function updateSummary(parts) {
+    for(const btn of document.querySelectorAll('#race-summary button')) {
+        const status=btn.dataset.status;
+        btn.querySelector('b').textContent=parts.filter(p=>status==='all'||p.data.status===status).length;
+        btn.setAttribute('aria-pressed',String(status===deskStatus));
     }
+    const feed=document.getElementById('feed-status');
+    const bot=state.telegramClient;
+    if(!feed) return;
+    const failed=bot?.isRunning && (bot.lastPollOk===false || Date.now()-bot.lastPollAt>60000);
+    feed.classList.toggle('feed-error',!!failed);
+    feed.textContent=window.RallyEvents?.simulation?'Simulation · collecte arrêtée':
+        !bot?.isRunning?'Suivi non connecté':failed?'Collecte interrompue':
+        bot.lastPollOk?'Telegram · '+formatTimeSince(bot.lastPollAt):'Connexion Telegram…';
+    const panel=document.getElementById('pilot-profile');
+    if(panel.open) fillTelemetry(state.participants.get(panel.dataset.pid)?.data);
+}
 
-    const normalize = value => String(value).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
-    const query = normalize(document.getElementById('pilot-search').value.trim());
-    const onlyAlerts = document.getElementById('pilot-alerts-only').checked;
-    const alerting = p => !!p.data.status && p.data.status !== 'ok';
-    const visible = parts.filter(p => (!onlyAlerts || alerting(p)) &&
-        normalize([p.data.name,p.data.id].join(' ')).includes(query));
-    visible.sort((a,b) => Number(alerting(b)) - Number(alerting(a)));
-    container.innerHTML = '';
-    if (!visible.length) container.textContent = 'Aucun pilote pour ce filtre.';
-    visible.forEach(({ data, marker }) => {
-        const { id, name, avatar, color, displaySpeed, lastMoved, status, hidden } = data;
-        const lastUpdate = data.lastUpdate || lastMoved;
-        const timeSince = formatTimeSince(lastUpdate);
-
-        const statusLabel = status === 'offline' ? '⚪ Hors Ligne'
-            : status === 'immobile' ? '🔴 Immobile'
-            : status === 'off_route' ? '⚠️ Hors trace'
-            : '✅ En route';
-        const statusClass = status === 'offline' ? 'offline'
-            : status === 'immobile' ? 'immobile'
-            : status === 'off_route' ? 'off-route'
-            : 'ok';
-
-        const card = document.createElement('div');
-        card.className = `participant-card${state.focusedId === id ? ' focused' : ''}${status !== 'ok' ? ' alert-' + status : ''}${hidden ? ' hidden-pilot' : ''}`;
-        card.innerHTML = `
-      <div class="p-avatar" style="background:${color}22;border-color:${color}">
-        ${avatar || '🏍️'}
-      </div>
-      <div class="p-info">
-        <div class="p-name" style="white-space: normal; word-break: break-all;">${name}</div>
-        <div class="p-meta">
-          <span class="p-speed">${displaySpeed ?? '—'} km/h</span>
-          <span class="p-time" title="Dernière position reçue">📡 ${timeSince}</span>
-        </div>
-      </div>
-      <div style="display: flex; flex-direction: column; align-items: flex-end; gap: 4px; margin-left: auto;">
-        <div class="p-status ${statusClass}" style="font-size: 11px;">${statusLabel}</div>
-        <div class="p-actions" style="margin-left: 0;">
-          <button class="btn-icon-v" onclick="event.stopPropagation(); window.toggleParticipantVisibility('${id}')" title="${hidden ? 'Afficher' : 'Masquer'}">${hidden ? '👁️‍🗨️' : '👁️'}</button>
-          <button class="btn-icon-v" onclick="event.stopPropagation(); window.renameParticipant('${id}', '${name.replace(/'/g, "\\'")}')" title="Renommer">✏️</button>
-          <button class="btn-icon-del-pilot" onclick="event.stopPropagation(); window.confirmDeletePilot('${id}', '${name.replace(/'/g, "\\'")}')" title="Supprimer ce pilote">🗑️</button>
-        </div>
-      </div>`;
-        card.addEventListener('click', () => focusParticipant(id));
-        container.appendChild(card);
+function renderParticipantList() {
+    const get=id=>document.getElementById(id);
+    const container=get('participants-list');
+    const normal=value=>String(value).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+    const search=normal(get('pilot-search').value.trim());
+    const only=get('pilot-alerts-only').checked;
+    const order=get('pilot-order').value;
+    const visible=[...state.participants.values()].map(p=>p.data).filter(d=>
+        (deskStatus==='all'||deskStatus===d.status) && (!only||d.status!=='ok') &&
+        normal([d.name,d.id,d.bib,d.category].join(' ')).includes(search));
+    visible.sort((a,b)=>{
+        if(order==='name') return a.name.localeCompare(b.name,'fr');
+        if(order==='age') return a.lastUpdate-b.lastUpdate;
+        if(order==='bib') return Number(a.bib||Infinity)-Number(b.bib||Infinity);
+        return Number(a.status==='ok')-Number(b.status==='ok');
     });
+    container.replaceChildren();
+    if(!visible.length) container.textContent=state.participants.size?'Aucun pilote pour ce filtre.':'En attente de pilotes.';
+    for(const d of visible) {
+        const row=document.createElement('div');
+        row.className='participant-card'+(state.focusedId===d.id?' focused':'');
+        row.dataset.status=d.status;
+        row.innerHTML='<button class="pilot-summary"><b class="pilot-bib"></b><span class="p-info"><span class="p-name"></span><span class="p-meta"></span></span><span class="p-speed"></span></button><button class="pilot-more">•••</button>';
+        row.querySelector('.pilot-bib').textContent=d.bib||'—';
+        row.querySelector('.p-name').textContent=d.name;
+        row.querySelector('.p-meta').textContent=[pilotStatus[d.status],formatTimeSince(d.lastUpdate||d.lastMoved),d.hidden?'Masqué':''].filter(Boolean).join(' · ');
+        row.querySelector('.p-speed').textContent=d.status==='offline'||d.displaySpeed==null?'—':d.displaySpeed+' km/h';
+        row.querySelector('.pilot-summary').onclick=()=>focusParticipant(d.id);
+        const more=row.querySelector('.pilot-more');
+        more.setAttribute('aria-label','Fiche de '+d.name);
+        more.title='Fiche, dossard et actions';
+        more.onclick=()=>openProfile(d.id);
+        container.append(row);
+    }
+}
+
+function fillTelemetry(data) {
+    const out=document.getElementById('profile-telemetry');
+    if(!data) {out.textContent='Pilote indisponible';return;}
+    out.textContent=[pilotStatus[data.status], 'Position : '+data.lat.toFixed(5)+', '+data.lng.toFixed(5),
+        'Dernier signal : '+new Date(data.lastUpdate).toLocaleString('fr-FR'),
+        'Dernier mouvement : '+(data.lastMoved?new Date(data.lastMoved).toLocaleTimeString('fr-FR'):'—'),
+        (data.history?.length||0)+' relevés enregistrés'].join('\n');
+}
+function openProfile(id) {
+    const get=id=>document.getElementById(id);
+    const panel=get('pilot-profile');
+    const {data}=state.participants.get(id);
+    panel.dataset.pid=id;
+    fillTelemetry(data);
+    get('profile-error').textContent='';
+    get('profile-name').value=data.name;
+    get('profile-bib').value=data.bib||'';
+    get('profile-class').value=data.category||'';
+    get('profile-hide').textContent=data.hidden?'Afficher':'Masquer';
+    get('profile-hide').onclick=()=>{window.toggleParticipantVisibility(id);panel.close();};
+    get('profile-delete').onclick=()=>{panel.close();window.confirmDeletePilot(id,data.name);};
+    get('profile-locate').onclick=()=>{panel.close();focusParticipant(id);};
+    get('profile-form').onsubmit=event=>{
+        event.preventDefault();
+        const current=state.participants.get(id);
+        if(!current) return panel.close();
+        const bib=get('profile-bib').value.trim();
+        const alias=get('profile-name').value.trim();
+        if(!alias) {get('profile-error').textContent='Nom requis';return;}
+        if(bib && [...state.participants.values()].some(p=>p!==current&&p.data.bib&&Number(p.data.bib)===Number(bib))) {
+            get('profile-error').textContent='Dossard déjà attribué';return;
+        }
+        Object.assign(current.data,{name:alias,alias,bib,category:get('profile-class').value.trim()});
+        updateMarkerStyle(current,current.data.status);
+        savePilotToLocal(id,current.data);
+        renderParticipantList();
+        panel.close();
+    };
+    panel.showModal();
+}
+function initPilotDesk() {
+    for(const btn of document.querySelectorAll('#race-summary button')) btn.onclick=()=>{
+        deskStatus=btn.dataset.status;
+        document.getElementById('pilot-alerts-only').checked=false;
+        document.getElementById('pilot-search').value='';
+        document.getElementById('course-tools').open=false;
+        document.getElementById('sidebar').scrollTop=0;
+        if(window.innerWidth<=768) document.body.classList.add('sidebar-open');
+        updateSummary([...state.participants.values()]);
+        renderParticipantList();
+    };
+    document.getElementById('pilot-order').onchange=renderParticipantList;
+    document.getElementById('pilot-alerts-only').addEventListener('change',()=>{
+        deskStatus='all';
+        updateSummary([...state.participants.values()]);
+    });
+    updateSummary([...state.participants.values()]);
 }
 
 window.toggleParticipantVisibility = function(id) {
@@ -703,6 +766,7 @@ window.renameParticipant = function(id, name) {
 /* ── Stats ──────────────────────────────────────────────────────────────────── */
 function updateStats() {
     const parts = [...state.participants.values()];
+    updateSummary(parts);
     document.getElementById('stat-pilots').textContent = parts.length;
 
     // The badge should match the number of active alerts in the engine
@@ -1019,6 +1083,7 @@ function collectSettings() {
 
 /* ── UI Event Setup ─────────────────────────────────────────────────────────── */
 function initUI() {
+    initPilotDesk();
     document.getElementById('pilot-search').addEventListener('input', renderParticipantList);
     document.getElementById('pilot-alerts-only').addEventListener('change', renderParticipantList);
     // GPX drop zone
@@ -1314,6 +1379,7 @@ function initUI() {
 
     // Refresh participant list periodically (time since last update)
     setInterval(renderParticipantList, 30000);
+    setInterval(()=>updateSummary([...state.participants.values()]),5000);
     renderAlertList();
 
     // Mobile menu toggle

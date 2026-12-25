@@ -104,6 +104,7 @@ async function dbSavePilot(id, data) {
     const payload = {
         id: id,
         name: data.name,
+        alias:data.alias, bib:data.bib, category:data.category,
         lat: data.lat,
         lng: data.lng,
         lastUpdate: data.lastUpdate,

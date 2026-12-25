@@ -70,3 +70,12 @@ for (const [http,api] of [[false,false],[true,false],[true,true]]) {
         assert.equal(await h.sendSafetyAlert('test'),http&&api);
     });
 }
+test('Les mises à jour Telegram préservent la fiche et le dossard',()=>{
+    const h=harness();
+    const d=h.mergeObservation(null,p(990000),20);
+    Object.assign(d,{bib:'031',alias:'Alice',category:'SSV'});
+    const next=h.mergeObservation(d,p(1000000,30),20);
+    assert.equal(next.name,'Alice');
+    assert.equal(next.category,'SSV');
+    assert.equal(next.bib,'031');
+});

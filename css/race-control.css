@@ -35,3 +35,56 @@
 #event-dialog #sim-start{background:#fbbf24;color:#111923}
 #event-status{position:fixed;inset:auto 10px 12px;z-index:20000;padding:12px;background:#741e29;color:#fff}
 @media(max-width:720px){#topbar .logo,#btn-wakelock{display:none!important}#event-sim{font-size:10px}#event-open{max-width:19vw}#topbar .topbar-actions{gap:4px}#topbar{gap:4px}}
+
+/* Poste de direction de course */
+:root{--bg-primary:#0c1118;--bg-secondary:#111922;--bg-card:#192430;--bg-lighter:#0d141d;--text-bright:#f4f7fb;--text-muted:#9cabbc}
+#topbar .logo .dot{font:italic 900 14px system-ui;color:#111923;box-shadow:none;background:#fbbf24}
+#course-tools{background:#121c27;border-bottom:1px solid var(--border)}
+#course-tools summary{font-weight:600;cursor:pointer;padding:14px 16px;color:#c3d0de}
+#course-tools[open] summary{color:#fbbf24}
+#race-summary{display:flex;align-items:center;gap:4px;padding:8px;background:#131d28;border-bottom:1px solid #293747;flex:none;overflow:auto;min-height:60px}
+#race-summary button{flex:none;padding:9px 10px;border:1px solid transparent;border-radius:6px;color:#beccda;font:500 12px system-ui;background:transparent;cursor:pointer;white-space:nowrap}
+#race-summary button:is(:hover,[aria-pressed=true]){background:#273546;border-color:#516071;color:white}
+#race-summary b{font:700 17px monospace;margin-right:4px;color:#fff}
+#race-summary [data-status=ok] b{color:#5ce4b5}
+#race-summary [data-status=immobile] b,#feed-status.feed-error{color:#ff8583}
+#race-summary [data-status=off_route] b{color:#ffbd53}
+#race-summary [data-status=offline] b{color:#c3cddc}
+#feed-status{white-space:nowrap;margin-left:auto;padding:0 12px;color:#afbfce;font-size:12px}
+#map-controls{top:76px}
+#leaflet-map{min-height:0;flex:1}
+#stats-bar{bottom:24px;padding:2px 6px;border-radius:8px}
+#stats-bar .stat-item{padding:6px 12px}
+#stats-bar .stat-value{font:600 15px monospace}
+#participants-list{gap:0;padding:0 8px 10px}
+#participants-list .participant-card{padding:0 4px;gap:2px;border-radius:4px;background:transparent;border:0;border-bottom:1px solid var(--border);border-left:3px solid var(--signal,#65809a);transform:none}
+#participants-list .participant-card:is(:hover,.focused){background:#213042;box-shadow:none}
+.participant-card[data-status=immobile]{--signal:#ff7777}
+.participant-card[data-status=off_route]{--signal:#ffbd53}
+.participant-card[data-status=ok]{--signal:#5ce4b5}
+.participant-card[data-status=offline]{--signal:#bbc6d6}
+.pilot-summary,.pilot-more{cursor:pointer;background:transparent;border:none;color:white;padding:10px 4px}
+.pilot-summary{display:flex;align-items:center;text-align:left;gap:8px;min-width:0;flex:1}
+.pilot-more{padding:16px 6px;color:#bac9d8}
+.pilot-more:hover{color:#fbbf24}
+.pilot-bib{font:700 13px monospace;padding:6px 2px;background:#283645;border-radius:4px;min-width:36px;text-align:center}
+.pilot-summary .p-name,.pilot-summary .p-meta{white-space:nowrap;text-overflow:ellipsis;display:block;overflow:hidden}
+.pilot-summary .p-meta{color:var(--signal)}
+.pilot-summary .p-speed{color:#dbe5ed;font:12px monospace}
+.pilot-sort{padding:0 12px 10px;display:flex;justify-content:space-between;align-items:center;color:#b8c5d5;font-size:12px}
+.pilot-sort select{padding:6px 9px;border-radius:5px;border:1px solid #304155;background:#182532;color:#dbe6f5}
+#pilot-profile{margin:auto;max-height:90dvh;overflow:auto;width:min(450px,94vw)}
+#pilot-profile::backdrop{background:#040914b8}
+#profile-form label{margin:10px 0;justify-content:space-between}
+#profile-form input{width:63%}
+#profile-telemetry{white-space:pre-line;background:#1a2531;padding:12px;margin:12px 0;border-radius:7px;line-height:1.75;color:#cbd9e8;font-variant-numeric:tabular-nums}
+#profile-delete,#profile-error{color:#ff8686}
+#profile-form [type=submit]{color:#111923;background:#fbbf24}
+#leaflet-map .p-marker-dot{font:700 13px monospace;background:#0d151e;animation:none;border-width:2px}
+#leaflet-map .p-marker-dot.status-immobile{background:#962e32}
+#leaflet-map .p-marker-dot.status-off_route{background:#884a12}
+#leaflet-map .p-marker-dot.status-offline{background:#414b5b}
+@media(max-width:768px){#race-summary{flex-wrap:wrap;justify-content:center;gap:2px;padding:4px}
+#race-summary button{padding:5px;font-size:11px}#race-summary b{font-size:13px}
+#feed-status{margin:0 auto;font-size:11px}#map-controls{top:auto;bottom:85px;right:9px}
+#stats-bar{white-space:nowrap}#stats-bar .stat-item{padding:5px 8px}}
