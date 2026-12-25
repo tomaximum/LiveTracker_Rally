@@ -195,14 +195,9 @@ function handleRRPilot(file) {
     reader.onload = async e => {
         try {
             const xml = e.target.result;
-            const parsed = GPXParser.parse(xml);
-            
-            // Rejeter les traces sans horodatage
-            if (!parsed.trackPoints || parsed.trackPoints.length === 0) {
-                alert(`La trace "${file.name}" est invalide ou corrompue (aucun point GPS horodaté trouvé). Elle ne peut pas être traitée.`);
-                return;
-            }
-            
+            const parsed = GPXParser.parse(xml, { pilot: true });
+            ScoringEngine.validateTracks(parsed.trackPoints);
+
             parsed.name = file.name.replace('.gpx', '').replace('.GPX', '');
             parsed._xml = xml; // Sauvegarde pour la télémétrie post-config
             
@@ -223,6 +218,7 @@ function handleRRPilot(file) {
             }
         } catch(err) {
             console.error(err);
+            alert(file.name + " : " + err.message + " Import refusé. Les traces déjà chargées sont conservées.");
         }
     };
     reader.readAsText(file);

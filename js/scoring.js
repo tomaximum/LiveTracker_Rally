@@ -11,10 +11,30 @@ class ScoringEngine {
         if (this.config.wptPenalties[t] !== undefined) {
             return this.config.wptPenalties[t];
         }
-        return this.config.wptPenalties.default || 900;
+        return this.config.wptPenalties.default ?? 900;
+    }
+
+    // Règlement provisoire : refuser les instants ambigus sans réordonner la trace.
+    static validateTracks(tracks) {
+        if (!Array.isArray(tracks) || tracks.length < 2) {
+            throw new RangeError("Deux positions GPS horodatées au minimum sont nécessaires.");
+        }
+        let previous = -Infinity;
+        for (const [i, pt] of tracks.entries()) {
+            const lon = pt && GeoTools._getLon(pt);
+            if (!pt || !Number.isFinite(pt.lat) || Math.abs(pt.lat) > 90 ||
+                !Number.isFinite(lon) || Math.abs(lon) > 180) {
+                throw new RangeError("Coordonnées GPS invalides au point " + (i + 1));
+            }
+            if (!Number.isFinite(pt.time) || pt.time <= previous) {
+                throw new RangeError("Heure absente, invalide ou non croissante au point " + (i + 1));
+            }
+            previous = pt.time;
+        }
     }
 
     calculateCompetitor(competitor) {
+        ScoringEngine.validateTracks(competitor.tracks);
         let tracks = competitor.tracks;
         let wpts = this.roadbook.waypoints;
 
@@ -31,7 +51,6 @@ class ScoringEngine {
             racingEnded: false     // v2.9.0.009: activé après le dernier WP validé
         };
 
-        if (tracks.length < 2) return result;
 
         let nextWptIdx = 0;
         let p_prev = tracks[0];
@@ -150,20 +169,18 @@ class ScoringEngine {
                                 let late = durS - (allowedS + lateGrace);
                                 let early = allowedS - durS;
                                 let earlyRate = (this.config.earlyNeutralRate !== undefined) ? this.config.earlyNeutralRate : 5;
-                                if (earlyRate > 0) {
-                                    if (early > 0) {
-                                        result.penaltiesBox.push({
-                                            type: 'EARLY_CH',
-                                            desc: `Sortie de neutralisation en avance (${Math.round(early)}s)`,
-                                            cost: Math.round(early) * earlyRate
-                                        });
-                                    } else if (late > 0) {
-                                        result.penaltiesBox.push({
-                                            type: 'LATE_CH',
-                                            desc: `Sortie de neutralisation en retard (+${Math.round(late)}s au-delà de la tolérance)`,
-                                            cost: Math.round(late)
-                                        });
-                                    }
+                                if (early > 0 && earlyRate > 0) {
+                                    result.penaltiesBox.push({
+                                        type: 'EARLY_CH',
+                                        desc: `Sortie de neutralisation en avance (${Math.round(early)}s)`,
+                                        cost: Math.round(early) * earlyRate
+                                    });
+                                } else if (late > 0) {
+                                    result.penaltiesBox.push({
+                                        type: 'LATE_CH',
+                                        desc: `Sortie de neutralisation en retard (+${Math.round(late)}s au-delà de la tolérance)`,
+                                        cost: Math.round(late)
+                                    });
                                 }
                             }
                         }

@@ -17,7 +17,7 @@ class GPXParser {
    * Parse a GPX string and returns tracks and waypoints
    * @param {string} gpxString 
    */
-  static parse(gpxString) {
+  static parse(gpxString, { pilot = false } = {}) {
       const parser = new DOMParser();
       // Remove bad characters if any or just parse
       const xml = parser.parseFromString(gpxString, "text/xml");
@@ -28,7 +28,7 @@ class GPXParser {
           throw new Error("Erreur lors de la lecture du fichier GPX. Le format est invalide.");
       }
 
-      const trackPoints = this.extractTrackPoints(xml);  // Avec timestamp obligatoire (concurrents)
+      const trackPoints = this.extractTrackPoints(xml, pilot);  // Avec timestamp obligatoire (concurrents)
       const routePoints = this.extractRoutePoints(xml);   // Sans timestamp (roadbook)
       const waypoints = this.extractWaypoints(xml);
 
@@ -46,11 +46,11 @@ class GPXParser {
   }
 
   // Points avec timestamp obligatoire — pour le calcul des concurrents
-  static extractTrackPoints(xml) {
+  static extractTrackPoints(xml, pilot = false) {
       const trkpts = this.getAllElements(xml, 'trkpt');
       return trkpts.map((pt, index) => {
-          const lat = parseFloat(pt.getAttribute('lat'));
-          const lon = parseFloat(pt.getAttribute('lon'));
+          const lat = Number(pt.getAttribute('lat')?.trim() || NaN);
+          const lon = Number(pt.getAttribute('lon')?.trim() || NaN);
           const timeNodes = this.getAllElements(pt, 'time');
           const timeNode = timeNodes[0];
           let time = null;
@@ -58,7 +58,7 @@ class GPXParser {
               time = new Date(timeNode.textContent).getTime();
           }
           return { id: index, lat, lon, time };
-      }).filter(pt => pt.time !== null);
+      }).filter(pt => pilot || pt.time !== null);
   }
 
   // Tous les points de trace — pour l'affichage du roadbook ou de la trace sur la carte (pas de temps requis)
