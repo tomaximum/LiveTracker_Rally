@@ -1,5 +1,5 @@
 const PREFIX = 'rally-control:' + self.registration.scope + ':';
-const CACHE_NAME = PREFIX + '4.0-alpha.7';
+const CACHE_NAME = PREFIX + '4.0-alpha.8';
 const ASSETS = [
   './',
   'index.html',
@@ -7,6 +7,7 @@ const ASSETS = [
   'css/race-control.css',
   'js/race-control.js',
   'js/events.js',
+  'js/sport-log.js',
   'js/simulator.js',
   'js/app.js',
   'js/geo.js',

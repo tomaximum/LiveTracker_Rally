@@ -12,6 +12,7 @@ function page(t,source=null,id='') {
     const w=dom.window;
     t.after(()=>w.close());
     w.indexedDB=source?.indexedDB || new IDBFactory();
+    w.IDBKeyRange=require("fake-indexeddb").IDBKeyRange;
     if(source) for(const k of Object.keys(source.localStorage)) w.localStorage.setItem(k,source.localStorage.getItem(k));
     w.document.addEventListener=()=>{};
     const ctx=dom.getInternalVMContext();
@@ -96,4 +97,24 @@ test('Simulation isolée et rejet des tracés discontinus',async t=>{
     assert.equal(b.rrState.pilots.length,2);
     course.route[2].segmentStart=true;
     assert.throws(()=>a.RallySimulator.generate(course,1),/continu/);
+});
+test('Journal sportif : deux fenêtres, notes conservées après copie et aucune écriture dans un autre rallye',async t=>{
+    const a=page(t), b=page(t,a);
+    const note=(w,author)=>({id:'sport-'+w.crypto.randomUUID(),date:new Date().toISOString(),
+        author,pilot:'12',kind:'note',reason:'Contrôle du passage'});
+    const n=note(a,'A');
+    await Promise.all([a.RallyEvents.appendSport(n),b.RallyEvents.appendSport(note(b,'B'))]);
+    await assert.rejects(a.RallyEvents.appendSport({...n,reason:'Modification'}));
+    const backup=await a.RallyEvents.archive();
+    assert.equal(backup.sportLog.length,2);
+    const id=await a.RallyEvents.create('Copie',backup);
+    const copy=page(t,a,id);
+    assert.equal((await copy.RallyEvents.sportRecords()).length,2);
+    await copy.RallyEvents.appendSport(note(copy,'C'));
+    assert.equal((await a.RallyEvents.sportRecords()).length,2);
+    assert.equal((await copy.RallyEvents.sportRecords()).length,3);
+    await assert.rejects(a.RallyEvents.create('Invalide',{...backup,sportLog:[{...n,id:'session'}]}),/Journal/);
+    delete backup.sportLog;
+    const old=page(t,a,await a.RallyEvents.create('Archive ancienne',backup));
+    assert.equal((await old.RallyEvents.sportRecords()).length,0);
 });

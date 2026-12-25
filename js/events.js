@@ -97,16 +97,58 @@ window.RallyEvents = (() => {
         get('status-pilots').textContent=pilots.length+' trace(s) restaurée(s) · Recalculer pour classer';
         window.RaceControl?.refresh();
     }
+    function validateSport(records) {
+        const invalid=()=>{throw Error('Journal sportif invalide');};
+        if(!Array.isArray(records)) invalid();
+        const ids=new Set();
+        for(const e of records) {
+            if(!e || typeof e.id!=='string' || !/^sport-[a-f0-9-]{36}$/.test(e.id) ||
+                ids.has(e.id) || typeof e.date!=='string' || !Number.isFinite(Date.parse(e.date))) invalid();
+            ids.add(e.id);
+            if(e.kind==='note') {
+                if(![e.author,e.reason,e.pilot].every(v=>typeof v==='string') ||
+                    !e.author.trim() || !e.reason.trim()) invalid();
+            } else if(e.kind==='calculation') {
+                if(typeof e.settings?.mode!=='string' || !Array.isArray(e.rows) || !Array.isArray(e.review) ||
+                    e.rows.some(r=>typeof r.name!=='string' || !Number.isFinite(r.score)) ||
+                    e.review.some(r=>typeof r.name!=='string' || !Array.isArray(r.reasons))) invalid();
+            } else invalid();
+        }
+    }
+    let journalQueue=Promise.resolve();
+    function appendSport(entry) {
+        validateSport([entry]);
+        journalQueue=journalQueue.catch(()=>{}).then(async()=>{
+            const conn=await initDB();
+            await new Promise((resolve,reject)=>{
+                const tx=conn.transaction('ranking','readwrite');
+                tx.oncomplete=resolve;
+                tx.onabort=()=>reject(tx.error || Error('Écriture annulée'));
+                tx.objectStore('ranking').add(entry);
+            });
+        });
+        return journalQueue;
+    }
+    async function sportRecords() {
+        await journalQueue.catch(()=>{});
+        const conn=await initDB();
+        return new Promise((resolve,reject)=>{
+            const req=conn.transaction('ranking').objectStore('ranking').getAll(IDBKeyRange.bound('sport-','sport-~'));
+            req.onsuccess=()=>resolve(req.result.sort((a,b)=>a.date.localeCompare(b.date)));
+            req.onerror=()=>reject(req.error);
+        });
+    }
     async function archive() {
         await ready;
         const [routes,pilots]=await Promise.all([dbGetAllGpx(),dbGetAllPilots()]);
         return {format:'rally-control/1',simulation,name:current.name,date:new Date().toISOString(),
-            routes,pilots,ranking:snapshot(),incidents:JSON.parse(localStorage.getItem(incidentKey)||'[]')};
+            routes,pilots,sportLog:await sportRecords(),ranking:snapshot(),incidents:JSON.parse(localStorage.getItem(incidentKey)||'[]')};
     }
     function check(data) {
         if(data.format!=='rally-control/1' || !Array.isArray(data.routes) ||
            !Array.isArray(data.pilots) || !Array.isArray(data.incidents)) throw Error('Archive non reconnue');
         decode(data.ranking);
+        validateSport(data.sportLog ?? []);
         for(const item of data.routes) GPXParser.parse(item.xml);
         for(const pilot of data.pilots) {
             if(!Array.isArray(pilot.history) || typeof pilot.name!=='string' ||
@@ -129,7 +171,7 @@ window.RallyEvents = (() => {
             if(data.simulation===true) localStorage.setItem(scoped('rc4-sim',id),'1');
             const conn=await openRallyDB(scoped('LiveTrackRallyDB',id));
             try {
-                await write(conn,{ranking:[{...data.ranking,id:'session'}],gpx:data.routes,pilots:data.pilots});
+                await write(conn,{ranking:[{...data.ranking,id:'session'},...(data.sportLog ?? [])],gpx:data.routes,pilots:data.pilots});
                 localStorage.setItem(scoped('livetrack_incidents_v4',id),JSON.stringify(data.incidents));
             } finally {conn.close();}
         }
@@ -140,6 +182,7 @@ window.RallyEvents = (() => {
         if (pending.size) throw Error('Attendez la fin des imports avant de changer de rallye.');
         await ready;
         await queue;
+        await journalQueue.catch(()=>{});
         const url=new URL(location.href);
         if(id===base.id) url.searchParams.delete('rally');
         else url.searchParams.set('rally',id);
@@ -195,5 +238,5 @@ window.RallyEvents = (() => {
         get('rr-config-form').addEventListener('change',save);
     }
     document.addEventListener('DOMContentLoaded',init);
-    return {current,simulation,entries,scoped,database,settingsKey,incidentKey,save,archive,create,check,restore,pending,init};
+    return {appendSport,sportRecords,current,simulation,entries,scoped,database,settingsKey,incidentKey,save,archive,create,check,restore,pending,init};
 })();

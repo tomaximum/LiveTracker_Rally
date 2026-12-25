@@ -4,14 +4,14 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Rally Control v4.0-alpha.7 — Live Tracking & Scoring</title>
+  <title>Rally Control v4.0-alpha.8 — Live Tracking & Scoring</title>
   <meta name="description"
-    content="Version v4.0-alpha.7 Cloud : Suivi en direct et calcul automatique des classements rallye (GPX) sans serveur." />
+    content="Version v4.0-alpha.8 Cloud : Suivi en direct et calcul automatique des classements rallye (GPX) sans serveur." />
 
   <!-- Leaflet CSS -->
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <!-- App CSS -->
-  <link rel="stylesheet" href="css/style.css?v=4.0-alpha.7" />
+  <link rel="stylesheet" href="css/style.css?v=4.0-alpha.8" />
   <!-- PWA -->
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" type="image/png" href="favicon.png" />
@@ -22,7 +22,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="LiveTrack" />
-  <link rel="stylesheet" href="css/race-control.css?v=4.0-alpha.7">
+  <link rel="stylesheet" href="css/race-control.css?v=4.0-alpha.8">
 </head>
 
 <body>
@@ -33,7 +33,7 @@
       <button id="mobile-menu-btn" class="btn" style="display:none;padding:5px 10px;font-size:18px">☰</button>
       <div class="logo">
         <div class="dot">RC</div>
-        Rally Control <span style="font-size:10px; opacity:0.6; margin-left:5px; font-weight:normal;" class="hide-mobile">v4.0-alpha.7</span>
+        Rally Control <span style="font-size:10px; opacity:0.6; margin-left:5px; font-weight:normal;" class="hide-mobile">v4.0-alpha.8</span>
       </div>
 
       <button id="event-open" class="btn" aria-haspopup="dialog" title="Gérer les rallyes">Rallyes</button>
@@ -163,7 +163,7 @@
       </div>
       <!-- Version Footer -->
       <div style="margin-top:auto;padding:12px;font-size:10px;color:var(--text-muted);border-top:1px solid var(--border);text-align:center;">
-        <em>Développé par Antigravity et Tomaximum — Version 4.0-alpha.7 (Cloud ☁️)</em><br>
+        <em>Développé par Antigravity et Tomaximum — Version 4.0-alpha.8 (Cloud ☁️)</em><br>
         <small>Licence MIT — <a href="LICENSE" style="color:var(--text-secondary)">Voir la licence</a></small>
       </div>
       </div> <!-- End tab-live -->
@@ -261,6 +261,18 @@
         </h2>
 
 
+        <details id="sport-log" class="rc-panel">
+          <summary>Journal sportif</summary>
+          <p>Les observations sont conservées sans modifier les scores. Après réouverture, recalculer pour rattacher une note au classement.</p>
+          <form id="sport-form" class="rc-row">
+            <select id="sport-target" aria-label="Pilote concerné"></select>
+            <input id="sport-author" required maxlength="80" placeholder="Auteur" aria-label="Auteur">
+            <input id="sport-reason" required maxlength="500" placeholder="Observation ou motif" aria-label="Observation ou motif">
+            <button id="sport-submit" type="submit">Consigner</button>
+          </form>
+          <div id="sport-list"></div>
+        </details>
+        <p id="sport-error" role="alert"></p>
         <details id="rr-review" hidden aria-live="polite" style="padding:12px;border-left:3px solid #fbbf24;margin-bottom:12px"></details>
         <div id="ranking-table-wrapper" style="background:#111822; border-radius:8px; border:1px solid var(--border); overflow-x:auto; margin-bottom: 30px;">
           <table class="data-table" id="ranking-table" style="width:100%; border-collapse:collapse; color:white; font-size:13px; text-align:left;">
@@ -655,11 +667,11 @@
   <!-- ── Scripts (Consolidated & Cache-Busted) ─────────────────── -->
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
-  <script src="js/geo.js?v=4.0-alpha.7"></script>
-  <script src="js/gpx.js?v=4.0-alpha.7"></script>
-  <script src="js/alerts.js?v=4.0-alpha.7"></script>
-  <script src="js/qrcode.min.js?v=4.0-alpha.7"></script>
-  <script src="js/telegram-client.js?v=4.0-alpha.7"></script>
+  <script src="js/geo.js?v=4.0-alpha.8"></script>
+  <script src="js/gpx.js?v=4.0-alpha.8"></script>
+  <script src="js/alerts.js?v=4.0-alpha.8"></script>
+  <script src="js/qrcode.min.js?v=4.0-alpha.8"></script>
+  <script src="js/telegram-client.js?v=4.0-alpha.8"></script>
   <dialog class="rc-panel" id="pilot-profile" aria-labelledby="profile-title">
     <div class="rc-row"><h2 id="profile-title">Fiche pilote</h2><form method="dialog" style="margin-left:auto"><button>Fermer</button></form></div>
     <div id="profile-telemetry"></div>
@@ -691,16 +703,17 @@
     <p id="event-error" role="alert"></p>
   </dialog>
   <script src="js/events.js"></script>
+  <script src="js/sport-log.js"></script>
   <script src="js/simulator.js"></script>
-  <script src="js/storage.js?v=4.0-alpha.7"></script>
-  <script src="js/scoring.js?v=4.0-alpha.7"></script>
-  <script src="js/parser.js?v=4.0-alpha.7"></script>
-  <script src="js/mapCanvas.js?v=4.0-alpha.7"></script>
-  <script src="js/export.js?v=4.0-alpha.7"></script>
-  <script src="js/wizard.js?v=4.0-alpha.7"></script>
-  <script src="js/map.js?v=4.0-alpha.7"></script>
-  <script src="js/rallyranking_bridge.js?v=4.0-alpha.7"></script>
-  <script src="js/secrets.js?v=4.0-alpha.7"></script>
+  <script src="js/storage.js?v=4.0-alpha.8"></script>
+  <script src="js/scoring.js?v=4.0-alpha.8"></script>
+  <script src="js/parser.js?v=4.0-alpha.8"></script>
+  <script src="js/mapCanvas.js?v=4.0-alpha.8"></script>
+  <script src="js/export.js?v=4.0-alpha.8"></script>
+  <script src="js/wizard.js?v=4.0-alpha.8"></script>
+  <script src="js/map.js?v=4.0-alpha.8"></script>
+  <script src="js/rallyranking_bridge.js?v=4.0-alpha.8"></script>
+  <script src="js/secrets.js?v=4.0-alpha.8"></script>
   <dialog class="rc-panel" id="rc-dialog" aria-labelledby="rc-title">
     <div class="rc-row"><h2 id="rc-title">Journal des incidents</h2>
       <form method="dialog" style="margin-left:auto"><button>Fermer</button></form></div>
@@ -710,12 +723,12 @@
       <button id="rc-export">Exporter le journal JSON</button></div>
     <div id="rc-cases"></div>
   </dialog>
-  <script src="js/race-control.js?v=4.0-alpha.7"></script>
-  <script src="js/app.js?v=4.0-alpha.7"></script>
+  <script src="js/race-control.js?v=4.0-alpha.8"></script>
+  <script src="js/app.js?v=4.0-alpha.8"></script>
   <script>
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('./sw.js?v=4.0-alpha.7').then(reg => {
+        navigator.serviceWorker.register('./sw.js?v=4.0-alpha.8').then(reg => {
           console.log('SW enregistré !', reg.scope);
         }).catch(err => {
           console.log('SW échec :', err);

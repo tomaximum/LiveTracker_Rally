@@ -116,3 +116,13 @@
   #ranking-tbody td:nth-child(7)::before {content:'Pénalités'}
   #ranking-tbody .td-actions button {min-width:44px;min-height:40px}
 }
+#sport-log {margin:0 0 12px;padding:10px 12px}
+#sport-log summary {cursor:pointer;font-weight:600}
+#sport-log p {margin:6px 0;overflow-wrap:anywhere}
+#sport-log pre {white-space:pre-wrap;overflow-wrap:anywhere}
+#sport-list {max-height:46vh;overflow:auto}
+#sport-list>details,#sport-list>article {border-top:1px solid #384457;padding:10px 0}
+#sport-form {margin:10px 0}
+#sport-reason {flex:1;min-width:150px}
+#sport-error {color:#ff9797}
+#sport-error:empty {display:none}

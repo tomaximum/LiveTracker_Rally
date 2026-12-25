@@ -54,7 +54,7 @@ const getSecrets = () => {
 };
 
 const getTelemetryUrl = () => getSecrets().GDRIVE_WEBHOOK_URL || '';
-const APP_VERSION = '4.0-alpha.7';
+const APP_VERSION = '4.0-alpha.8';
 
 /**
  * v3.1.5: Helper to ensure consistent folder naming on Google Drive (No spaces)

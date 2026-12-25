@@ -261,6 +261,7 @@ function invalidateResults() {
     window.RallyEvents?.save();
     window.rrState.engine = null;
     renderReview([]);
+    window.SportLog?.reset();
     document.getElementById("current-mode-label").textContent="";
     window.rrState.results = [];
     window.rrState.selectedCompetitors = [];
@@ -354,6 +355,7 @@ function calculateRRScoring() {
     renderRRTable();
     window.RaceControl?.refresh();
     renderReview(review);
+    window.SportLog?.calculated(review);
     if (review.length) return;
     if(typeof showToast === 'function') showToast('Classement généré avec succès !', 'success');
 }
@@ -546,13 +548,7 @@ function renderRRTable() {
             document.getElementById('status-pilots').textContent = `${window.rrState.pilots.length} trace(s) analysée(s)`;
             
             if(window.rrState.pilots.length > 0) calculateRRScoring();
-            else {
-                window.RallyEvents?.save();
-                window.rrState.results = [];
-                if(window.rrState.map) window.rrState.map.clearAllCompetitors();
-                renderRRTable();
-                window.RaceControl?.refresh();
-            }
+            else invalidateResults();
         };
 
         actions.appendChild(btnPdf);
