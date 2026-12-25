@@ -1,8 +1,16 @@
 {
   "name": "livetracker-rally",
-  "version": "3.1.10",
+  "version": "4.0.0-alpha.2",
   "license": "GPL-3.0-or-later",
   "dependencies": {
     "jsdom": "^29.0.1"
+  },
+  "devDependencies": {
+    "fake-indexeddb": "^6.0.0",
+    "leaflet": "1.9.4"
+  },
+  "scripts": {
+    "test": "node --test tests/v4/*.test.cjs && node tests/v4/verify-leaflet.cjs",
+    "bench:replay": "node --max-old-space-size=2048 tests/v4/bench-replay.cjs"
   }
 }

@@ -1,19 +1,26 @@
 /**
  * Storage Manager using IndexedDB to overcome localStorage 5MB limit.
  */
-const DB_NAME = 'LiveTrackRallyDB';
-const DB_VERSION = 1;
+const DB_NAME = window.RallyEvents?.database || 'LiveTrackRallyDB';
+const DB_VERSION = 2;
 const STORE_GPX = 'gpx';
 const STORE_PILOTS = 'pilots';
 
 let db = null;
 
+let opening;
 async function initDB() {
+    if(db) return db;
+    if(!opening) opening=openRallyDB(DB_NAME).then(conn=>db=conn).finally(()=>{opening=null;});
+    return opening;
+}
+function openRallyDB(name) {
     return new Promise((resolve, reject) => {
-        const request = indexedDB.open(DB_NAME, DB_VERSION);
+        const request = indexedDB.open(name, DB_VERSION);
 
         request.onupgradeneeded = (event) => {
             const database = event.target.result;
+            if (!database.objectStoreNames.contains('ranking')) database.createObjectStore('ranking',{keyPath:'id'});
             if (!database.objectStoreNames.contains(STORE_GPX)) {
                 database.createObjectStore(STORE_GPX, { keyPath: 'id' });
             }
@@ -23,8 +30,9 @@ async function initDB() {
         };
 
         request.onsuccess = (event) => {
-            db = event.target.result;
-            resolve(db);
+            const conn=event.target.result;
+            conn.onversionchange=()=>{conn.close();if(db===conn) db=null;};
+            resolve(conn);
         };
 
         request.onerror = (event) => {
@@ -50,7 +58,8 @@ async function dbSaveGpx(id, name, xml, color, visible) {
         };
         const request = store.put(payload);
 
-        request.onsuccess = () => resolve();
+        transaction.oncomplete = () => resolve();
+        transaction.onabort = () => reject(transaction.error);
         request.onerror = () => reject(request.error);
     });
 }
@@ -65,7 +74,8 @@ async function dbDeleteGpx(id) {
         const store = transaction.objectStore(STORE_GPX);
         const request = store.delete(id);
 
-        request.onsuccess = () => resolve();
+        transaction.oncomplete = () => resolve();
+        transaction.onabort = () => reject(transaction.error);
         request.onerror = () => reject(request.error);
     });
 }
@@ -97,6 +107,9 @@ async function dbSavePilot(id, data) {
         lat: data.lat,
         lng: data.lng,
         lastUpdate: data.lastUpdate,
+        lastMoved: data.lastMoved, movementAnchor: data.movementAnchor,
+        displaySpeed: data.displaySpeed, hidden: data.hidden, source:data.source,
+        updateId: data.updateId, receivedTime:data.receivedTime, sourceTime:data.sourceTime,
         history: data.history || [],
         color: data.color,
         avatar: data.avatar
@@ -107,7 +120,8 @@ async function dbSavePilot(id, data) {
         const store = transaction.objectStore(STORE_PILOTS);
         const request = store.put(payload);
 
-        request.onsuccess = () => resolve();
+        transaction.oncomplete = () => resolve();
+        transaction.onabort = () => reject(transaction.error);
         request.onerror = () => reject(request.error);
     });
 }
@@ -122,7 +136,8 @@ async function dbDeletePilot(id) {
         const store = transaction.objectStore(STORE_PILOTS);
         const request = store.delete(id);
 
-        request.onsuccess = () => resolve();
+        transaction.oncomplete = () => resolve();
+        transaction.onabort = () => reject(transaction.error);
         request.onerror = () => reject(request.error);
     });
 }
@@ -148,7 +163,8 @@ async function dbGetAllPilots() {
 async function dbClearAll() {
     if (!db) await initDB();
     return new Promise((resolve, reject) => {
-        const transaction = db.transaction([STORE_GPX, STORE_PILOTS], 'readwrite');
+        const transaction = db.transaction([STORE_GPX, STORE_PILOTS,'ranking'], 'readwrite');
+        transaction.objectStore('ranking').clear();
         transaction.objectStore(STORE_GPX).clear();
         transaction.objectStore(STORE_PILOTS).clear();
         transaction.oncomplete = () => resolve();

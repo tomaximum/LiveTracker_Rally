@@ -1,8 +1,13 @@
-const CACHE_NAME = 'livetrack-rally-v3.1.10';
+const PREFIX = 'rally-control:' + self.registration.scope + ':';
+const CACHE_NAME = PREFIX + '4.0-alpha.2';
 const ASSETS = [
   './',
   'index.html',
   'css/style.css',
+  'css/race-control.css',
+  'js/race-control.js',
+  'js/events.js',
+  'js/simulator.js',
   'js/app.js',
   'js/geo.js',
   'js/gpx.js',
@@ -31,16 +36,20 @@ self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys().then((keys) => {
       return Promise.all(
-        keys.filter((key) => key !== CACHE_NAME)
+        keys.filter((key) => key.startsWith(PREFIX) && key !== CACHE_NAME)
             .map((key) => caches.delete(key))
       );
     }).then(() => self.clients.claim()) // Force the newly active service worker to take control of all open clients.
   );
 });
 
-// Network First strategy for everything during this transition phase
-self.addEventListener('fetch', (event) => {
-  event.respondWith(
-    fetch(event.request).catch(() => caches.match(event.request))
-  );
+// Seule la coque de cette application est disponible en repli.
+self.addEventListener('fetch', event => {
+  const request = event.request;
+  if (request.method !== 'GET' || !request.url.startsWith(self.registration.scope)) return;
+  event.respondWith(fetch(request).catch(async () => {
+    const cache = await caches.open(CACHE_NAME);
+    const response = await cache.match(request, {ignoreSearch:true});
+    return response || Response.error();
+  }));
 });

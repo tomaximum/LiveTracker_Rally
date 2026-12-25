@@ -72,7 +72,7 @@ window.Wizard = {
     },
 
     checkConfiguration() {
-        const raw = localStorage.getItem('livetrack_settings');
+        const raw = localStorage.getItem((window.RallyEvents?.settingsKey || 'livetrack_settings'));
         const settings = raw ? JSON.parse(raw) : {};
         const token = settings.telegramToken;
 
@@ -189,12 +189,12 @@ window.Wizard = {
             telegramChatId: chatId || ''
         };
 
-        const existing = localStorage.getItem('livetrack_settings');
+        const existing = localStorage.getItem((window.RallyEvents?.settingsKey || 'livetrack_settings'));
         if (existing) {
             settings = { ...JSON.parse(existing), ...settings };
         }
 
-        localStorage.setItem('livetrack_settings', JSON.stringify(settings));
+        localStorage.setItem((window.RallyEvents?.settingsKey || 'livetrack_settings'), JSON.stringify(settings));
         
         // Sync with app state if it's already loaded
         if (window.state && window.state.settings) {

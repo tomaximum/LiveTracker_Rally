@@ -17,6 +17,8 @@ function initRRBridge() {
     setTimeout(() => {
         if(document.getElementById('main-map') && !window.rrState.map) {
             window.rrState.map = new RallyMap('main-map');
+            const route=window.rrState.roadbook;
+            if(route) window.rrState.map.renderRoadbook(route.waypoints,route.route);
             window.RaceControl?.refresh();
         }
     }, 1000); // Small delay to let Leaflet scripts load
@@ -90,8 +92,10 @@ function initRRBridge() {
 
     document.getElementById('btn-reset-rr').onclick = () => {
         if (confirm("⚠️ Voulez-vous vraiment TOUT EFFACER (Roadbook, Traces, Config) ?\nCette action est irréversible et effacera votre session actuelle.")) {
-            // Force reload clears all states in a web app smoothly
-            location.reload();
+            window.rrState.pilots=[];
+            window.rrState.roadbook=null;
+            document.getElementById('rr-config-form').reset();
+            Promise.resolve(window.RallyEvents?.save()).then(()=>location.reload()).catch(()=>alert('Réinitialisation non enregistrée'));
         }
     };
 
@@ -161,6 +165,8 @@ function initRRBridge() {
 function handleRRRoadbook(file) {
     if(!file.name.toLowerCase().endsWith('.gpx')) return;
     const reader = new FileReader();
+    window.RallyEvents?.pending.add(reader);
+    reader.addEventListener('loadend',()=>window.RallyEvents?.pending.delete(reader));
     reader.onload = e => {
         try {
             const xml = e.target.result;
@@ -194,6 +200,8 @@ function handleRRRoadbook(file) {
 function handleRRPilot(file) {
     if(!file.name.toLowerCase().endsWith('.gpx')) return;
     const reader = new FileReader();
+    window.RallyEvents?.pending.add(reader);
+    reader.addEventListener('loadend',()=>window.RallyEvents?.pending.delete(reader));
     reader.onload = async e => {
         try {
             const xml = e.target.result;
@@ -228,6 +236,7 @@ function handleRRPilot(file) {
 }
 
 function invalidateResults() {
+    window.RallyEvents?.save();
     window.rrState.results = [];
     window.rrState.selectedCompetitors = [];
     window.rrState.map?.clearAllCompetitors();
@@ -237,6 +246,7 @@ function invalidateResults() {
 }
 
 function calculateRRScoring() {
+    window.RallyEvents?.save();
     if(!window.rrState.roadbook) return alert("Chargez d'abord le Roadbook (Référence).");
     if(window.rrState.pilots.length === 0) return alert("Chargez au moins un GPX pilote.");
 
@@ -494,6 +504,7 @@ function renderRRTable() {
             
             if(window.rrState.pilots.length > 0) calculateRRScoring();
             else {
+                window.RallyEvents?.save();
                 window.rrState.results = [];
                 if(window.rrState.map) window.rrState.map.clearAllCompetitors();
                 renderRRTable();

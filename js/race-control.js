@@ -124,7 +124,7 @@ window.RaceControl = (() => {
         rebuild(true);
     }
 
-    const key='livetrack_incidents_v4';
+    const key=(window.RallyEvents?.incidentKey || 'livetrack_incidents_v4');
     const returns={moving_again:'immobile',back_on_route:'off_route',reconnected:'offline'};
     let cases=[],storageError=false;
     const steps=['À traiter','Acquitté','En intervention','Résolu'];

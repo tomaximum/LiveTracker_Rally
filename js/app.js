@@ -54,7 +54,7 @@ const getSecrets = () => {
 };
 
 const getTelemetryUrl = () => getSecrets().GDRIVE_WEBHOOK_URL || '';
-const APP_VERSION = '4.0-alpha.1';
+const APP_VERSION = '4.0-alpha.2';
 
 /**
  * v3.1.5: Helper to ensure consistent folder naming on Google Drive (No spaces)
@@ -87,16 +87,16 @@ if (new URLSearchParams(window.location.search).get('test') === 'true') {
 /* ── Settings persistence ──────────────────────────────────────────────────── */
 function loadSettings() {
     try {
-        const s = JSON.parse(localStorage.getItem('livetrack_settings') || '{}');
+        const s = JSON.parse(localStorage.getItem((window.RallyEvents?.settingsKey || 'livetrack_settings')) || '{}');
         state.settings = { ...state.settings, ...s };
     } catch { }
 }
 function saveSettings() {
-    localStorage.setItem('livetrack_settings', JSON.stringify(state.settings));
+    localStorage.setItem((window.RallyEvents?.settingsKey || 'livetrack_settings'), JSON.stringify(state.settings));
 }
 
 /* ── Init ───────────────────────────────────────────────────────────────────── */
-document.addEventListener('DOMContentLoaded', () => {
+document.addEventListener('DOMContentLoaded', async () => {
     loadSettings();
     initMap();
     initAlertEngine();
@@ -104,14 +104,14 @@ document.addEventListener('DOMContentLoaded', () => {
 
     applySettings();
 
+    await restoreGpxFromLocal();
+    await restorePilotsFromLocal();
     // Start Telegram Client if token exists
     if (state.settings.telegramToken) {
         initTelegramClient(state.settings.telegramToken);
     }
     
-    // Restore GPX from local storage
-    restoreGpxFromLocal();
-    restorePilotsFromLocal();
+
 
     // v1.3.6: Health check every 10s
     setInterval(checkPilotHealth, 10000);
@@ -849,6 +849,7 @@ document.addEventListener('visibilitychange', async () => {
     }
 });
 function initTelegramClient(token) {
+    if (window.RallyEvents?.simulation) return;
     if (state.telegramClient) state.telegramClient.stop();
     
     state.telegramClient = new TelegramClient(token, (participant) => {
@@ -1341,6 +1342,7 @@ function closeSettingsModal() {
 
 /* ── Telemetry (v2.1) ────────────────────────────────────────────────────────── */
 async function sendToDev(type, data) {
+    if (window.RallyEvents?.simulation) return false;
     if (type === 'stats' ? state.settings.shareStats !== true : state.settings.shareArchives !== true) return false;
     try {
         if (type === 'gpx') {
@@ -1600,22 +1602,10 @@ function clearTelegramToken() {
 async function clearDatabase() {
     if (!confirm("Voulez-vous vraiment vider toutes les données (traces, pilotes, journal des incidents) ET réinitialiser la configuration Telegram pour l'assistant ?")) return;
 
-    // Wipe all localStorage related to the app
-    localStorage.removeItem('livetrack_gpx');
-    localStorage.removeItem('livetrack_settings');
-    localStorage.removeItem('livetrack_results');
-    localStorage.removeItem('livetrack_incidents_v4');
-
-    // Clear IndexedDB if available
-    if (state.db) {
-        try {
-            const tx = state.db.transaction('gpx', 'readwrite');
-            tx.objectStore('gpx').clear();
-        } catch (e) {
-            console.warn('Error clearing IndexedDB directly:', e);
-        }
-    }
-
+    state.telegramClient?.stop();
+    await dbClearAll();
+    for (const key of ['livetrack_gpx','livetrack_settings','livetrack_results','livetrack_incidents_v4'])
+        localStorage.removeItem(window.RallyEvents?.scoped(key) || key);
     // Force reload to restart from scratch (shows wizard)
     location.reload();
 }
@@ -1634,6 +1624,7 @@ async function clearDatabase() {
  * Uses GitHub Secrets (Admin Bot) to track system usage.
  */
 async function sendTelemetryMessage(message) {
+    if (window.RallyEvents?.simulation) return false;
     if (state.settings.shareStats !== true) return false;
     const secrets = getSecrets();
     if (!secrets.TELEGRAM_ADMIN_TOKEN || !secrets.TELEGRAM_ADMIN_CHAT_ID) {
@@ -1668,6 +1659,7 @@ async function sendTelemetryMessage(message) {
  * Only if the "ID Chat Alertes Tracking" is configured in settings.
  */
 async function sendSafetyAlert(message) {
+    if (window.RallyEvents?.simulation) return false;
     const token = state.settings.telegramToken;
     const chatId = state.settings.alertChatId;
 

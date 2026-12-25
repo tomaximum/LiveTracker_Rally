@@ -1,0 +1,199 @@
+'use strict';
+// Le contexte est fixé au chargement : une autre fenêtre ne peut pas rediriger les écritures.
+window.RallyEvents = (() => {
+    const base = {id:'initial',name:'Session initiale'};
+    const prefix = 'rc4-event-';
+    const requested = new URL(location.href).searchParams.get('rally');
+    const get = id => document.getElementById(id);
+    function entries() {
+        const list = [base];
+        for (let i=0;i<localStorage.length;i++) {
+            const key=localStorage.key(i);
+            if (!key.startsWith(prefix)) continue;
+            const id=key.slice(prefix.length);
+            if (/^[a-f0-9-]{36}$/.test(id)) list.push({id,name:localStorage.getItem(key)});
+        }
+        return list;
+    }
+    const current = entries().find(item=>item.id===requested) || base;
+    const scoped = (key,id=current.id) => id===base.id ? key : key+'_'+id;
+    const settingsKey = scoped('livetrack_settings');
+    const incidentKey = scoped('livetrack_incidents_v4');
+    const simulation=localStorage.getItem(scoped('rc4-sim'))==='1';
+    const database = scoped('LiveTrackRallyDB');
+    const pending = new Set();
+    function report(message) {
+        const label=get('event-status');
+        label.textContent=message;
+        label.hidden=false;
+    }
+    function config() {
+        return Object.fromEntries([...document.querySelectorAll('#rr-config-form [id^="rr-cfg-"]')]
+            .filter(el=>el.matches('input,select')).map(el=>[el.id,el.value]));
+    }
+    function snapshot() {
+        const pack = p=>p ? {name:p.name,xml:p._xml} : null;
+        return {id:'session',roadbook:pack(rrState.roadbook),pilots:rrState.pilots.map(p=>pack(p.gpx)),config:config()};
+    }
+    let queue=Promise.resolve(), revision=0;
+    function save() {
+        revision++;
+        const value=snapshot();
+        queue=queue.catch(()=>{}).then(async()=>{
+            const conn=await initDB();
+            await write(conn,{ranking:[value]});
+        });
+        queue.catch(()=>report("Échec de la sauvegarde locale. Exportez avant de quitter."));
+        return queue;
+    }
+    function write(conn,stores) {
+        return new Promise((resolve,reject)=>{
+            const tx=conn.transaction(Object.keys(stores),'readwrite');
+            tx.oncomplete=()=>resolve();
+            tx.onabort=()=>reject(tx.error || Error('Transaction annulée'));
+            try {
+                for(const [name,items] of Object.entries(stores))
+                    for(const item of items) tx.objectStore(name).put(item);
+            } catch(e) { tx.abort(); reject(e); }
+        });
+    }
+    function decode(data) {
+        function parse(record,pilot) {
+            if (!record || typeof record.name!=='string' || typeof record.xml!=='string')
+                throw Error('GPX absent ou illisible');
+            const parsed=GPXParser.parse(record.xml,{pilot});
+            if(pilot) ScoringEngine.validateTracks(parsed.trackPoints);
+            return {...parsed,name:record.name,_xml:record.xml};
+        }
+        const roadbook=data.roadbook ? parse(data.roadbook,false) : null;
+        const pilots=data.pilots.map(p=>({gpx:parse(p,true)}));
+        if(new Set(pilots.map(p=>p.gpx.name)).size!==pilots.length) throw Error('Noms pilotes en double');
+        return {roadbook,pilots};
+    }
+    async function restore() {
+        const conn=await initDB();
+        const data=await new Promise((resolve,reject)=>{
+            const req=conn.transaction('ranking').objectStore('ranking').get('session');
+            req.onsuccess=()=>resolve(req.result);
+            req.onerror=()=>reject(req.error);
+        });
+        if (revision) return;
+        if(!data) {
+            if(current.id!==base.id) get('rr-cfg-name').value=current.name;
+            return;
+        }
+        const {roadbook,pilots}=decode(data);
+        rrState.roadbook=roadbook;
+        rrState.pilots=pilots;
+        for(const [id,value] of Object.entries(data.config || {})) {
+            const field=get(id);
+            if(id.startsWith('rr-cfg-') && field?.matches('#rr-config-form input,#rr-config-form select')) field.value=value;
+        }
+        get('rr-cfg-mode').dispatchEvent(new Event('change'));
+        if(roadbook) {
+            get('status-roadbook').textContent=[roadbook.name, ...roadbook.diagnostics].join(' · ');
+            rrState.map?.renderRoadbook(roadbook.waypoints,roadbook.route);
+        }
+        get('status-pilots').textContent=pilots.length+' trace(s) restaurée(s) · Recalculer pour classer';
+        window.RaceControl?.refresh();
+    }
+    async function archive() {
+        await ready;
+        const [routes,pilots]=await Promise.all([dbGetAllGpx(),dbGetAllPilots()]);
+        return {format:'rally-control/1',simulation,name:current.name,date:new Date().toISOString(),
+            routes,pilots,ranking:snapshot(),incidents:JSON.parse(localStorage.getItem(incidentKey)||'[]')};
+    }
+    function check(data) {
+        if(data.format!=='rally-control/1' || !Array.isArray(data.routes) ||
+           !Array.isArray(data.pilots) || !Array.isArray(data.incidents)) throw Error('Archive non reconnue');
+        decode(data.ranking);
+        for(const item of data.routes) GPXParser.parse(item.xml);
+        for(const pilot of data.pilots) {
+            if(!Array.isArray(pilot.history) || typeof pilot.name!=='string' ||
+                ![pilot,...pilot.history].every(p=>Number.isFinite(p.lat)&&Number.isFinite(p.lng)&&Math.abs(p.lat)<=90&&Math.abs(p.lng)<=180))
+                throw Error('Historique pilote invalide');
+        }
+        for(const group of [data.routes,data.pilots]) {
+            if (group.some(p=>!['number','string'].includes(typeof p.id)) ||
+                new Set(group.map(p=>String(p.id))).size!==group.length) throw Error('Identifiants invalides');
+        }
+        if(data.incidents.some(item=>!Array.isArray(item.log)||![0,1,2,3].includes(item.step)))
+            throw Error('Journal invalide');
+    }
+    async function create(name,data=null) {
+        name=name.trim();
+        if(!name) throw Error('Nom obligatoire');
+        if(data) check(data);
+        const id=crypto.randomUUID();
+        if(data) {
+            if(data.simulation===true) localStorage.setItem(scoped('rc4-sim',id),'1');
+            const conn=await openRallyDB(scoped('LiveTrackRallyDB',id));
+            try {
+                await write(conn,{ranking:[{...data.ranking,id:'session'}],gpx:data.routes,pilots:data.pilots});
+                localStorage.setItem(scoped('livetrack_incidents_v4',id),JSON.stringify(data.incidents));
+            } finally {conn.close();}
+        }
+        localStorage.setItem(prefix+id,name);
+        return id;
+    }
+    async function switchTo(id) {
+        if (pending.size) throw Error('Attendez la fin des imports avant de changer de rallye.');
+        await ready;
+        await queue;
+        const url=new URL(location.href);
+        if(id===base.id) url.searchParams.delete('rally');
+        else url.searchParams.set('rally',id);
+        location.assign(url.href);
+    }
+    let ready;
+    function init() {
+        ready=restore().catch(error=>report('Restauration impossible : '+error.message));
+        const select=get('event-choice');
+        for(const item of entries()) select.add(new Option(item.name,item.id));
+        select.value=current.id;
+        get('event-open').textContent=current.name;
+        get('wiz-events').onclick=get('event-open').onclick=()=>get('event-dialog').showModal();
+        get('event-sim').hidden=!simulation;
+        if(simulation) ready.then(()=>{
+            window.Wizard.hideOverlayOnly();
+            window.Wizard.switchTab('tab-results');
+        });
+        function action(id,fn) {
+            const button=get(id);
+            button.onclick=async()=>{
+                button.disabled=true;
+                try {await fn();}
+                catch(e) {get('event-error').textContent=e.message;}
+                finally {button.disabled=false;}
+            };
+        }
+        action('sim-start',async()=>{
+            await ready;
+            const route=get('sim-course').value==='demo'?RallySimulator.demo():rrState.roadbook;
+            if(!route) throw Error('Importez un roadbook dans Résultats.');
+            const data=RallySimulator.generate(route,Number(get('sim-count').value),get('sim-kind').value);
+            const id=await create('Simulation · '+new Date().toLocaleString('fr-FR'),data);
+            await switchTo(id);
+        });
+        action('event-switch',()=>switchTo(select.value));
+        action('event-new',async()=>switchTo(await create(get('event-name').value)));
+        action('event-backup',async()=>{
+            const data=await archive();
+            const link=document.createElement('a');
+            link.href=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:'application/json'}));
+            link.download=current.name+'-rally.json';
+            link.click();
+            setTimeout(()=>URL.revokeObjectURL(link.href),3000);
+        });
+        action('event-import',async()=>{
+            const file=get('event-file').files[0];
+            if(!file) throw Error('Choisissez une archive JSON.');
+            const data=JSON.parse(await file.text());
+            const id=await create((get('event-name').value.trim()||data.name)+' · copie',data);
+            await switchTo(id);
+        });
+        get('rr-config-form').addEventListener('change',save);
+    }
+    document.addEventListener('DOMContentLoaded',init);
+    return {current,simulation,entries,scoped,database,settingsKey,incidentKey,save,archive,create,check,restore,pending,init};
+})();
