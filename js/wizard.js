@@ -36,6 +36,7 @@ window.Wizard = {
     },
 
     switchTab(tabId) {
+        if (tabId !== 'tab-results') window.RaceControl?.pause();
         // Buttons
         document.querySelectorAll('.tab-btn').forEach(btn => {
             btn.classList.toggle('active', btn.dataset.tab === tabId);

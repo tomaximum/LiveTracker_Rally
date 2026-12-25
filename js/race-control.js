@@ -1,0 +1,247 @@
+'use strict';
+
+window.RaceControl = (() => {
+    const byId = id => document.getElementById(id);
+    const time = ms => new Date(ms).toISOString().slice(11,19);
+    const duration = ms => {
+        const s = Math.floor(ms/1000);
+        return [Math.floor(s/3600), Math.floor(s/60)%60, s%60].map(v=>String(v).padStart(2,'0')).join(':');
+    };
+    function element(tag, text, cls) {
+        const node = document.createElement(tag);
+        node.textContent = text;
+        if (cls) node.className = cls;
+        return node;
+    }
+
+    // Dernière observation réelle à cet instant. Ne pas tracer de ligne à travers un trou.
+    function sample(points, at) {
+        let lo=0, hi=points.length;
+        while (lo<hi) {
+            const mid=Math.floor((lo+hi)/2);
+            if (points[mid].time <= at) lo=mid+1;
+            else hi=mid;
+        }
+        if (!lo) return null;
+        const p=points[lo-1];
+        return {p,age:at-p.time, gap:!!points[lo]?.segmentStart && at>p.time,
+            finished:lo===points.length};
+    }
+
+    let timer=null, layer=null, rows=[], begin=0, end=0;
+    function pause() {
+        clearInterval(timer);
+        timer=null;
+        byId('rc-play').textContent='Lecture';
+    }
+    function draw() {
+        if (!rows.length) return;
+        const at=begin+Number(byId('rc-time').value);
+        byId('rc-clock').textContent=byId('rc-sync').checked ? 'DSS + '+duration(at) :
+            new Date(at).toISOString().slice(0,10)+' · '+time(at)+' UTC';
+        const map=window.rrState.map?.map;
+        if (!layer && map) layer=L.layerGroup().addTo(map);
+        for (const row of rows) {
+            const hit=sample(row.points,at+row.offset);
+            const missing=!hit || hit.gap;
+            row.status.textContent=!hit?'Avant départ':hit.gap?'Rupture GPS':hit.finished?'Fin de trace':
+                'Relevé de '+time(hit.p.time)+' UTC · âge '+Math.floor(hit.age/1000)+' s';
+            if (!layer) continue;
+            if (missing) {
+                if (row.marker) layer.removeLayer(row.marker);
+                row.marker=null;
+                continue;
+            }
+            const pos=[hit.p.lat,hit.p.lon ?? hit.p.lng];
+            if (!row.marker) {
+                row.marker=L.circleMarker(pos,{radius:7,weight:2,color:'#fff',fillOpacity:1,
+                    fillColor:window.rrState.map.getColor(row.name)}).addTo(layer);
+                row.marker.bindTooltip(element('span',row.name),{permanent:true,direction:'top'});
+            }
+            row.marker.setLatLng(pos);
+            row.marker.setStyle({opacity:hit.finished ? 0.5 : 1,fillOpacity:hit.finished ? 0.35 : 1});
+        }
+    }
+    function rebuild(fit=false) {
+        pause();
+        layer?.remove();
+        layer=null;
+        const rr=window.rrState;
+        const sync=byId('rc-sync').checked;
+        const selected=byId('rc-pilot').value;
+        const box=byId('rc-readings');
+        const jumps=byId('rc-jump');
+        jumps.replaceChildren(new Option('Aller à un contrôle…',''));
+        box.replaceChildren();
+        rows=[];
+        const results=new Map(rr.results.map(r=>[r.name,r]));
+        for (const {gpx} of rr.pilots) {
+            if (selected && gpx.name!==selected) continue;
+            const result=results.get(gpx.name);
+            const points=gpx.trackPoints;
+            if (!points?.length) continue;
+            const offset=sync?result?.stages?.[0]?.start:0;
+            if (offset==null) continue;
+            const item=element('button','');
+            const status=element('span','');
+            item.append(element('b',gpx.name),status);
+            const row={points,name:gpx.name,offset,status};
+            item.onclick=()=>{if(row.marker) rr.map.map.panTo(row.marker.getLatLng())};
+            box.append(item);
+            rows.push(row);
+            for (const entry of result?.wpLog || []) {
+                if (entry.status==='VALID' && entry.time>=offset)
+                    jumps.add(new Option(gpx.name+' · '+entry.waypoint.name+' · '+time(entry.time),entry.time-offset));
+            }
+        }
+        const enabled=rows.length>0;
+        for (const id of ['rc-time','rc-play','rc-home']) byId(id).disabled=!enabled;
+        jumps.disabled=jumps.length===1;
+        if (!enabled) {
+            byId('rc-clock').textContent=sync?'Calculer un classement avec DSS valide':'Importer des traces pilotes';
+            byId('rc-time').value=0;
+            return;
+        }
+        begin=sync?0:Math.min(...rows.map(r=>r.points[0].time));
+        end=Math.max(...rows.map(r=>r.points.at(-1).time-r.offset));
+        const slider=byId('rc-time');
+        slider.max=end-begin;
+        slider.value=0;
+        if (fit && rr.map?.map) {
+            const bounds=L.latLngBounds([]);
+            for(const r of rows) for(const p of r.points) bounds.extend([p.lat,p.lon ?? p.lng]);
+            rr.map.map.fitBounds(bounds,{padding:[30,30],maxZoom:16});
+        }
+        draw();
+    }
+    function refresh() {
+        const pilots=byId('rc-pilot'), previous=pilots.value;
+        pilots.replaceChildren(new Option('Tous les pilotes',''));
+        for (const {gpx} of window.rrState.pilots) pilots.add(new Option(gpx.name,gpx.name));
+        pilots.value=previous;
+        if (pilots.selectedIndex<0) pilots.selectedIndex=0;
+        if (!window.rrState.results.length) byId('rc-sync').checked=false;
+        rebuild(true);
+    }
+
+    const key='livetrack_incidents_v4';
+    const returns={moving_again:'immobile',back_on_route:'off_route',reconnected:'offline'};
+    let cases=[],storageError=false;
+    const steps=['À traiter','Acquitté','En intervention','Résolu'];
+    function save() {
+        try {
+            if (!storageError) localStorage.setItem(key,JSON.stringify(cases));
+        } catch { storageError=true; }
+        render();
+    }
+    function record(alert, resolved=false) {
+        const type=resolved?returns[alert.type]:alert.type;
+        const active=cases.find(c=>c.pid===alert.participantId && c.type===type && !c.returned && c.step<3);
+        if (resolved) {
+            if (!active) return;
+            active.returned=alert.ts;
+            active.log.push({ts:alert.ts,text:'Retour au normal signalé'});
+        } else {
+            if(active) return;
+            cases.unshift({pid:alert.participantId,type,step:0,message:alert.message,
+                log:[{ts:alert.ts,text:'Détection'}]});
+        }
+        save();
+    }
+    function render() {
+        const count=cases.filter(c=>c.step<3).length;
+        const badge=byId('rc-open');
+        badge.textContent='Incidents · '+count;
+        badge.classList.toggle('urgent',count>0);
+        byId('rc-warning').hidden=!storageError;
+        const box=byId('rc-cases');
+        if(!byId('rc-dialog').open) return;
+        box.replaceChildren();
+        for(const c of cases) {
+            if (c.step===3 && !byId('rc-closed').checked) continue;
+            const item=element('article','');
+            item.append(element('small',steps[c.step]+(c.returned?' · Signal revenu à la normale':'')),element('h3',c.message));
+            const list=element('ol','');
+            for(const l of c.log) list.append(element('li',new Date(l.ts).toLocaleString('fr-FR')+' — '+l.text));
+            item.append(list);
+            const locate=element('button','Localiser');
+            locate.disabled=!state.participants.has(c.pid);
+            locate.onclick=()=>{
+                byId('rc-dialog').close();
+                window.Wizard.switchTab('tab-live');
+                setTimeout(()=>focusParticipant(c.pid),100);
+            };
+            item.append(locate);
+            if (c.step<3) {
+                const note=element('input','');
+                note.placeholder='Note du PC course';
+                note.maxLength=500;
+                note.value=c.draft||'';
+                note.oninput=()=>{c.draft=note.value};
+                item.append(note);
+                for(const [title,step] of [['Ajouter une note',c.step],['Acquitter',1],['Intervenir',2],['Résoudre',3]]) {
+                    if (step<=c.step && title!=='Ajouter une note') continue;
+                    const btn=element('button',title);
+                    btn.onclick=()=>{
+                        const value=note.value.trim();
+                        if (!value && (step===c.step || step===3)) {
+                            note.placeholder='Note requise pour cette action';
+                            note.focus();
+                            return;
+                        }
+                        c.step=step;
+                        c.log.push({ts:Date.now(),text:title+(value?' — '+value:'')});
+                        delete c.draft;
+                        save();
+                    };
+                    item.append(btn);
+                }
+            }
+            box.append(item);
+        }
+        if (!box.childElementCount) box.append(element('p','Aucun incident à traiter.'));
+    }
+    function init() {
+        try {
+            const saved=JSON.parse(localStorage.getItem(key)||'[]');
+            if(!Array.isArray(saved)||saved.some(c=>!Array.isArray(c.log))) throw Error();
+            cases=saved;
+        } catch { storageError=true; }
+        byId('rc-open').onclick=()=>{byId('rc-dialog').showModal(); render()};
+        byId('rc-closed').onchange=render;
+        byId('rc-export').onclick=()=>{
+            const a=element('a','');
+            a.href=URL.createObjectURL(new Blob([JSON.stringify(cases,null,2)],{type:'application/json'}));
+            a.download='incidents-'+new Date().toISOString().slice(0,10)+'.json';
+            a.click();
+            setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+        };
+        render();
+        const slider=byId('rc-time');
+        byId('rc-play').onclick=()=>{
+            if(timer!==null) return pause();
+            if (+slider.value>=end-begin) slider.value=0;
+            let tick=performance.now();
+            byId('rc-play').textContent='Pause';
+            timer=setInterval(()=>{
+                const now=performance.now();
+                slider.value=+slider.value+(now-tick)*Number(byId('rc-speed').value);
+                tick=now;
+                draw();
+                if (+slider.value>=end-begin) pause();
+            },200);
+        };
+        slider.oninput=()=>{pause();draw()};
+        byId('rc-home').onclick=()=>{pause();slider.value=0;draw()};
+        byId('rc-jump').onchange=e=>{
+            if(e.target.value==='') return;
+            pause();slider.value=Number(e.target.value)-begin;draw();
+            e.target.selectedIndex=0;
+        };
+        byId('rc-sync').onchange=()=>rebuild();
+        byId('rc-pilot').onchange=()=>rebuild(true);
+        refresh();
+    }
+    document.addEventListener('DOMContentLoaded',init);
+    return {sample,record,refresh,pause,init};
+})();

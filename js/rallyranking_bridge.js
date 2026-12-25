@@ -17,6 +17,7 @@ function initRRBridge() {
     setTimeout(() => {
         if(document.getElementById('main-map') && !window.rrState.map) {
             window.rrState.map = new RallyMap('main-map');
+            window.RaceControl?.refresh();
         }
     }, 1000); // Small delay to let Leaflet scripts load
 
@@ -167,6 +168,7 @@ function handleRRRoadbook(file) {
             parsed.name = file.name;
             parsed._xml = xml; // Sauvegarde pour la télémétrie post-config
             window.rrState.roadbook = parsed;
+            invalidateResults();
             
             document.getElementById('status-roadbook').textContent = `✅ ${file.name} (${parsed.waypoints.length} WP)` + (parsed.diagnostics.length ? " — À vérifier : " + parsed.diagnostics.join(" • ") : "");
             document.getElementById('status-roadbook').style.color = parsed.diagnostics.length ? '#fbbf24' : '#34d399';
@@ -206,6 +208,7 @@ function handleRRPilot(file) {
             if(existing >= 0) window.rrState.pilots[existing] = { raw: file, gpx: parsed };
             else window.rrState.pilots.push({ raw: file, gpx: parsed });
             
+            invalidateResults();
             const statusEl = document.getElementById('status-pilots');
             const pilotNames = window.rrState.pilots.map(p => p.gpx.name).join(', ');
             statusEl.innerHTML = `<span style="color:var(--green)">✅ ${window.rrState.pilots.length} trace(s) analysée(s)</span><br><span style="color:var(--text-muted); font-size:11px; display:inline-block; margin-top:4px;">${pilotNames}</span>`;
@@ -222,6 +225,15 @@ function handleRRPilot(file) {
         }
     };
     reader.readAsText(file);
+}
+
+function invalidateResults() {
+    window.rrState.results = [];
+    window.rrState.selectedCompetitors = [];
+    window.rrState.map?.clearAllCompetitors();
+    renderRRTable();
+    renderPenaltyDetailsUI();
+    window.RaceControl?.refresh();
 }
 
 function calculateRRScoring() {
@@ -323,6 +335,7 @@ function calculateRRScoring() {
 
     window.rrState.results.sort((a,b) => a.score - b.score);
     renderRRTable();
+    window.RaceControl?.refresh();
     if (review.length) {
         alert("Hors classement, à vérifier :\n" + review.join("\n"));
         return;
@@ -332,7 +345,16 @@ function calculateRRScoring() {
 
 function renderRRTable() {
     const tbody = document.getElementById('ranking-tbody');
-    if(!tbody || window.rrState.results.length === 0) return;
+    if (!tbody) return;
+    if (!window.rrState.results.length) {
+        const cell = document.createElement('td');
+        cell.colSpan = 7;
+        cell.textContent = 'Aucun résultat classé. Vérifiez les traces et relancez le calcul.';
+        cell.style.padding = '18px';
+        tbody.replaceChildren(document.createElement('tr'));
+        tbody.firstChild.append(cell);
+        return;
+    }
     tbody.innerHTML = '';
 
     const formatT = (s) => window.rrState.engine.formatTime(s);
@@ -475,6 +497,7 @@ function renderRRTable() {
                 window.rrState.results = [];
                 if(window.rrState.map) window.rrState.map.clearAllCompetitors();
                 renderRRTable();
+                window.RaceControl?.refresh();
             }
         };
 

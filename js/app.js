@@ -54,7 +54,7 @@ const getSecrets = () => {
 };
 
 const getTelemetryUrl = () => getSecrets().GDRIVE_WEBHOOK_URL || '';
-const APP_VERSION = '3.1.10';
+const APP_VERSION = '4.0-alpha.1';
 
 /**
  * v3.1.5: Helper to ensure consistent folder naming on Google Drive (No spaces)
@@ -733,6 +733,7 @@ function initAlertEngine() {
     });
 
     state.alertEngine.onAlert = (alert) => {
+        window.RaceControl?.record(alert);
         addAlertToLog(alert);
         showToast(alert.message, alert.type === AlertType.IMMOBILE ? 'error' : 'warn');
         if (state.settings.soundAlert) playAlertSound();
@@ -751,6 +752,7 @@ function initAlertEngine() {
     };
 
     state.alertEngine.onResolve = (alert) => {
+        window.RaceControl?.record(alert, true);
         addAlertToLog(alert);
     };
 }
@@ -1596,12 +1598,13 @@ function clearTelegramToken() {
 }
 
 async function clearDatabase() {
-    if (!confirm("Voulez-vous vraiment vider toutes les données (traces, pilotes) ET réinitialiser la configuration Telegram pour l'assistant ?")) return;
+    if (!confirm("Voulez-vous vraiment vider toutes les données (traces, pilotes, journal des incidents) ET réinitialiser la configuration Telegram pour l'assistant ?")) return;
 
     // Wipe all localStorage related to the app
     localStorage.removeItem('livetrack_gpx');
     localStorage.removeItem('livetrack_settings');
     localStorage.removeItem('livetrack_results');
+    localStorage.removeItem('livetrack_incidents_v4');
 
     // Clear IndexedDB if available
     if (state.db) {

@@ -1,0 +1,121 @@
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const path=require('node:path');
+const {JSDOM}=require('jsdom');
+const read=f=>fs.readFileSync(path.join(__dirname,'../..',f),'utf8');
+
+function fixture(t) {
+    const {window:w}=new JSDOM(read('index.html'),{url:'https://example.org/', runScripts:'outside-only'});
+    t.after(()=>w.close());
+    const $=id=>w.document.getElementById('rc-'+id);
+    w.document.addEventListener=()=>{};
+    w.state={participants:new Map()};
+    w.rrState={pilots:[],results:[]};
+    w.eval(read('js/race-control.js'));
+    w.RaceControl.init();
+    $('dialog').showModal=()=>{$('dialog').open=true};
+    return {w,$,rc:w.RaceControl};
+}
+const points=[{time:1000,lat:0,lon:1},{time:3000,lat:0,lon:2},{time:9000,lat:1,lon:2,segmentStart:true}];
+test('Recherche chronologique et rupture de segment',t=>{
+    const {rc}=fixture(t);
+    assert.equal(rc.sample(points,999),null);
+    assert.equal(rc.sample(points,2000).p.lon,1);
+    assert.equal(rc.sample(points,3000).gap,false);
+    assert.equal(rc.sample(points,4000).gap,true);
+    assert.equal(rc.sample(points,9000).finished,true);
+});
+test('Replay de deux pilotes, DSS commun, saut WP et sélection',t=>{
+    const {w,$,rc}=fixture(t);
+    for(const [name,delay] of [['A',0],['B',60000]]) {
+        w.rrState.pilots.push({gpx:{name,trackPoints:points.map(p=>({...p,time:p.time+delay}))}});
+        w.rrState.results.push({name,stages:[{start:1000+delay}],wpLog:[{status:'VALID',time:3000+delay,waypoint:{name:'WPM'}}]});
+    }
+    rc.refresh();
+    assert.equal($('time').max,'68000');
+    assert.match($('readings').textContent,/Avant départ/);
+    $('sync').checked=true;
+    $('sync').onchange();
+    assert.equal($('time').max,'8000');
+    assert.doesNotMatch($('readings').textContent,/Avant départ/);
+    $('jump').selectedIndex=1;
+    $('jump').dispatchEvent(new w.Event('change'));
+    assert.equal($('time').value,'2000');
+    $('pilot').value='B';
+    $('pilot').onchange();
+    assert.equal($('readings').children.length,1);
+    $('play').click();
+    assert.equal($('play').textContent,'Pause');
+    $('home').click();
+    assert.equal($('play').textContent,'Lecture');
+});
+test('Replay : retrait du marqueur pendant un trou GPS',t=>{
+    const {w,$,rc}=fixture(t);
+    let count=0;
+    w.L={latLngBounds:()=>({extend(){}}),layerGroup:()=>({addTo(){return this},removeLayer(){count--}}),
+        circleMarker:()=>({addTo(){count++;return this},bindTooltip(){},setStyle(){},setLatLng(){}})};
+    w.rrState.map={map:{fitBounds(){}},getColor:()=>'blue'};
+    w.rrState.pilots=[{gpx:{name:'A',trackPoints:points}}];
+    rc.refresh();
+    assert.equal(count,1);
+    $('time').value=4000;
+    $('time').oninput();
+    assert.equal(count,0);
+    $('time').value=8000;
+    $('time').oninput();
+    assert.equal(count,1);
+});
+const alert={participantId:'42',type:'immobile',ts:5000,message:'Pilote arrêté'};
+test('Incident unique, acquittement, retour normal et résolution motivée',t=>{
+    const {w,$,rc}=fixture(t);
+    rc.record(alert);rc.record(alert);
+    $('open').click();
+    const action=name=>Array.from($('cases').querySelectorAll('button')).find(b=>b.textContent===name).click();
+    assert.equal($('cases').children.length,1);
+    action('Acquitter');
+    rc.record({...alert,type:'moving_again',ts:6000},true);
+    assert.match($('cases').textContent,/Acquitté/);
+    action('Résoudre');
+    assert.equal($('cases').children.length,1);
+    $('cases').querySelector('input').value='Pilote contacté';
+    action('Résoudre');
+    assert.equal($('cases').querySelectorAll('article').length,0);
+    $('closed').checked=true;
+    $('closed').onchange();
+    assert.match($('cases').textContent,/Pilote contacté/);
+    assert.equal(JSON.parse(w.localStorage.livetrack_incidents_v4)[0].step,3);
+});
+test('Nouvelle immobilisation après une reprise : deux dossiers distincts',t=>{
+    const {rc,$}=fixture(t);
+    rc.record(alert);
+    rc.record({...alert,type:'moving_again',ts:6000},true);
+    rc.record({...alert,ts:7000});
+    assert.equal($('open').textContent,'Incidents · 2');
+});
+test('Nouveau calcul requis après changement de fichier',t=>{
+    const {w}=fixture(t);
+    w.eval(read('js/rallyranking_bridge.js')+'\nwindow.invalidate=invalidateResults;');
+    w.rrState.results=[{name:'Déjà classé'}];
+    w.invalidate();
+    assert.equal(w.rrState.results.length,0);
+    assert.match(w.document.getElementById('ranking-tbody').textContent,/Aucun résultat/);
+});
+test('Réouverture du journal après rechargement du module',t=>{
+    const {w,rc,$}=fixture(t);
+    rc.record(alert);
+    w.eval(read('js/race-control.js'));
+    w.RaceControl.init();
+    $('open').click();
+    assert.equal($('cases').querySelectorAll('article').length,1);
+    assert.match($('cases').textContent,/Pilote arrêté/);
+});
+test('Stockage invalide : signaler et préserver les données existantes',t=>{
+    const {w,$}=fixture(t);
+    w.localStorage.livetrack_incidents_v4='incomplet';
+    w.eval(read('js/race-control.js'));
+    w.RaceControl.init();
+    w.RaceControl.record(alert);
+    assert.equal($('warning').hidden,false);
+    assert.equal(w.localStorage.livetrack_incidents_v4,'incomplet');
+});
