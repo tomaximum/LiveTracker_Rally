@@ -84,8 +84,8 @@ class ScoringEngine {
         }
 
         let lastIdealIdx = 0;
-        let corridorTol = this.config.corridorTolerance || 20;
-        let corridorCoef = this.config.corridorCoef || 1;
+        let corridorTol = this.config.corridorTolerance ?? 20;
+        let corridorCoef = this.config.corridorCoef ?? 1;
 
         if (isPrecisionMode) {
             console.log(`[ScoringEngine] Mode PRÉCISION / Corridor actif. Tolérance: ${corridorTol}m, Coef: ${corridorCoef}`);

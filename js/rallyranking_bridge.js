@@ -121,6 +121,25 @@ function initRRBridge() {
 
     if (configSave) {
         configSave.onclick = () => {
+            for (const field of document.querySelectorAll('#rr-config-form input[type=number]')) {
+                if (!field.reportValidity()) return;
+            }
+            const mode = document.getElementById('rr-cfg-mode').value;
+            const source = document.getElementById('rr-cfg-source').value;
+            let reference = 0;
+            if (mode === 'regularity') {
+                if (source === 'manual') {
+                    const value = document.getElementById('rr-cfg-maxtime').value.trim();
+                    if (/^\d{1,3}:[0-5]\d:[0-5]\d$/.test(value))
+                        reference = value.split(':').reduce((n,v)=>60*n+Number(v),0);
+                } else if (source === 'track') {
+                    const pts = window.rrState.roadbook?.trackPoints || [];
+                    if (pts.length > 1 && pts.every((p,i)=>Number.isFinite(p.time) &&
+                        (!i || (!p.segmentStart && p.time > pts[i-1].time))))
+                        reference = (pts.at(-1).time - pts[0].time)/1000;
+                }
+                if (!(reference > 0)) return alert('Référence invalide. Saisissez une durée positive HH:MM:SS ou choisissez une trace continue horodatée.');
+            }
             const getVal = (id, def) => {
                 const v = parseInt(document.getElementById(id).value);
                 return isNaN(v) ? def : v;
@@ -133,13 +152,16 @@ function initRRBridge() {
             window.rrState.settings = {
                 eventName: finalEventName,
                 mode: window.rrState.mode,
+                maxTimeSeconds: reference,
+                referenceSource: source,
+                maxGapSeconds: getVal('rr-cfg-gap',0),
                 speedLimit: getVal('rr-cfg-speed', 0),
                 speedGracePeriod: 10,
-                speedCoef: parseFloat(document.getElementById('rr-cfg-coef').value) || 1,
+                speedCoef: Number(document.getElementById('rr-cfg-coef').value || 1),
                 earlyNeutralRate: getVal('rr-cfg-early-coef', 5),
                 lateNeutralGrace: getVal('rr-cfg-late-grace', 60),
                 corridorTolerance: getVal('rr-cfg-corridor-dist', 20),
-                corridorCoef: parseFloat(document.getElementById('rr-cfg-corridor-coef').value) || 1,
+                corridorCoef: Number(document.getElementById('rr-cfg-corridor-coef').value || 1),
                 wptTolerance: 100,
                 wptPenalties: {
                     default: getVal('rr-cfg-wp-def', 900),
@@ -237,6 +259,9 @@ function handleRRPilot(file) {
 
 function invalidateResults() {
     window.RallyEvents?.save();
+    window.rrState.engine = null;
+    renderReview([]);
+    document.getElementById("current-mode-label").textContent="";
     window.rrState.results = [];
     window.rrState.selectedCompetitors = [];
     window.rrState.map?.clearAllCompetitors();
@@ -271,24 +296,6 @@ function calculateRRScoring() {
         });
     }
 
-    // Roadbook max time calculation for regularity
-    let rTracks = window.rrState.roadbook.trackPoints && window.rrState.roadbook.trackPoints.length > 0 ? window.rrState.roadbook.trackPoints : [];
-    let maxT = 0;
-    if(rTracks.length > 1) {
-        maxT = (rTracks[rTracks.length-1].time - rTracks[0].time) / 1000; 
-    }
-    
-    // Always fall back to user-defined max time if available or if maxT is invalid
-    if (!maxT || isNaN(maxT)) {
-        const timeInput = document.getElementById('rr-cfg-maxtime');
-        if (timeInput && timeInput.value) {
-            const parts = timeInput.value.split(':');
-            if (parts.length === 3) {
-                maxT = (parseInt(parts[0]) || 0) * 3600 + (parseInt(parts[1]) || 0) * 60 + (parseInt(parts[2]) || 0);
-            }
-        }
-    }
-
     // User defined config fallback
     let baseConfig = window.rrState.settings || {
         wptTolerance: 100, 
@@ -300,7 +307,7 @@ function calculateRRScoring() {
     const config = {
         ...baseConfig,
         mode: window.rrState.mode, 
-        maxTimeSeconds: maxT
+        maxTimeSeconds: baseConfig.maxTimeSeconds ?? 0
     };
 
     window.rrState.engine = new ScoringEngine(window.rrState.roadbook, config);
@@ -316,7 +323,7 @@ function calculateRRScoring() {
         const ptTracks = (p.gpx.trackPoints && p.gpx.trackPoints.length > 0) ? p.gpx.trackPoints : (p.gpx.route || p.gpx.routePoints || []);
         const res = window.rrState.engine.calculateCompetitor({ tracks: ptTracks });
         if (res.review.length) {
-            review.push(p.gpx.name + ' : ' + res.review.join(', '));
+            review.push({name:p.gpx.name,reasons:res.review});
             return;
         }
         res.name = p.gpx.name;
@@ -334,7 +341,7 @@ function calculateRRScoring() {
     const modeLabel = document.getElementById('current-mode-label');
     if (modeLabel) {
         let label = 'Temps Scratch';
-        if (window.rrState.mode === 'regularity') label = 'Régularité';
+        if (window.rrState.mode === 'regularity') label = 'Régularité · '+window.rrState.engine.formatTime(config.maxTimeSeconds)+(config.referenceSource==='track'?' (roadbook)':' (saisie)');
         if (window.rrState.mode === 'precision') label = 'Précision Rally';
         modeLabel.textContent = `(Mode: ${label})`;
     }
@@ -346,11 +353,43 @@ function calculateRRScoring() {
     window.rrState.results.sort((a,b) => a.score - b.score);
     renderRRTable();
     window.RaceControl?.refresh();
-    if (review.length) {
-        alert("Hors classement, à vérifier :\n" + review.join("\n"));
-        return;
-    }
+    renderReview(review);
+    if (review.length) return;
     if(typeof showToast === 'function') showToast('Classement généré avec succès !', 'success');
+}
+
+function renderReview(items) {
+    const panel = document.getElementById('rr-review');
+    if (!panel) return;
+    panel.hidden = !items.length;
+    panel.replaceChildren();
+    if (!items.length) return;
+    const title = document.createElement('strong');
+    title.textContent = 'Hors classement · ' + items.length + ' à vérifier';
+    panel.append(title);
+    for (const {name,reasons} of items) {
+        const row = document.createElement('p');
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'btn';
+        button.textContent = 'Revoir · ' + name;
+        button.onclick = () => {
+            document.getElementById('rc-sync').checked = false;
+            const pilot = document.getElementById('rc-pilot');
+            pilot.value = name;
+            pilot.dispatchEvent(new Event('change'));
+            pilot.focus();
+        };
+        row.append(button, ' '+reasons.slice(0,4).join(' · '));
+        if (reasons.length>4) {
+            const details=document.createElement('details');
+            const summary=document.createElement('summary');
+            summary.textContent='Afficher les '+(reasons.length-4)+' autres observations';
+            details.append(summary,reasons.slice(4).join(' · '));
+            row.append(details);
+        }
+        panel.append(row);
+    }
 }
 
 function renderRRTable() {
@@ -358,7 +397,7 @@ function renderRRTable() {
     if (!tbody) return;
     if (!window.rrState.results.length) {
         const cell = document.createElement('td');
-        cell.colSpan = 7;
+        cell.colSpan = 9;
         cell.textContent = 'Aucun résultat classé. Vérifiez les traces et relancez le calcul.';
         cell.style.padding = '18px';
         tbody.replaceChildren(document.createElement('tr'));
@@ -390,12 +429,14 @@ function renderRRTable() {
             <td style="padding:12px;"><strong>${i+1}</strong></td>
             <td style="padding:12px;" class="td-name">
                 <input type="color" class="comp-color-picker" value="${color}" style="vertical-align:middle; cursor:pointer;">
-                <strong class="comp-name" style="margin-left:5px;">${r.name}</strong>
+                <strong class="comp-name" style="margin-left:5px;"></strong>
             </td>
             <td style="padding:12px;">${formatT(r.grossTime)}</td>
             <td style="padding:12px; color:var(--text-secondary)">
-                ${isRegul ? Math.round(r.timePenalty || 0)+'s' : (r.neutralizedTime === 0 ? '-N/A' : '-'+formatT(r.neutralizedTime))}
+                ${formatT(r.neutralizedTime)}
             </td>
+            <td>${formatT(r.netTime)}</td>
+            <td>${isRegul ? Math.round(r.timePenalty)+'s' : '—'}</td>
             <td style="padding:12px; color: ${r.totalPenalties > 0 ? '#ef4444' : 'var(--accent)'}">
                 ${isRegul ? Math.round(r.totalPenalties || 0) + 's' : '+' + formatT(r.totalPenalties || 0)}
             </td>
@@ -405,6 +446,7 @@ function renderRRTable() {
             <td style="padding:12px; display:flex; gap:5px;" class="td-actions">
             </td>
         `;
+        tr.querySelector('.comp-name').textContent = r.name;
 
         // Interaction Map highlight & Penalty Selection Toggle
         tr.addEventListener('click', () => {

@@ -15,7 +15,7 @@ window.RaceControl = (() => {
     }
 
     // Dernière observation réelle à cet instant. Ne pas tracer de ligne à travers un trou.
-    function sample(points, at) {
+    function sample(points, at, maxGapSeconds=0) {
         let lo=0, hi=points.length;
         while (lo<hi) {
             const mid=Math.floor((lo+hi)/2);
@@ -24,7 +24,10 @@ window.RaceControl = (() => {
         }
         if (!lo) return null;
         const p=points[lo-1];
-        return {p,age:at-p.time, gap:!!points[lo]?.segmentStart && at>p.time,
+        const next=points[lo];
+        const gap=at>p.time && (!!next?.segmentStart ||
+            (maxGapSeconds>0 && next?.time-p.time>maxGapSeconds*1000));
+        return {p,age:at-p.time, gap,
             finished:lo===points.length};
     }
 
@@ -42,7 +45,7 @@ window.RaceControl = (() => {
         const map=window.rrState.map?.map;
         if (!layer && map) layer=L.layerGroup().addTo(map);
         for (const row of rows) {
-            const hit=sample(row.points,at+row.offset);
+            const hit=sample(row.points,at+row.offset,window.rrState.engine?.config.maxGapSeconds);
             const missing=!hit || hit.gap;
             row.status.textContent=!hit?'Avant départ':hit.gap?'Rupture GPS':hit.finished?'Fin de trace':
                 'Relevé de '+time(hit.p.time)+' UTC · âge '+Math.floor(hit.age/1000)+' s';

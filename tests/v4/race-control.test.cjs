@@ -119,3 +119,22 @@ test('Stockage invalide : signaler et préserver les données existantes',t=>{
     assert.equal($('warning').hidden,false);
     assert.equal(w.localStorage.livetrack_incidents_v4,'incomplet');
 });
+
+test('Le replay respecte le seuil de coupure, sauf aux instants mesurés',t=>{
+    const {rc}=fixture(t);
+    assert.equal(rc.sample(points,2000,1).gap,true);
+    assert.equal(rc.sample(points,2000,2).gap,false);
+    assert.equal(rc.sample(points,1000,1).gap,false);
+    assert.equal(rc.sample(points,3000,1).gap,false);
+});
+
+test('Les colonnes CSV distinguent les temps, la référence et les pénalités',()=>{
+    const ExportTools=require('node:vm').runInNewContext(read('js/export.js')+';ExportTools');
+    const config={mode:'regularity',maxTimeSeconds:70};
+    const row={name:'A, "B"',grossTime:100,neutralizedTime:10,netTime:90,timePenalty:20,totalPenalties:4,score:24};
+    const csv=()=>ExportTools.rankingCSV([row],{config,formatTime:String}).split('\n')[1];
+    assert.equal(csv(),'1,"A, ""B""",100,10,90,70,20,4,24');
+    config.mode='time';
+    row.score=94;
+    assert.equal(csv(),'1,"A, ""B""",100,10,90,,,4,94');
+});

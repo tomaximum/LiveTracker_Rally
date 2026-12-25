@@ -4,12 +4,22 @@ class ExportTools {
     /**
      * Génère un CSV des classements
      */
-    static generateCSV(results, engine) {
-        let sc = "Rang,Concurrent,Temps Brut,Temps Neutralisé,Total Pénalités,Temps Final Corrigé\n";
+    static rankingCSV(results, engine) {
+        const regularity = engine.config.mode === 'regularity';
+        let sc = "Rang,Concurrent,Temps brut,Temps neutralisé,Temps net,Référence,Dépassement,Autres pénalités,Score final\n";
         results.forEach((r, i) => {
-            sc += `${i + 1},"${r.name}",${engine.formatTime(r.grossTime)},${engine.formatTime(r.neutralizedTime)},${engine.formatTime(r.totalPenalties)},${engine.formatTime(r.score)}\n`;
+            const name = String(r.name).replace(/"/g,'""');
+            const fields = [r.grossTime,r.neutralizedTime,r.netTime,
+                regularity ? engine.config.maxTimeSeconds : null,
+                regularity ? r.timePenalty : null,r.totalPenalties,r.score];
+            sc += [i+1, '"'+name+'"', ...fields.map(v=>v==null?'':engine.formatTime(v))].join(',')+'\n';
         });
 
+        return sc;
+    }
+
+    static generateCSV(results, engine) {
+        const sc = this.rankingCSV(results,engine);
         const blob = new Blob([sc], { type: 'text/csv;charset=utf-8;' });
         const link = document.createElement("a");
         const url = URL.createObjectURL(blob);
@@ -310,7 +320,8 @@ class ExportTools {
         let times;
         if (isRegul) {
             times = [
-                ['Temps de Spéciale Brut', engine.formatTime(competitorResult.grossTime)],
+                ['Temps brut / neutralisé', engine.formatTime(competitorResult.grossTime)+' / '+engine.formatTime(competitorResult.neutralizedTime)],
+                ['Temps net', engine.formatTime(competitorResult.netTime)],
                 [`Temps de Référence`, engine.formatTime(engine.config.maxTimeSeconds)],
                 ['Écart (Pénalité Temps)', `${Math.round(competitorResult.timePenalty)} s`],
                 ['Pénalités Parcours (WP/Vit)', `+ ${Math.round(competitorResult.totalPenalties)} s`],
@@ -511,4 +522,3 @@ class ExportTools {
         return gpx;
     }
 }
-
