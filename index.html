@@ -114,6 +114,11 @@
           <span class="stat-count" id="stat-pilots">0</span>
           <button class="btn btn-icon-add" id="btn-add-pilot" title="Gérer Pilotes">➕</button>
         </div>
+        <div style="display:flex;gap:6px;align-items:center;padding:8px 12px;flex-wrap:wrap">
+          <input type="search" id="pilot-search" placeholder="Nom ou identifiant" aria-label="Rechercher un pilote"
+            style="min-width:100px;flex:1;padding:8px;color:var(--text-primary);background:var(--bg-card);border:1px solid var(--border);border-radius:6px">
+          <label style="font-size:12px;cursor:pointer"><input id="pilot-alerts-only" type="checkbox"> En alerte</label>
+        </div>
         <div id="participants-list">
           <div class="empty-state">
             <div class="empty-icon">📡</div>
@@ -337,13 +342,13 @@
         </div>
 
         <div class="form-group">
-          <label>Intervalle Log Position</label>
+          <label>Intervalle du tracé affiché</label>
           <div class="range-row">
             <input type="range" id="s-log-interval" min="2" max="30" step="1" value="10" />
             <span class="range-val" id="s-log-interval-val">10 s</span>
           </div>
           <div style="font-size:11px;color:var(--text-muted);margin-top:4px">
-            Précision du tracé historique des pilotes (2s à 30s)
+            Affichage de 2 à 30 s. L’historique conserve chaque position reçue.
           </div>
         </div>
 
@@ -394,6 +399,12 @@
         </div>
       </div>
 
+      <div class="modal-section">
+        <div class="modal-section-title">Transmissions facultatives</div>
+        <label class="toggle-row"><input type="checkbox" id="s-archive"> Envoyer les GPX et exports au Drive configuré par le développeur</label>
+        <label class="toggle-row"><input type="checkbox" id="s-telemetry"> Envoyer les statistiques et les noms de fichiers au développeur (Drive et Telegram)</label>
+        <p style="font-size:12px;color:var(--text-secondary)">Ces options sont désactivées par défaut. Les alertes du PC course se règlent séparément.</p>
+      </div>
       <!-- Advanced / Maintenance -->
       <div class="modal-section">
         <div class="modal-section-title">🛠️ Avancé</div>
@@ -444,7 +455,8 @@
     <div class="wizard-card">
       <div class="wizard-header">
         <div style="font-size:40px; margin-bottom:10px;">📡</div>
-        <h2 style="font-size:24px; font-weight:700;">Bienvenue sur LiveTrack V2</h2>
+        <h2 style="font-size:24px; font-weight:700;">Bienvenue sur LiveTrack Rally</h2>
+        <button type="button" class="btn" id="btn-wiz-results" style="margin:12px auto;color:var(--accent);border:1px solid currentColor">Ouvrir le classement sans Telegram</button>
         <p style="color:var(--text-secondary); font-size:14px; margin-top:8px;">Configuration de votre assistant de course</p>
       </div>
 

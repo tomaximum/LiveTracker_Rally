@@ -15,6 +15,10 @@ window.Wizard = {
     },
 
     setupEventListeners() {
+        document.getElementById('btn-wiz-results').addEventListener('click', () => {
+            this.hideOverlayOnly();
+            this.switchTab('tab-results');
+        });
         // Navigation
         document.getElementById('btn-wiz-next').addEventListener('click', () => this.nextStep());
         document.getElementById('btn-wiz-prev').addEventListener('click', () => this.prevStep());

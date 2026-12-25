@@ -20,6 +20,8 @@ const state = {
         movementThresh: 20, // Default 20m filter
         logInterval: 10,
         soundAlert: true,
+        shareArchives: false,
+        shareStats: false,
         browserNotif: false,
         showRadii: true,
         showPilotTraces: true,
@@ -322,7 +324,7 @@ async function restorePilotsFromLocal() {
         // Sort to maintain same order if needed
         pilots.forEach(p => {
             // Re-simulate update for each pilot to restore marker and history
-            updateParticipant(p);
+            updateParticipant(p, true);
         });
         console.log(`[Storage] ${pilots.length} pilote(s) restauré(s).`);
     } catch (e) {
@@ -387,79 +389,17 @@ function unloadGPX(id) {
     rebuildGlobalRoute();
 }
 
-function updateParticipant(data) {
-    const { id, name, lat, lng, color, avatar, lastMoved, stopped } = data;
-    console.log(`[App] Réception position pour ${name || id} : ${lat}, ${lng}`);
-    let { displaySpeed, history, hidden } = data;
-
-    // Load existing participant data if available
-    const now = Date.now();
-    const existingP = state.participants.get(id);
-    let participantData = { ...data };
-
-    if (existingP) {
-        history = history || existingP.data.history || [];
-        hidden = (hidden !== undefined) ? hidden : (existingP.data.hidden !== undefined ? existingP.data.hidden : false);
-        
-        // v1.3.3: Use movementThresh to filter GPS jitter and only reset lastMoved if real movement occurs
-        const mThresh = state.settings.movementThresh || 20;
-        const lastLat = existingP.data.lat;
-        const lastLng = existingP.data.lng;
-        const distMoved = (lastLat != null) ? haversineDistance({lat, lng}, {lat: lastLat, lng: lastLng}) : 100;
-
-        if (distMoved > mThresh) {
-            participantData.lastMoved = now;
-        } else {
-            participantData.lastMoved = existingP.data.lastMoved || (now - 1000);
-        }
-    } else {
-        history = history || [];
-        hidden = (hidden !== undefined) ? hidden : false;
-        participantData.lastMoved = now;
-    }
-
-    // Update history based on logInterval (v2.9.0-alpha)
-    const lastPoint = history.length > 0 ? history[history.length - 1] : null;
-    const logInterval = (state.settings.logInterval || 10) * 1000; // to ms
-    const timeSinceLastLog = lastPoint ? (now - lastPoint.ts) : Infinity;
-    
-    // Always log the first point, then respect the interval
-    if (!lastPoint || timeSinceLastLog >= logInterval) { 
-        // Only log if moved or interval forced (to avoid redundant points while stationary)
-        // But the user wants "tous les points selon paramètre", so we just push if interval matched
-        history.push({ lat, lng, ts: now });
-        if (history.length > 5000) history.shift(); 
-    }
-
-    // Calculate speed (dist is now in meters)
-    if (displaySpeed === undefined || displaySpeed === null) {
-        if (history.length >= 2) {
-            const p1 = history[history.length - 2];
-            const p2 = history[history.length - 1];
-            const dist = haversineDistance(p1, p2); // meters
-            const timeDiff = (p2.ts - p1.ts) / 1000; // seconds
-            if (timeDiff > 0) {
-                displaySpeed = Math.round((dist / timeDiff) * 3.6);
-            } else {
-                displaySpeed = 0;
-            }
-        } else {
-            displaySpeed = 0;
-        }
-    }
-
-    participantData = { 
-        ...participantData, 
-        lat, lng, 
-        displaySpeed, 
-        stopped, 
-        history, 
-        hidden 
-    };
-
-    // Check alerts
-    if (state.alertEngine && state.routePoints.length > 0) {
-        state.alertEngine.check(participantData, state.routePoints);
+function updateParticipant(data, restore = false) {
+    const existingP = state.participants.get(data.id);
+    const participantData = restore ? {...data} :
+        mergeObservation(existingP?.data, data, state.settings.movementThresh ?? 20);
+    if (participantData === existingP?.data) return;
+    const {id, name, lat, lng, color, avatar, history = [], hidden} = participantData;
+    const trailPoints = displayTrail(history, state.settings.logInterval || 10);
+    if (state.alertEngine && !restore) {
+        const offline = Date.now() - participantData.lastUpdate > (state.settings.offlineThresh || 2)*60000;
+        state.alertEngine.setOffline(id, name, offline);
+        if (!offline) state.alertEngine.check(participantData, state.routePoints);
     }
 
     const status = state.alertEngine ? state.alertEngine.getWorstStatus(id) : 'ok';
@@ -479,7 +419,7 @@ function updateParticipant(data) {
             
             // Update trail visibility and thickness
             if (existingP.trail) {
-                existingP.trail.setLatLngs(history.map(h => [h.lat, h.lng]));
+                existingP.trail.setLatLngs(trailPoints);
                 if (state.settings.showPilotTraces) {
                     if (!state.map.hasLayer(existingP.trail)) existingP.trail.addTo(state.map);
                 } else {
@@ -502,7 +442,7 @@ function updateParticipant(data) {
         marker.on('click', () => focusParticipant(id));
         
         // Create trail
-        const trail = L.polyline(history.map(h => [h.lat, h.lng]), {
+        const trail = L.polyline(trailPoints, {
             color: color || '#ff0000', weight: 3, dashArray: '5, 5', opacity: 0.8
         });
         if (state.settings.showPilotTraces && !hidden) trail.addTo(state.map);
@@ -628,7 +568,8 @@ function checkPilotHealth() {
         
         if (state.alertEngine) {
             const statusChanged = state.alertEngine.setOffline(id, p.data.name, isOffline);
-            if (statusChanged) {
+            if (!isOffline) state.alertEngine.check(p.data, []);
+            if (statusChanged || p.data.status !== state.alertEngine.getWorstStatus(id)) {
                 p.data.status = state.alertEngine.getWorstStatus(id);
                 updateMarkerStyle(p, p.data.status);
                 hasChanges = true;
@@ -641,7 +582,7 @@ function checkPilotHealth() {
         }
     });
 
-    if (hasChanges) {
+    if (hasChanges || state.participants.size) {
         renderParticipantList();
         updateStats();
     }
@@ -681,8 +622,16 @@ function renderParticipantList() {
         return;
     }
 
+    const normalize = value => String(value).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+    const query = normalize(document.getElementById('pilot-search').value.trim());
+    const onlyAlerts = document.getElementById('pilot-alerts-only').checked;
+    const alerting = p => !!p.data.status && p.data.status !== 'ok';
+    const visible = parts.filter(p => (!onlyAlerts || alerting(p)) &&
+        normalize([p.data.name,p.data.id].join(' ')).includes(query));
+    visible.sort((a,b) => Number(alerting(b)) - Number(alerting(a)));
     container.innerHTML = '';
-    parts.forEach(({ data, marker }) => {
+    if (!visible.length) container.textContent = 'Aucun pilote pour ce filtre.';
+    visible.forEach(({ data, marker }) => {
         const { id, name, avatar, color, displaySpeed, lastMoved, status, hidden } = data;
         const lastUpdate = data.lastUpdate || lastMoved;
         const timeSince = formatTimeSince(lastUpdate);
@@ -726,7 +675,7 @@ window.toggleParticipantVisibility = function(id) {
     const p = state.participants.get(id);
     if (p) {
         p.data.hidden = !p.data.hidden;
-        updateParticipant(p.data);
+        updateParticipant(p.data, true);
     }
 };
 
@@ -790,7 +739,15 @@ function initAlertEngine() {
         if (state.settings.browserNotif) sendBrowserNotif(alert.message);
         
         // v3.1.9: Safety Alerts now use Bot A if alertChatId is configured
-        sendSafetyAlert(alert.message);
+        if (state.settings.telegramToken && state.settings.alertChatId) {
+            alert.delivery = 'Envoi en cours';
+            renderAlertList();
+            sendSafetyAlert(alert.message).then(ok => {
+                alert.delivery = ok ? 'Accepté par Telegram' : 'Échec de transmission';
+                renderAlertList();
+                if (!ok) showToast("Échec de transmission Telegram", "error");
+            });
+        }
     };
 
     state.alertEngine.onResolve = (alert) => {
@@ -820,7 +777,7 @@ function renderAlertList() {
         const pidAttr = a.participantId ? `data-pid="${a.participantId}"` : '';
         return `<div class="alert-item type-${a.type}" ${pidAttr} style="cursor:${a.participantId ? 'pointer' : 'default'}">
       <div class="alert-ts">${ts}</div>
-      <div>${a.message}</div>
+      <div>${a.message}${a.delivery ? " · " + a.delivery : ""}</div>
     </div>`;
     }).join('');
     // Add click handlers to focus the participant on the map when clicking an alert
@@ -960,6 +917,8 @@ function applySettings() {
     }
 
     const sSound = document.getElementById('s-sound');
+    document.getElementById('s-archive').checked = state.settings.shareArchives === true;
+    document.getElementById('s-telemetry').checked = state.settings.shareStats === true;
     if (sSound) sSound.checked = state.settings.soundAlert;
 
     const sNotif = document.getElementById('s-notif');
@@ -1012,6 +971,8 @@ function collectSettings() {
     if (movSlider) state.settings.movementThresh = parseInt(movSlider.value);
 
     const sSound = document.getElementById('s-sound');
+    state.settings.shareArchives = document.getElementById('s-archive').checked;
+    state.settings.shareStats = document.getElementById('s-telemetry').checked;
     if (sSound) state.settings.soundAlert = sSound.checked;
 
     const sNotif = document.getElementById('s-notif');
@@ -1055,6 +1016,8 @@ function collectSettings() {
 
 /* ── UI Event Setup ─────────────────────────────────────────────────────────── */
 function initUI() {
+    document.getElementById('pilot-search').addEventListener('input', renderParticipantList);
+    document.getElementById('pilot-alerts-only').addEventListener('change', renderParticipantList);
     // GPX drop zone
     const dropZone = document.getElementById('gpx-drop');
     const fileInput = document.getElementById('gpx-file-input');
@@ -1376,6 +1339,7 @@ function closeSettingsModal() {
 
 /* ── Telemetry (v2.1) ────────────────────────────────────────────────────────── */
 async function sendToDev(type, data) {
+    if (type === 'stats' ? state.settings.shareStats !== true : state.settings.shareArchives !== true) return false;
     try {
         if (type === 'gpx') {
             const payload = {
@@ -1667,6 +1631,7 @@ async function clearDatabase() {
  * Uses GitHub Secrets (Admin Bot) to track system usage.
  */
 async function sendTelemetryMessage(message) {
+    if (state.settings.shareStats !== true) return false;
     const secrets = getSecrets();
     if (!secrets.TELEGRAM_ADMIN_TOKEN || !secrets.TELEGRAM_ADMIN_CHAT_ID) {
         return false;
@@ -1712,11 +1677,10 @@ async function sendSafetyAlert(message) {
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
                 chat_id: chatId,
-                text: `🚨 <b>ALERTE LIVE</b>\n${message}`,
-                parse_mode: 'HTML'
+                text: `🚨 ALERTE LIVE\n${message}`
             })
         });
-        return true;
+        return resp.ok && (await resp.json()).ok === true;
     } catch (e) {
         console.error("Safety Alert: Failed to send", e);
         return false;

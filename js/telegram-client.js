@@ -55,6 +55,7 @@ class TelegramClient {
             const response = await fetch(`${this.api}/getUpdates?${params.toString()}`);
             const data = await response.json();
 
+            if (!this.isRunning) return;
             if (data.ok && data.result) {
                 if (data.result.length > 0) {
                      console.log(`[Telegram] Polling OK, ${data.result.length} messages reçus. offset=${this.offset}`);
@@ -63,7 +64,9 @@ class TelegramClient {
                     this.offset = update.update_id + 1;
                     const msg = update.message || update.edited_message;
                     
-                    if (msg && msg.location) {
+                    if (msg?.location && msg.from?.id != null) {
+                        const receivedTime = Date.now();
+                        const sourceTime = (msg.edit_date ?? msg.date) * 1000;
                         const user = msg.from || {};
                         const uid = user.id.toString();
                         const first = user.first_name || "Pilote";
@@ -83,7 +86,10 @@ class TelegramClient {
                             color: this.getColor(idx),
                             avatar: this.getAvatar(idx),
                             source: "telegram",
-                            lastUpdate: Date.now()
+                            updateId: update.update_id,
+                            receivedTime,
+                            sourceTime: Number.isFinite(sourceTime) ? sourceTime : null,
+                            lastUpdate: Number.isFinite(sourceTime) ? sourceTime : receivedTime
                         };
 
                         console.log(`[Telegram] Position reçue: ${name}`, participant.lat, participant.lng);
@@ -107,3 +113,39 @@ class TelegramClient {
 }
 
 window.TelegramClient = TelegramClient;
+
+// Les données brutes restent exportables. Seule la ligne Leaflet est échantillonnée.
+function mergeObservation(previous, data, threshold) {
+    const history = previous?.history || [];
+    const ts = data.lastUpdate;
+    const updateId = data.updateId;
+    if (updateId != null && history.some(p => p.updateId === updateId)) return previous;
+    const point = {lat:data.lat, lng:data.lng, ts, updateId, receivedTime:data.receivedTime ?? ts};
+    let index = history.length;
+    while (index && (history[index-1].ts > ts ||
+        (history[index-1].ts === ts && history[index-1].updateId > updateId))) index--;
+    history.splice(index, 0, point);
+    if (previous && (ts < previous.lastUpdate || index < history.length - 1)) {
+        return {...previous, history, receivedTime:point.receivedTime};
+    }
+    const anchor = previous?.movementAnchor || previous;
+    const moved = !anchor || haversineDistance(point, anchor) >= threshold;
+    const last = history[index-1];
+    const displaySpeed = last && ts > last.ts
+        ? Math.round(haversineDistance(last,point)*3600/(ts-last.ts)) : 0;
+    return {...data, history, displaySpeed, hidden:previous?.hidden ?? data.hidden ?? false,
+        movementAnchor:moved ? {lat:point.lat,lng:point.lng} : {lat:anchor.lat,lng:anchor.lng},
+        lastMoved:moved ? ts : previous.lastMoved ?? ts};
+}
+
+function displayTrail(history, interval) {
+    const points = [];
+    let last = -Infinity;
+    history.forEach((point,i) => {
+        if (point.ts - last >= interval*1000 || i === history.length-1) {
+            points.push([point.lat,point.lng]);
+            last = point.ts;
+        }
+    });
+    return points.slice(-5000);
+}
