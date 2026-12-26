@@ -357,3 +357,28 @@ test('Lieu annoncé facultatif, bornes et notation décimale française',t=>{
     $('create').click();
     assert.equal($('lng').value,'');
 });
+test('Passages homonymes, coûts individuels arrondis et dépassement non arrondi',()=>{
+    const tools=require('node:vm').runInNewContext(read('js/export.js')+';ExportTools');
+    const [a,b]=[0,1].map(()=>({name:'Pont',roles:['dz','dn'],clear:12}));
+    const result={rank:1,name:'=A;B',timePenalty:2.25,
+        wpLog:[{waypoint:a,status:'MISSED'},{waypoint:b,status:'VALID',time:0,dist:1.75}],
+        penaltiesBox:[{waypoint:a,type:'WPT_MISSED',desc:'Contrôle ignoré',cost:5.7},
+            {type:'OVERSPEED',desc:'Excès',startTime:0,lastTime:1250,durationSeconds:1.25,limit:30,maxSpeed:35,cost:3.3}]};
+    const rr={engine:{config:{mode:'regularity',maxTimeSeconds:120}},results:[result]};
+    const csv=kind=>tools.detailCSV(kind,rr).split('\r\n');
+    const wp=csv('passages');
+    assert.match(wp[1],/"'=A;B";1;"Pont";"DZ \/ DN";12;"Non validé";"";"";6$/);
+    assert.match(wp[2],/1970-01-01T00:00:00.000Z";1,75;0$/);
+    const pen=csv('penalties');
+    assert.match(pen[1],/2,25;2,25$/);
+    assert.match(pen[2],/1;"Pont".*5,7;6$/);
+    assert.match(pen[3],/00:00:01.250Z";1,25;30;35;3,3;3$/);
+    assert.throws(()=>tools.detailCSV('review',{results:[]}),/indisponible/);
+});
+test('Les motifs hors classement conservent les deux bornes de la première coupure',()=>{
+    const tools=require('node:vm').runInNewContext(read('js/export.js')+';ExportTools');
+    const data={engine:{config:{mode:'time'}},review:[{name:'B',gap:{before:0,after:30250},reasons:['Coupure','ASS absente']}]};
+    const rows=tools.detailCSV('review',data).split('\r\n');
+    assert.match(rows[1],/Coupure.*00:00:00.000Z.*00:00:30.250Z";30,25$/);
+    assert.match(rows[2],/ASS absente";"";"";""$/);
+});

@@ -453,8 +453,29 @@ function calculateRRScoring() {
     if(typeof showToast === 'function') showToast('Classement généré avec succès !', 'success');
 }
 
+function refreshDetailExports() {
+    const section=document.getElementById('rr-audit');
+    if (!section) return;
+    const rr=window.rrState;
+    section.hidden=!rr.engine;
+    if(section.hidden) return;
+    let passages=0,penalties=0;
+    for(const result of rr.results) {
+        passages+=result.wpLog.length;
+        penalties+=result.penaltiesBox.length+Number(result.timePenalty>0);
+    }
+    for(const [kind,label,count] of [['passages','Passages aux WP',passages],['penalties','Pénalités',penalties],
+        ['review','Hors classement',rr.review.length]]) {
+        const button=document.getElementById('btn-export-'+kind);
+        button.textContent=label+' · '+count;
+        button.disabled=!count;
+        button.onclick=()=>ExportTools.downloadDetails(kind,rr);
+    }
+}
+
 function renderReview(items) {
     window.rrState.review=items;
+    refreshDetailExports();
     const panel = document.getElementById('rr-review');
     if (!panel) return;
     panel.hidden = !items.length;

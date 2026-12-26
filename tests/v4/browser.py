@@ -172,6 +172,7 @@ def exercise(browser,folder,width,count,ranked):
     assert page.evaluate("rrState.pilots.at(-1).gpx.trackPoints.length")==2
     assert page.evaluate("state.participants.get('local-7').data.history.length")==3
     assert page.evaluate("rrState.results.length")==0
+    expect(select("#rr-audit")).to_be_hidden()
     page.evaluate("RallyEvents.save()")
     page.reload()
     page.wait_for_function("()=>state.participants.has('local-7') && rrState.pilots.length>0")

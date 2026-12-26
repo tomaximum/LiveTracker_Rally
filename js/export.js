@@ -67,6 +67,62 @@ class ExportTools {
         return rows.join('\n')+'\n';
     }
 
+    // Les exports de vérification restent locaux. Tous utilisent le même calcul.
+    static detailCSV(kind,{results,review=[],engine}) {
+        const headers={
+            passages:['N° WP','Contrôle','Types','Rayon de validation (m)','Statut','Passage UTC',
+                'Distance minimale sur le segment (m)','Pénalité WP manqué (s)'],
+            penalties:['Nature','N° WP','Contrôle','Motif','Début UTC','Fin UTC','Durée (s)',
+                'Limite (km/h)','Maximum (km/h)','Coût calculé (s)','Coût retenu (s)'],
+            review:['Motif','Avant première coupure UTC','Après première coupure UTC','Première coupure (s)']
+        };
+        if(!engine || !Object.hasOwn(headers,kind)) throw Error('Calcul ou export indisponible');
+        const {eventName,mode,maxTimeSeconds}=engine.config;
+        const modeName={regularity:'Régularité',precision:'Précision'}[mode] || 'Scratch';
+        const rows=[['Rallye','Mode','Rang','Concurrent',...headers[kind]].join(';')];
+        const stamp=ms=>Number.isFinite(ms)?new Date(ms).toISOString():'';
+        const field=v=>typeof v==='number' ? (Number.isFinite(v)?String(v).replace('.',','):'') : this.csvText(v);
+        const add=(r,values)=>rows.push([eventName,modeName,r.rank,r.name,...values].map(field).join(';'));
+        const labels={OVERSPEED:'Survitesse',WPT_MISSED:'Contrôle manqué',OFFTRACK:'Hors trace',
+            EARLY_CH:'Avance',LATE_CH:'Retard'};
+        const states={VALID:'Validé',MISSED:'Non validé',NOT_REACHED:'Non atteint'};
+        if(kind==='review') {
+            for(const r of review) {
+                for(const [i,reason] of r.reasons.entries()) {
+                    const gap=i===0?r.gap:null;
+                    add(r,[reason,stamp(gap?.before),stamp(gap?.after),gap?(gap.after-gap.before)/1000:null]);
+                }
+            }
+        } else for(const r of results) {
+            // Le nom n’est pas unique sur les boucles. Conserver la référence du contrôle.
+            if(kind==='passages') {
+                const costs=new Map(r.penaltiesBox.filter(p=>p.type==='WPT_MISSED').map(p=>[p.waypoint,Math.round(p.cost)]));
+                r.wpLog.forEach(({waypoint:w,status,time,dist},i)=>add(r,[
+                    i+1,w.name,(w.roles || [w.type]).join(' / ').toUpperCase(),w.clear,states[status] || status,
+                    stamp(time),Number.isFinite(dist)?Number(dist.toFixed(2)):null,costs.get(w) ?? 0
+                ]));
+            } else {
+                const numbers=new Map(r.wpLog.map(({waypoint},i)=>[waypoint,i+1]));
+                if(mode==='regularity' && r.timePenalty>0)
+                    add(r,['Temps',null,null,'Dépassement de la référence de '+maxTimeSeconds+' s',
+                        null,null,null,null,null,r.timePenalty,r.timePenalty]);
+                for(const p of r.penaltiesBox) add(r,[labels[p.type] || p.type,numbers.get(p.waypoint),
+                    p.waypoint?.name,p.desc,stamp(p.startTime ?? p.time),stamp(p.lastTime),p.durationSeconds,
+                    p.limit,p.maxSpeed,p.cost,Math.round(p.cost)]);
+            }
+        }
+        return '\ufeff'+rows.join('\r\n')+'\r\n';
+    }
+
+    static downloadDetails(kind,rr) {
+        const text=this.detailCSV(kind,rr);
+        const link=document.createElement('a');
+        link.download={passages:'Passages_WP.csv',penalties:'Penalites.csv',review:'Hors_classement.csv'}[kind];
+        link.href=URL.createObjectURL(new Blob([text],{type:'text/csv;charset=utf-8'}));
+        link.click();
+        setTimeout(()=>URL.revokeObjectURL(link.href),30000);
+    }
+
     static generateCSV(results, engine, stages=false) {
         const sc = stages ? this.stageCSV(results,engine) : this.rankingCSV(results,engine);
         const filename=stages ? 'Speciales_Rally.csv' : 'Classement_Rally.csv';
@@ -353,7 +409,7 @@ class ExportTools {
             r.wpLog.map(({waypoint:w,status,time,dist},i)=>({
                 warn:status!=='VALID',
                 values:[i+1,w.name,(w.roles || [w.type]).join(' / ').toUpperCase(),this.pdfStamp(time),
-                    status==='VALID'?'Validé'+(Number.isFinite(dist)?' à '+Math.round(dist)+' m':''):
+                    status==='VALID'?'Validé'+(Number.isFinite(dist)?' · min. '+Math.round(dist)+' m':''):
                     status==='MISSED'?'Non validé':'Non atteint']
             })));
         this.pdfPenalties(layout,r,engine,'Détail des pénalités');

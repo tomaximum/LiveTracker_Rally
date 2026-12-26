@@ -1,5 +1,6 @@
 """Installation du service worker, coupure complète et réouverture sous un sous-chemin."""
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
+import csv
 import mimetypes
 import os
 from pathlib import Path
@@ -88,6 +89,19 @@ with sync_playwright() as pw:
             assert data.startswith(b'Rang') and len(data.splitlines())==5
         else:
             assert data.startswith(b'%PDF')
+    find('#rr-audit summary').click()
+    reports={}
+    for kind in ['passages','penalties','review']:
+        with page.expect_download() as dl:
+            find('#btn-export-'+kind).click()
+        with dl.value.path().open(encoding='utf-8-sig',newline='') as f:
+            reports[kind]=list(csv.DictReader(f,delimiter=';'))
+    expected=page.evaluate("rrState.results.map(r=>[r.name,r.wpLog.length,r.totalPenalties+r.timePenalty])")
+    for name,count,cost in expected:
+        assert sum(row['Concurrent']==name for row in reports['passages'])==count
+        retained=[float(row['Coût retenu (s)'].replace(',','.')) for row in reports['penalties'] if row['Concurrent']==name]
+        assert abs(sum(retained)-cost)<1e-6
+    assert len({r['Concurrent'] for r in reports['review']})==2
     find('#event-open').click()
     with page.expect_download() as archive:
         find('#event-backup').click()
