@@ -43,7 +43,7 @@ test('Copie intégrale : GPX, paramètres, incidents, ancre de déplacement, auc
     a.rrState.roadbook=demo;
     a.rrState.pilots=a.RallySimulator.generate(demo,1).ranking.pilots.map(p=>({gpx:{name:p.name,_xml:p.xml}}));
     a.document.getElementById('rr-cfg-name').value='Test export';
-    await a.dbSaveGpx('r','A',demo._xml,'#ababab',true);
+    await a.dbSaveGpx('r','A',demo._xml,'#ababab',true,false);
     await a.dbSavePilot('p',{name:'Émile',lat:49,lng:4,movementAnchor:{lat:49,lng:4},history:[{lat:49,lng:4,ts:123}]});
     await a.RallyEvents.save();
     const backup=JSON.stringify(await a.RallyEvents.archive());
@@ -54,7 +54,10 @@ test('Copie intégrale : GPX, paramètres, incidents, ancre de déplacement, auc
     assert.equal(b.document.getElementById('rr-cfg-name').value,'Test export');
     assert.equal(b.rrState.roadbook.waypoints.length,8);
     assert.equal(b.rrState.pilots.length,1);
-    assert.equal((await b.dbGetAllGpx()).length,1);
+    const routes=await b.dbGetAllGpx();
+    assert.equal(routes.length,1);
+    assert.equal(routes[0].visible,true);
+    assert.equal(routes[0].monitored,false);
     assert.equal((await b.dbGetAllPilots())[0].movementAnchor.lng,4);
     assert.equal(JSON.parse(b.localStorage.getItem(b.RallyEvents.incidentKey))[0].step,2);
     await b.dbClearAll();

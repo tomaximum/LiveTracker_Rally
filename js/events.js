@@ -149,7 +149,10 @@ window.RallyEvents = (() => {
     }
     async function archive() {
         await ready;
-        const [routes,saved]=await Promise.all([dbGetAllGpx(),dbGetAllPilots()]);
+        const [storedRoutes,saved]=await Promise.all([dbGetAllGpx(),dbGetAllPilots()]);
+        const routeMap=new Map(storedRoutes.map(r=>[r.id,r]));
+        for(const route of window.liveBackupRoutes?.() || []) routeMap.set(route.id,route);
+        const routes=[...routeMap.values()];
         const byId=new Map(saved.map(p=>[p.id,p]));
         for(const p of window.liveBackupPilots?.() || []) byId.set(p.id,p);
         const pilots=[...byId.values()];

@@ -54,7 +54,7 @@ const getSecrets = () => {
 };
 
 const getTelemetryUrl = () => getSecrets().GDRIVE_WEBHOOK_URL || '';
-const APP_VERSION = '4.0-alpha.21';
+const APP_VERSION = '4.0-alpha.22';
 
 /**
  * v3.1.5: Helper to ensure consistent folder naming on Google Drive (No spaces)
@@ -163,16 +163,43 @@ function initMap() {
 
 /* ── GPX Handling ───────────────────────────────────────────────────────────── */
 
+function syncRouteLayers(gpx) {
+    for (const layer of gpx.layers) {
+        if (gpx.visible && state.settings.showTraces!==false) state.map.addLayer(layer);
+        else state.map.removeLayer(layer);
+    }
+    if (gpx.visible && state.settings.showWaypoints!==false) state.map.addLayer(gpx.wpLayer);
+    else state.map.removeLayer(gpx.wpLayer);
+    gpx.wpLayer.eachLayer(layer=>layer.setStyle({stroke:state.settings.showRadii!==false}));
+}
+
+const layerOptions={
+    'toggle-traces':'showTraces','toggle-waypoints':'showWaypoints',
+    'toggle-radii':'showRadii','toggle-wp-labels':'showWpLabels'
+};
+function syncRouteOptions() {
+    for (const [id,key] of Object.entries(layerOptions))
+        document.getElementById(id).checked=state.settings[key]!==false;
+    document.body.classList.toggle('hide-wp-labels',state.settings.showWpLabels===false);
+    state.loadedGpx.forEach(syncRouteLayers);
+}
+
 function rebuildGlobalRoute() {
     state.routePoints = [];
     state.waypoints = [];
+    let count=0;
     for (const gpx of state.loadedGpx.values()) {
-        for (const point of gpx.routePoints) {
-            state.routePoints.push(point.id === 0 ? {...point, segmentStart:true} : point);
+        if (!gpx.monitored || !gpx.hasLine) continue;
+        count++;
+        for (const [i,point] of gpx.routePoints.entries()) {
+            state.routePoints.push(i===0 ? {...point,segmentStart:true} : point);
         }
         state.waypoints.push(...gpx.waypoints);
     }
     updateRouteStats(state.routePoints);
+    const status=document.getElementById('course-monitor');
+    status.textContent=count ? 'Écarts · '+count+' parcours suivi'+(count>1?'s':'') : 'Écarts non surveillés';
+    status.dataset.active=String(count>0);
 }
 
 function updateRouteStats(route) {
@@ -195,12 +222,9 @@ function updateRouteStats(route) {
     if (eEl) eEl.textContent = eleGain.toFixed(0) + ' m';
 }
 
-function loadGPX(xmlText, name, id, fromSave = false, color = '#3b82f6', visible = true) {
+function loadGPX(xmlText, name, id, fromSave = false, color = '#3b82f6', visible = true, monitored = true) {
     try {
         if (!state.map) { console.error('Map is null'); return; }
-        
-        const existing = state.loadedGpx.get(id) || state.loadedGpx.get(String(id));
-        if (existing) unloadGPX(id);
         
         const parsed = parseGPX(xmlText);
         console.log(`[GPX] Loaded ${name} (${parsed.route.length} pts, ${parsed.waypoints.length} wps)`);
@@ -209,12 +233,8 @@ function loadGPX(xmlText, name, id, fromSave = false, color = '#3b82f6', visible
         const routeLayer = L.polyline(latlngs, {
             color: color || '#3b82f6', weight: 4, opacity: 0.8
         });
-        
-        if (visible !== false) routeLayer.addTo(state.map);
 
         const wpLayer = L.layerGroup();
-        if (state.settings.showWaypoints !== false) wpLayer.addTo(state.map);
-
         parsed.waypoints.forEach((wp, idx) => {
             const radius = wp.validationRadius !== undefined ? wp.validationRadius : 20; // Default 20m
             const marker = L.circle([wp.lat, wp.lng], {
@@ -234,6 +254,8 @@ function loadGPX(xmlText, name, id, fromSave = false, color = '#3b82f6', visible
             });
         });
 
+        const old=state.loadedGpx.get(id);
+        if (old) for (const layer of [...old.layers,old.wpLayer]) state.map.removeLayer(layer);
         document.getElementById('course-tools').open = false;
         state.loadedGpx.set(id, {
             id, name, xml: xmlText,
@@ -242,14 +264,16 @@ function loadGPX(xmlText, name, id, fromSave = false, color = '#3b82f6', visible
             layers: [routeLayer],
             wpLayer: wpLayer,
             color: color || '#3b82f6',
-            visible: visible !== undefined ? visible : true
+            visible:visible!==false, monitored:monitored!==false,
+            hasLine:parsed.segments.some(segment=>segment.length>1)
         });
 
+        syncRouteLayers(state.loadedGpx.get(id));
         rebuildGlobalRoute();
-        
-        if (routeLayer.getBounds().isValid()) {
+
+        if (visible!==false && routeLayer.getBounds().isValid()) {
             state.map.fitBounds(routeLayer.getBounds(), { padding: [40, 40] });
-        } else if (parsed.waypoints.length) {
+        } else if (visible!==false && parsed.waypoints.length) {
             state.map.fitBounds(parsed.waypoints.map(w => [w.lat,w.lng]), {maxZoom:16});
         
         }
@@ -260,6 +284,7 @@ function loadGPX(xmlText, name, id, fromSave = false, color = '#3b82f6', visible
 
         fetchGPXLibrary();
         if (!fromSave) showToast(`Trace "${name}" chargée`);
+        return true;
     } catch (e) {
         console.error('[GPX] Error loading:', e);
         showToast('Erreur chargement GPX', 'error');
@@ -271,8 +296,8 @@ function loadGPX(xmlText, name, id, fromSave = false, color = '#3b82f6', visible
  * Generates a unique ID and calls loadGPX.
  */
 function uploadGPX(name, content) {
-    const id = 't_' + Date.now();
-    loadGPX(content, name, id);
+    const id = 't_' + crypto.randomUUID();
+    if (!loadGPX(content, name, id)) return;
     
     // Envoyer immédiatement à la télémétrie Drive à l'insertion
     const cleanName = getCleanEventName(name.replace(/\.gpx$/i, ''));
@@ -288,13 +313,28 @@ function uploadGPX(name, content) {
     sendTelemetryMessage(`📦 Nouveau Roadbook chargé (Live) : ${name}`);
 }
 
+const unsavedRoutes=new Set();
+window.liveBackupRoutes=()=>[...unsavedRoutes].flatMap(id=>{
+    const route=state.loadedGpx.get(id);
+    if (!route) return [];
+    const {name,xml,color,visible,monitored}=route;
+    return [{id,name,xml,color,visible,monitored,timestamp:Date.now()}];
+});
+function reportRouteStorage() {
+    const status=document.getElementById('route-storage-error');
+    status.hidden=!unsavedRoutes.size;
+    status.textContent=unsavedRoutes.size+' parcours non sauvegardé(s). Exportez le rallye en JSON avant de quitter.';
+}
 async function saveGpxToLocal(xml, name, id, color, visible) {
     try {
-        await dbSaveGpx(id, name, xml, color, visible);
+        await dbSaveGpx(id, name, xml, color, visible,state.loadedGpx.get(id)?.monitored);
+        unsavedRoutes.delete(id);
     } catch (e) {
         console.warn('[Storage] Error saving GPX to IndexedDB', e);
-        showToast('Erreur de stockage GPX', 'error');
+        unsavedRoutes.add(id);
+        showToast('Erreur de stockage GPX · exportez le rallye en JSON', 'error');
     }
+    reportRouteStorage();
 }
 
 async function restoreGpxFromLocal() {
@@ -304,7 +344,7 @@ async function restoreGpxFromLocal() {
         console.log(`[Storage] ${storedGpx.length} trace(s) trouvée(s).`);
         storedGpx.forEach(g => {
             console.log(`[Storage] Restauration de : ${g.name} (Couleur: ${g.color})`);
-            loadGPX(g.xml, g.name, g.id, true, g.color, g.visible);
+            loadGPX(g.xml, g.name, g.id, true, g.color, g.visible, g.monitored);
         });
     } catch (e) { 
         console.error('[Storage] Erreur de restauration GPX :', e); 
@@ -400,19 +440,20 @@ async function clearLiveTraces() {
     if ((await Promise.all(writes)).every(Boolean)) showToast("Traces live réinitialisées", "success");
 }
 
-function unloadGPX(id) {
+async function unloadGPX(id) {
     const gpx = state.loadedGpx.get(id);
     if (!gpx) return;
 
+    try { await dbDeleteGpx(id); }
+    catch { return showToast('Suppression impossible. Parcours conservé.', 'error'); }
+    if (state.loadedGpx.get(id)!==gpx) return;
     // Remove from map
     gpx.layers.forEach(l => state.map.removeLayer(l));
     if (gpx.wpLayer) state.map.removeLayer(gpx.wpLayer);
 
     // Remove from state
     state.loadedGpx.delete(id);
-
-    // Remove from storage
-    dbDeleteGpx(id);
+    if (unsavedRoutes.delete(id)) reportRouteStorage();
 
     fetchGPXLibrary();
     rebuildGlobalRoute();
@@ -1148,6 +1189,7 @@ function collectSettings() {
 
     const sRadii = document.getElementById('s-show-radii');
     if (sRadii) state.settings.showRadii = sRadii.checked;
+    syncRouteOptions();
 
     const sToken = document.getElementById('s-token');
     if (sToken) state.settings.telegramToken = sToken.value.trim();
@@ -1204,42 +1246,14 @@ function initUI() {
         });
     }
 
-    // Sidebar toggles
-    document.getElementById('toggle-traces').onchange = (e) => {
-        state.loadedGpx.forEach(g => {
-            g.layers.forEach(l => {
-                if (e.target.checked) l.addTo(state.map);
-                else state.map.removeLayer(l);
-            });
-        });
-    };
-    document.getElementById('toggle-waypoints').onchange = (e) => {
-        state.settings.showWaypoints = e.target.checked;
-        saveSettings();
-        state.loadedGpx.forEach(g => {
-            if (e.target.checked) g.wpLayer.addTo(state.map);
-            else state.map.removeLayer(g.wpLayer);
-        });
-    };
-    document.getElementById('toggle-radii').onchange = (e) => {
-        state.settings.showRadii = e.target.checked;
-        saveSettings();
-        state.loadedGpx.forEach(g => {
-            if (g.wpLayer) {
-                g.wpLayer.eachLayer(l => {
-                    if (l instanceof L.Circle) {
-                        l.setStyle({ stroke: e.target.checked });
-                    }
-                });
-            }
-        });
-    };
-    document.getElementById('toggle-wp-labels').onchange = (e) => {
-        state.settings.showWpLabels = e.target.checked;
-        saveSettings();
-        if (e.target.checked) document.body.classList.remove('hide-wp-labels');
-        else document.body.classList.add('hide-wp-labels');
-    };
+    syncRouteOptions();
+    for (const [id,key] of Object.entries(layerOptions)) {
+        document.getElementById(id).onchange=e=>{
+            state.settings[key]=e.target.checked;
+            syncRouteOptions();
+            saveSettings();
+        };
+    }
     const togglePilotTraces = document.getElementById('toggle-pilot-traces');
     if (togglePilotTraces) {
         togglePilotTraces.checked = state.settings.showPilotTraces;
@@ -1268,7 +1282,8 @@ function initUI() {
         
         console.log('[GPX] Tentative de lecture du fichier :', file.name, 'Size:', file.size);
         const reader = new FileReader();
-        
+        window.RallyEvents?.pending.add(reader);
+        reader.addEventListener('loadend',()=>window.RallyEvents?.pending.delete(reader));
         reader.onload = (ev) => {
             const content = ev.target.result;
             if (!content || content.length < 50) {
@@ -1315,30 +1330,6 @@ function initUI() {
         dropZone.classList.remove('drag-over');
         if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
             handleFile(e.dataTransfer.files[0]);
-        }
-    });
-
-    // Trace / Waypoint toggles
-    const tTraces = document.getElementById('toggle-traces');
-    if(tTraces) tTraces.addEventListener('change', (e) => {
-        state.settings.showTraces = e.target.checked;
-        for (const gpx of state.loadedGpx.values()) {
-            gpx.layers.forEach(l => {
-                if (e.target.checked) state.map.addLayer(l);
-                else state.map.removeLayer(l);
-            });
-        }
-    });
-    const tRadii = document.getElementById('toggle-radii');
-    if(tRadii) tRadii.addEventListener('change', (e) => {
-        state.settings.showRadii = e.target.checked;
-        for (const gpx of state.loadedGpx.values()) {
-            gpx.layers.forEach(l => {
-                if (l instanceof L.Circle) {
-                    if (e.target.checked && state.settings.showWaypoints) state.map.addLayer(l);
-                    else state.map.removeLayer(l);
-                }
-            });
         }
     });
 
@@ -1654,20 +1645,65 @@ async function fetchGPXLibrary() {
     }
 
     state.loadedGpx.forEach((g, id) => {
-        const styleAttr = `border-left-color: ${g.color || '#3b82f6'};`;
-        container.innerHTML += `
-            <div class="gpx-item" style="${styleAttr}">
-                <input type="checkbox" ${g.visible !== false ? 'checked' : ''} onchange="window.toggleLibraryGPX('${id}', this.checked)" onclick="event.stopPropagation()" title="Afficher/Masquer" />
-                <span class="gpx-name-span" onclick="window.centerOnGPX('${id}')" title="${g.name}">${g.name}</span>
-                <input type="color" value="${g.color || '#3b82f6'}" style="width:28px;height:28px;border:none;border-radius:4px;cursor:pointer;padding:0;flex-shrink:0" onchange="window.changeGPXColor('${id}', this.value)" onclick="event.stopPropagation()" />
-                <button class="btn-del-trace" onclick="event.stopPropagation(); window.unloadGPX('${id}')" title="Supprimer la trace">🗑️</button>
-            </div>
-        `;
+        const row=document.createElement('div');
+        row.className='gpx-item';
+        row.style.borderLeftColor=g.color;
+        const center=document.createElement('button');
+        center.type='button';
+        center.className='gpx-name-span';
+        center.title='Centrer sur '+g.name;
+        center.textContent=g.name;
+        center.onclick=()=>window.centerOnGPX(id);
+        const color=document.createElement('input');
+        color.type='color';
+        color.value=g.color;
+        color.setAttribute('aria-label','Couleur de '+g.name);
+        color.onchange=()=>window.changeGPXColor(id,color.value);
+        const remove=document.createElement('button');
+        remove.type='button';
+        remove.className='btn-del-trace';
+        remove.textContent='🗑';
+        remove.setAttribute('aria-label','Retirer '+g.name);
+        remove.onclick=async()=>{
+            if (!confirm('Retirer « '+g.name+' » de la carte et du contrôle des écarts ?')) return;
+            remove.disabled=true;
+            await unloadGPX(id);
+            remove.disabled=false;
+        };
+        row.append(center,color,remove);
+        const choice=(caption,checked,change)=>{
+            const label=document.createElement('label');
+            const input=document.createElement('input');
+            input.type='checkbox';
+            input.checked=checked;
+            input.setAttribute('aria-label',caption+' · '+g.name);
+            input.onchange=()=>change(input.checked);
+            label.append(input,caption);
+            row.append(label);
+            return input;
+        };
+        choice('Afficher',g.visible,value=>window.toggleLibraryGPX(id,value));
+        const monitor=choice('Écarts',g.hasLine && g.monitored,async value=>{
+            const controls=row.querySelectorAll('input,button');
+            controls.forEach(el=>el.disabled=true);
+            try {
+                await dbSaveGpx(id,g.name,g.xml,g.color,g.visible,value);
+                if (unsavedRoutes.delete(id)) reportRouteStorage();
+                g.monitored=value;
+                rebuildGlobalRoute();
+            } catch {
+                monitor.checked=g.monitored;
+                showToast('Réglage des écarts inchangé. Sauvegarde impossible.','error');
+            } finally {controls.forEach(el=>el.disabled=false);}
+        });
+        monitor.disabled=!g.hasLine;
+        if (!g.hasLine) monitor.parentNode.append(' · sans tracé');
+        container.append(row);
     });
 }
 
 window.centerOnGPX = function(id) {
-    const gpx = state.loadedGpx.get(parseInt(id) || id);
+    const gpx = state.loadedGpx.get(id) || state.loadedGpx.get(Number(id));
     if (gpx) {
         // Set unified focus to this GPX, clearing any pilot focus
         state.mapFocus = { type: 'gpx', id };
@@ -1691,19 +1727,7 @@ window.toggleLibraryGPX = function(id, checked) {
     const gpx = state.loadedGpx.get(id) || state.loadedGpx.get(parseInt(id));
     if (gpx) {
         gpx.visible = checked;
-        if (gpx.layers) {
-            gpx.layers.forEach(l => {
-                if (checked) state.map.addLayer(l);
-                else state.map.removeLayer(l);
-            });
-        }
-        if (gpx.wpLayer) {
-            if (checked) state.map.addLayer(gpx.wpLayer);
-            else state.map.removeLayer(gpx.wpLayer);
-        }
-        rebuildGlobalRoute();
-        fetchGPXLibrary();
-
+        syncRouteLayers(gpx);
         // Save new visibility state
         saveGpxToLocal(gpx.xml, gpx.name, gpx.id, gpx.color, gpx.visible);
     }

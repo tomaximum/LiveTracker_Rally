@@ -393,7 +393,6 @@ input:checked + .toggle-slider:before { transform: translateX(22px); }
 
 /* Toggle logic on markers */
 body.hide-wp-labels .wp-label { display: none !important; }
-body.hide-wp-labels .leaflet-tooltip-pane { display: none !important; }
 
 /* ── Alert Log ────────────────────────────────────────────── */
 #alerts-section { border-top: 1px solid var(--border); margin-top: auto; display: flex; flex-direction: column; overflow: hidden; }

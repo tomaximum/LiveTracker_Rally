@@ -58,13 +58,13 @@ function openRallyDB(name) {
 /**
  * Save a GPX file to IndexedDB with metadata (color, visibility)
  */
-async function dbSaveGpx(id, name, xml, color, visible) {
+async function dbSaveGpx(id, name, xml, color, visible, monitored=true) {
     if (!db) await initDB();
     return new Promise((resolve, reject) => {
         const transaction = db.transaction([STORE_GPX], 'readwrite');
         const store = transaction.objectStore(STORE_GPX);
         const payload = { 
-            id, name, xml, 
+            id, name, xml, monitored,
             color: color || '#3b82f6', 
             visible: visible !== undefined ? visible : true,
             timestamp: Date.now() 

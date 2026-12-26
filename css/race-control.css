@@ -201,3 +201,20 @@
 #race-summary #feed-retry{border-color:#f6bf55;color:#ffca53}
 .participant-card[data-status=unverified]{--signal:#ffca53}
 #leaflet-map .p-marker-dot.status-unverified{background:#53421f;border:2px dashed #ffca53;animation:none}
+#course-monitor{display:block;color:#ffca53;font-size:12px;margin:5px 0 0 17px}
+#course-monitor[data-active=true]{color:#6ee7b7}
+#course-hint{font-size:12px;color:#b1bfcc;line-height:1.45}
+#gpx-library-list .gpx-item{flex-wrap:wrap;gap:8px;border-left-width:4px}
+#gpx-library-list .gpx-name-span{flex:1 1 calc(100% - 88px);min-width:0;background:none;text-align:left;border:none;cursor:pointer}
+#gpx-library-list input[type=color]{width:28px;height:28px;border:none;background:none;cursor:pointer}
+#gpx-library-list label{display:flex;align-items:center;gap:6px;cursor:pointer;font-size:13px;padding:4px}
+#gpx-library-list input[type=checkbox]{width:17px;height:17px;accent-color:#ffca53}
+#gpx-library-container{padding:0 12px}
+#gpx-drop{width:calc(100% - 24px);padding:12px 8px;display:block}
+#gpx-drop span{display:block}
+#route-storage-error{margin:8px 12px;color:#fda4af;font-size:13px}
+@media(max-width:720px){
+  #event-open{max-width:39vw;padding:6px 8px}
+  #gpx-drop .drop-hint{display:none}
+  #gpx-library-list label{min-height:40px}
+}
