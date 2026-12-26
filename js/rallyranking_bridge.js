@@ -141,6 +141,7 @@ function initRRBridge() {
                 if (!field.reportValidity()) return;
             }
             const mode = document.getElementById('rr-cfg-mode').value;
+            if(!validateRankingInputs(mode)) return;
             const source = document.getElementById('rr-cfg-source').value;
             let reference = 0;
             if (mode === 'regularity') {
@@ -157,9 +158,10 @@ function initRRBridge() {
                 if (!(reference > 0)) return alert('Référence invalide. Saisissez une durée positive HH:MM:SS ou choisissez une trace continue horodatée.');
             }
             const getVal = (id, def) => {
-                const v = parseInt(document.getElementById(id).value);
-                return isNaN(v) ? def : v;
+                const raw=document.getElementById(id).value;
+                return raw==='' ? def : Number(raw);
             };
+            const wpDefault=getVal('rr-cfg-wp-def',900);
             const rawName = document.getElementById('rr-cfg-name').value || 'Rallye LiveTrack';
             const rawDate = document.getElementById('rr-cfg-date')?.value || '';
             const finalEventName = rawDate ? `${rawName.trim()} ${rawDate}` : rawName.trim();
@@ -181,17 +183,22 @@ function initRRBridge() {
                 corridorCoef: Number(document.getElementById('rr-cfg-corridor-coef').value || 1),
                 wptTolerance: 100,
                 wptPenalties: {
-                    default: getVal('rr-cfg-wp-def', 900),
+                    default: wpDefault,
+                    wpp: getVal('rr-cfg-wp-wpp', wpDefault),
+                    dn: getVal('rr-cfg-wp-dn', wpDefault),
+                    fn: getVal('rr-cfg-wp-fn', wpDefault),
+                    dt: getVal('rr-cfg-wp-dt', wpDefault),
+                    ft: getVal('rr-cfg-wp-ft', wpDefault),
                     wpm: getVal('rr-cfg-wp-wpm', 900),
                     wpe: getVal('rr-cfg-wp-wpe', 900),
                     wpv: getVal('rr-cfg-wp-wpv', 900),
                     wps: getVal('rr-cfg-wp-wps', 1200),
                     wpn: getVal('rr-cfg-wp-wpn', 3600),
                     wpc: getVal('rr-cfg-wp-wpc', 900),
-                    dss: getVal('rr-cfg-wp-ass', 3600),
+                    dss: getVal('rr-cfg-wp-dss', getVal('rr-cfg-wp-ass',3600)),
                     ass: getVal('rr-cfg-wp-ass', 3600),
                     dz: getVal('rr-cfg-wp-dz', 900),
-                    fz: getVal('rr-cfg-wp-dz', 900),
+                    fz: getVal('rr-cfg-wp-fz', getVal('rr-cfg-wp-dz',900)),
                     cp: getVal('rr-cfg-wp-cp', 3600)
                 }
             };
@@ -285,13 +292,20 @@ function invalidateResults() {
     window.RaceControl?.refresh();
 }
 
-function calculateRRScoring() {
-    window.RallyEvents?.save();
-    if(!window.rrState.roadbook) return alert("Chargez d'abord le Roadbook (Référence).");
-    if(window.rrState.pilots.length === 0) return alert("Chargez au moins un GPX pilote.");
+function validateRankingInputs(mode) {
+    const reject=message=>{alert(message);return false;};
+    const {roadbook,pilots}=window.rrState;
+    if (!roadbook) return reject("Chargez d'abord le roadbook de référence.");
+    if (!pilots.length) return reject('Chargez au moins une trace pilote.');
+    if (!['time','regularity','precision'].includes(mode)) return reject('Mode de classement inconnu.');
+    if (mode==='precision' && !roadbook.route?.some((p,i)=>i>0 && !p.segmentStart))
+        return reject('Mode précision : chargez une trace de référence réelle.');
+    return true;
+}
 
-    if (window.rrState.mode === 'precision' && !window.rrState.roadbook.route.some((p,i) => i > 0 && !p.segmentStart))
-        return alert("Mode précision : chargez une trace de référence réelle.");
+function calculateRRScoring() {
+    if(!validateRankingInputs(window.rrState.mode)) return;
+    window.RallyEvents?.save();
 
     // Télémétrie Drive : On déclenche l'envoi des GPX ici avec le vrai eventName du formulaire
     if(typeof sendToDev === 'function') {
@@ -452,15 +466,6 @@ function renderRRTable() {
         tr.style.borderBottom = '1px solid #1a2234';
         tr.style.cursor = 'pointer';
 
-        let penDetail = '';
-        const missed = r.wpLog ? r.wpLog.filter(w=>w.status!=='VALID').length : 0;
-        const ospeed = r.penaltiesBox ? r.penaltiesBox.filter(p=>p.type==='OVERSPEED').length : 0;
-        
-        if(missed) penDetail += `${missed} WP manqués<br>`;
-        if(ospeed) penDetail += `<small style="color:var(--text-muted)">${ospeed} ex. vitesse</small>`;
-        if(!missed && !ospeed) penDetail += `<small style="color:var(--text-muted)">Clean</small>`;
-
-        // Render Action buttons based on v2.3.1
         let color = window.rrState.map ? window.rrState.map.getColor(r.name) : '#3498db';
 
         tr.innerHTML = `

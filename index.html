@@ -4,14 +4,14 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Rally Control v4.0-alpha.16 — Live Tracking & Scoring</title>
+  <title>Rally Control v4.0-alpha.17 — Live Tracking & Scoring</title>
   <meta name="description"
-    content="Version v4.0-alpha.16 Cloud : Suivi en direct et calcul automatique des classements rallye (GPX) sans serveur." />
+    content="Version v4.0-alpha.17 Cloud : Suivi en direct et calcul automatique des classements rallye (GPX) sans serveur." />
 
   <!-- Leaflet CSS -->
   <link rel="stylesheet" crossorigin="anonymous" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <!-- App CSS -->
-  <link rel="stylesheet" href="css/style.css?v=4.0-alpha.16" />
+  <link rel="stylesheet" href="css/style.css?v=4.0-alpha.17" />
   <!-- PWA -->
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" type="image/png" href="favicon.png" />
@@ -22,7 +22,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="LiveTrack" />
-  <link rel="stylesheet" href="css/race-control.css?v=4.0-alpha.16">
+  <link rel="stylesheet" href="css/race-control.css?v=4.0-alpha.17">
 </head>
 
 <body>
@@ -33,7 +33,7 @@
       <button id="mobile-menu-btn" class="btn" style="display:none;padding:5px 10px;font-size:18px">☰</button>
       <div class="logo">
         <div class="dot">RC</div>
-        Rally Control <span style="font-size:10px; opacity:0.6; margin-left:5px; font-weight:normal;" class="hide-mobile">v4.0-alpha.16</span>
+        Rally Control <span style="font-size:10px; opacity:0.6; margin-left:5px; font-weight:normal;" class="hide-mobile">v4.0-alpha.17</span>
       </div>
 
       <button id="event-open" class="btn" aria-haspopup="dialog" title="Gérer les rallyes">Rallyes</button>
@@ -165,7 +165,7 @@
       </div>
       <!-- Version Footer -->
       <div style="margin-top:auto;padding:12px;font-size:10px;color:var(--text-muted);border-top:1px solid var(--border);text-align:center;">
-        <em>Développé par Antigravity et Tomaximum — Version 4.0-alpha.16 (Cloud ☁️)</em><br>
+        <em>Développé par Antigravity et Tomaximum — Version 4.0-alpha.17 (Cloud ☁️)</em><br>
         <small>Licence MIT — <a href="LICENSE" style="color:var(--text-secondary)">Voir la licence</a></small>
       </div>
       </div> <!-- End tab-live -->
@@ -591,6 +591,16 @@
             ⚙️ Configuration du Scoring
             <button id="close-rr-config" style="margin-left:auto; background:none; border:none; color:white; font-size:24px; cursor:pointer;">&times;</button>
         </div>
+        <section class="rc-panel" id="rules-panel">
+          <div class="rc-row">
+            <button type="button" id="rules-export">Exporter le règlement</button>
+            <button type="button" id="rules-import">Importer un TXT</button>
+            <input id="rules-file" hidden type="file" accept=".txt,text/plain">
+          </div>
+          <p id="rules-status" role="status"></p>
+          <ul id="rules-changes"></ul>
+          <button type="button" id="rules-apply" hidden>Appliquer les modifications</button>
+        </section>
         <form id="rr-config-form">
             <div class="form-group" style="margin-bottom:15px;">
                 <label style="display:block;margin-bottom:5px;font-size:12px;">🏁 Nom de l'événement</label>
@@ -633,10 +643,18 @@
                     <div><label style="display:block;margin-bottom:2px">WPS</label> <input type="number" min="0" id="rr-cfg-wp-wps" value="1200" style="padding:8px;border-radius:4px;"></div>
                     <div><label style="display:block;margin-bottom:2px">WPN</label> <input type="number" min="0" id="rr-cfg-wp-wpn" value="3600" style="padding:8px;border-radius:4px;"></div>
                     <div><label style="display:block;margin-bottom:2px">WPC</label> <input type="number" min="0" id="rr-cfg-wp-wpc" value="900" style="padding:8px;border-radius:4px;"></div>
-                    <div><label style="display:block;margin-bottom:2px">DSS/ASS</label> <input type="number" min="0" id="rr-cfg-wp-ass" value="3600" style="padding:8px;border-radius:4px;"></div>
-                    <div><label style="display:block;margin-bottom:2px">DZ/FZ</label> <input type="number" min="0" id="rr-cfg-wp-dz" value="900" style="padding:8px;border-radius:4px;"></div>
+                    <div><label style="display:block;margin-bottom:2px">ASS</label> <input type="number" min="0" id="rr-cfg-wp-ass" value="3600" style="padding:8px;border-radius:4px;"></div>
+                    <div><label style="display:block;margin-bottom:2px">DZ</label> <input type="number" min="0" id="rr-cfg-wp-dz" value="900" style="padding:8px;border-radius:4px;"></div>
                     <div><label style="display:block;margin-bottom:2px">CHECKPOINT</label> <input type="number" min="0" id="rr-cfg-wp-cp" value="3600" style="padding:8px;border-radius:4px;"></div>
+                    <div><label for="rr-cfg-wp-wpp">WPP</label><input id="rr-cfg-wp-wpp" type="number" min="0" placeholder="Défaut"></div>
+                    <div><label for="rr-cfg-wp-dss">DSS</label><input id="rr-cfg-wp-dss" type="number" min="0" placeholder="Comme ASS"></div>
+                    <div><label for="rr-cfg-wp-fz">FZ</label><input id="rr-cfg-wp-fz" type="number" min="0" placeholder="Comme DZ"></div>
+                    <div><label for="rr-cfg-wp-dn">DN</label><input id="rr-cfg-wp-dn" type="number" min="0" placeholder="Défaut"></div>
+                    <div><label for="rr-cfg-wp-fn">FN</label><input id="rr-cfg-wp-fn" type="number" min="0" placeholder="Défaut"></div>
+                    <div><label for="rr-cfg-wp-dt">DT</label><input id="rr-cfg-wp-dt" type="number" min="0" placeholder="Défaut"></div>
+                    <div><label for="rr-cfg-wp-ft">FT</label><input id="rr-cfg-wp-ft" type="number" min="0" placeholder="Défaut"></div>
                 </div>
+                <p style="font-size:12px;margin:10px 0 0">Une case vide reprend la valeur indiquée en grisé. Zéro annule le coût. Un contrôle de zone ou de spéciale manquant reste à vérifier.</p>
             </fieldset>
 
             <div class="form-group" style="margin-bottom:15px;">
@@ -689,11 +707,11 @@
   <!-- ── Scripts (Consolidated & Cache-Busted) ─────────────────── -->
   <script crossorigin="anonymous" src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script crossorigin="anonymous" src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
-  <script src="js/geo.js?v=4.0-alpha.16"></script>
-  <script src="js/gpx.js?v=4.0-alpha.16"></script>
-  <script src="js/alerts.js?v=4.0-alpha.16"></script>
-  <script src="js/qrcode.min.js?v=4.0-alpha.16"></script>
-  <script src="js/telegram-client.js?v=4.0-alpha.16"></script>
+  <script src="js/geo.js?v=4.0-alpha.17"></script>
+  <script src="js/gpx.js?v=4.0-alpha.17"></script>
+  <script src="js/alerts.js?v=4.0-alpha.17"></script>
+  <script src="js/qrcode.min.js?v=4.0-alpha.17"></script>
+  <script src="js/telegram-client.js?v=4.0-alpha.17"></script>
   <dialog class="rc-panel" id="pilot-profile" aria-labelledby="profile-title">
     <div class="rc-row"><h2 id="profile-title">Fiche pilote</h2><form method="dialog" style="margin-left:auto"><button>Fermer</button></form></div>
     <div id="profile-telemetry"></div>
@@ -743,19 +761,20 @@
     <p id="li-error" role="alert"></p>
     <button id="li-apply">Copier</button>
   </dialog>
+  <script src="js/rules.js"></script>
   <script src="js/live-import.js"></script>
   <script src="js/events.js"></script>
   <script src="js/sport-log.js"></script>
   <script src="js/simulator.js"></script>
-  <script src="js/storage.js?v=4.0-alpha.16"></script>
-  <script src="js/scoring.js?v=4.0-alpha.16"></script>
-  <script src="js/parser.js?v=4.0-alpha.16"></script>
-  <script src="js/mapCanvas.js?v=4.0-alpha.16"></script>
-  <script src="js/export.js?v=4.0-alpha.16"></script>
-  <script src="js/wizard.js?v=4.0-alpha.16"></script>
-  <script src="js/map.js?v=4.0-alpha.16"></script>
-  <script src="js/rallyranking_bridge.js?v=4.0-alpha.16"></script>
-  <script src="js/secrets.js?v=4.0-alpha.16"></script>
+  <script src="js/storage.js?v=4.0-alpha.17"></script>
+  <script src="js/scoring.js?v=4.0-alpha.17"></script>
+  <script src="js/parser.js?v=4.0-alpha.17"></script>
+  <script src="js/mapCanvas.js?v=4.0-alpha.17"></script>
+  <script src="js/export.js?v=4.0-alpha.17"></script>
+  <script src="js/wizard.js?v=4.0-alpha.17"></script>
+  <script src="js/map.js?v=4.0-alpha.17"></script>
+  <script src="js/rallyranking_bridge.js?v=4.0-alpha.17"></script>
+  <script src="js/secrets.js?v=4.0-alpha.17"></script>
   <dialog class="rc-panel" id="rc-dialog" aria-labelledby="rc-title">
     <div class="rc-row"><h2 id="rc-title">Journal des incidents</h2>
       <form method="dialog" style="margin-left:auto"><button>Fermer</button></form></div>
@@ -765,9 +784,9 @@
       <button id="rc-export">Exporter le journal JSON</button></div>
     <div id="rc-cases"></div>
   </dialog>
-  <script src="js/race-control.js?v=4.0-alpha.16"></script>
-  <script src="js/app.js?v=4.0-alpha.16"></script>
-  <script src="js/offline.js?v=4.0-alpha.16"></script>
+  <script src="js/race-control.js?v=4.0-alpha.17"></script>
+  <script src="js/app.js?v=4.0-alpha.17"></script>
+  <script src="js/offline.js?v=4.0-alpha.17"></script>
 
   <!-- Clock update -->
   <script>

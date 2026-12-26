@@ -47,11 +47,25 @@ def exercise(browser,folder,width,count,ranked):
             page.locator("#mobile-menu-btn").click()
     sidebar()
     select("#btn-calc-score").click()
+    with page.expect_download() as rules:
+        select("#rules-export").click()
+    text=rules.value.path().read_text()
+    assert "wp-dss = auto" in text
+    profile=folder/"rules.txt"
+    profile.write_text(text.replace("wp-dss = auto","wp-dss = 0").replace("wp-wpp = auto","wp-wpp = 75"))
+    select("#rules-file").set_input_files(profile)
+    expect(select("#rules-changes li")).to_have_count(2)
+    expect(select("#rr-cfg-wp-dss")).to_have_value("")
+    select("#rules-apply").click()
+    expect(select("#rr-cfg-wp-dss")).to_have_value("0")
     select("#rr-cfg-mode").select_option("precision")
     assert select("#rr-config-modal .modal-box").evaluate("el=>el.scrollWidth<=el.clientWidth")
     select("#btn-save-rr-config").click()
     expect(select("#ranking-tbody tr")).to_have_count(ranked)
     expect(select("#rr-review button")).to_have_count(count-ranked)
+    penalties=page.evaluate("rrState.engine.config.wptPenalties")
+    assert penalties["dss"]==0 and penalties["ass"]==3600 and penalties["wpp"]==75
+    assert penalties["dn"]==penalties["default"] and penalties["fz"]==penalties["dz"]
     assert page.evaluate("document.body.scrollWidth <= innerWidth")
     select("#sport-log > summary").click()
     expect(select("#sport-list > details")).to_have_count(1)

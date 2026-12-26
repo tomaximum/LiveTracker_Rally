@@ -53,6 +53,15 @@ test('Démarrage dans l’ordre HTML puis chargement d’une simulation complèt
     assert.equal(rr.results[0].score,Math.max(0,rr.results[0].netTime-15)+rr.results[0].totalPenalties);
     assert.equal(w.document.querySelectorAll('#ranking-tbody tr:first-child td').length,9);
     const previous=rr.results;
+    const route=rr.roadbook.route;
+    rr.roadbook.route=[];
+    find('rr-cfg-mode').value='precision';
+    save();
+    assert.match(messages.pop(),/Mode précision/);
+    assert.equal(rr.mode,'regularity');
+    assert.equal(rr.results,previous);
+    rr.roadbook.route=route;
+    find('rr-cfg-mode').value='regularity';
     find('rr-cfg-maxtime').value='00:61:00';
     save();
     assert.match(messages.pop(),/Référence invalide/);

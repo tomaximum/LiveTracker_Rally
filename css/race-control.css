@@ -166,3 +166,9 @@
 #rc-inspection {padding:10px 12px;border-left:3px solid #ffca53;background:#202e40;margin-bottom:12px;scroll-margin-top:12px;overflow-wrap:anywhere}
 #rc-inspection:not([hidden]) {display:flex;flex-wrap:wrap;align-items:center;gap:8px;justify-content:space-between}
 #rc-reason {color:#ffda83}
+#rr-config-form [placeholder][id^=rr-cfg-wp-] {padding:8px;border-radius:4px}
+#rules-panel {padding:10px}
+#rules-status {overflow-wrap:anywhere;color:#ffda83}
+#rules-changes {max-height:150px;overflow:auto;list-style:none;padding:0}
+#rules-changes li {padding:3px 0}
+#rules-apply {background:#ffca53;color:#171923}
