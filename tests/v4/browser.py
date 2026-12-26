@@ -234,6 +234,22 @@ def exercise(browser,folder,width,count,ranked):
     expect(select("#rc-reason")).to_contain_text("coupure")
     assert int(select("#rc-time").input_value())>0
     select("#rc-return").click()
+    for pilot,side,label in [('SIM 005','after','Après la coupure'),('SIM 006','end','Dernier relevé GPS'),('SIM 006','wp','Passage observé')]:
+        row=select("#rr-review article").filter(has_text=pilot)
+        row.locator("select").select_option(side)
+        assert row.evaluate("el=>el.scrollWidth<=el.clientWidth+1")
+        row.locator("button").click()
+        expect(select("#rc-reason")).to_contain_text(label)
+        assert page.evaluate("""side=>{
+            const name=document.querySelector('#rc-pilot').value;
+            const r=rrState.review.find(e=>e.name===name);
+            const points=rrState.pilots.find(p=>p.gpx.name===name).gpx.trackPoints;
+            const instant=side==='end'?points.at(-1).time:side==='wp'?r.observed.time:r.gap.after;
+            return !rrState.results.some(e=>e.name===name) &&
+                Math.abs(+document.querySelector('#rc-time').value-(instant-points[0].time))<=1;
+        }""",side)
+        select("#rc-return").click()
+        expect(row.locator("button")).to_be_focused()
     if width>720:
         for kind in ("csv","stages","pdf","fiches"):
             with page.expect_download(timeout=30000) as dl:

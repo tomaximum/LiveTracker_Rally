@@ -75,6 +75,11 @@ class ExportTools {
         return entries.map(e=>({...e,gap:e.stage.net-entries[0].stage.net}));
     }
 
+    static gapCause(gap) {
+        if(!gap.segment) return 'Seuil de temps dépassé';
+        return gap.timeout?'Nouveau segment GPX et seuil dépassé':'Nouveau segment GPX';
+    }
+
     // Les exports de vérification restent locaux. Tous utilisent le même calcul.
     static detailCSV(kind,{results,review=[],engine}) {
         const headers={
@@ -85,6 +90,7 @@ class ExportTools {
                 'Distance minimale sur le segment (m)','Pénalité WP manqué (s)'],
             penalties:['Nature','N° WP','Contrôle','Motif','Début UTC','Fin UTC','Durée (s)',
                 'Limite (km/h)','Maximum (km/h)','Coût calculé (s)','Coût retenu (s)'],
+            gaps:['N° coupure','Motif','Point avant','Point après','Avant UTC','Après UTC','Durée (s)','Seuil actif (s)'],
             review:['Motif','Avant première coupure UTC','Après première coupure UTC','Première coupure (s)']
         };
         if(!engine || !Object.hasOwn(headers,kind)) throw Error('Calcul ou export indisponible');
@@ -109,6 +115,12 @@ class ExportTools {
                 r.grossTime,r.neutralizedTime,r.netTime,regular?maxTimeSeconds:null,regular?r.timePenalty:null,
                 r.totalPenalties,r.score,r.score-results[0].score,i?r.score-results[i-1].score:null
             ].map(seconds)));
+        } else if(kind==='gaps') {
+            for(const r of review) {
+                for(const [i,gap] of r.gaps.entries())
+                    add(r,[i+1,this.gapCause(gap),gap.point-1,gap.point,stamp(gap.before),stamp(gap.after),
+                        (gap.after-gap.before)/1000,engine.config.maxGapSeconds>0?engine.config.maxGapSeconds:null]);
+            }
         } else if(kind==='review') {
             for(const r of review) {
                 for(const [i,reason] of r.reasons.entries()) {
@@ -140,7 +152,7 @@ class ExportTools {
     static downloadDetails(kind,rr) {
         const text=this.detailCSV(kind,rr);
         const link=document.createElement('a');
-        link.download={splits:'Ecarts_speciales.csv',scores:'Scores_ecarts.csv',passages:'Passages_WP.csv',penalties:'Penalites.csv',review:'Hors_classement.csv'}[kind];
+        link.download={gaps:'Coupures_GPS.csv',splits:'Ecarts_speciales.csv',scores:'Scores_ecarts.csv',passages:'Passages_WP.csv',penalties:'Penalites.csv',review:'Hors_classement.csv'}[kind];
         link.href=URL.createObjectURL(new Blob([text],{type:'text/csv;charset=utf-8'}));
         link.click();
         setTimeout(()=>URL.revokeObjectURL(link.href),30000);

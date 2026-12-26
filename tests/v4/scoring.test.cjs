@@ -233,3 +233,12 @@ test('Carte PDF : deux WP de même nom conservent leur propre numéro et leur st
     assert.deepEqual(labels.slice(0,2),['1','2']);
     assert.deepEqual(colors.slice(0,2),['#00B894','#D63031']);
 });
+test('Coupures multiples, seuil strict et nouvelle section GPX au même point',()=>{
+    const r=simulate('dss ass',[[0,0],[10,10],[20,11,true],[30,22],[40,33,true],[100,39]],{maxGapSeconds:10});
+    assert.equal(r.gaps.length,3);
+    assert.deepEqual(Array.from(r.gaps,g=>[g.before,g.after,g.point,g.segment,g.timeout]),[
+        [110000,111000,3,true,false],[111000,122000,4,false,true],[122000,133000,5,true,true]]);
+    assert.equal(r.firstGap.before,110000);
+    assert.equal(r.review.filter(s=>s.includes('Rupture')).length,3);
+    assert.equal(r.stages.length,0);
+});

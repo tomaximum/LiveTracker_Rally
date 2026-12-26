@@ -303,3 +303,12 @@
   #rr-wp-tools label{flex-basis:100%}
   #rr-view{width:100%}
 }
+#rr-review article{margin-top:12px;padding:12px 0 0;border-top:1px solid #414459}
+#rr-review article p{color:#c3d1e2;font-size:13px;line-height:1.55}
+#rr-review article .rr-review-time{color:#ffda83;font-variant-numeric:tabular-nums}
+#rr-review select,#rr-review input{font:inherit;background:#182330;color:#edf2f7;border:1px solid #51637a;border-radius:6px;padding:8px;max-width:100%}
+#rr-review input{width:85px}
+#rr-review button{max-width:100%;white-space:normal;overflow-wrap:anywhere}
+#rr-review button:disabled{opacity:.5}
+#rr-review label{font-size:13px}
+@media(max-width:720px){#rr-review button,#rr-review select{width:100%;min-height:44px}}

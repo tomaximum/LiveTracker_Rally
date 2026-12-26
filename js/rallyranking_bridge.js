@@ -426,7 +426,10 @@ function calculateRRScoring() {
         const ptTracks = (p.gpx.trackPoints && p.gpx.trackPoints.length > 0) ? p.gpx.trackPoints : (p.gpx.route || p.gpx.routePoints || []);
         const res = window.rrState.engine.calculateCompetitor({ tracks: ptTracks });
         if (res.review.length) {
-            review.push({name:p.gpx.name,reasons:res.review,gap:res.firstGap});
+            const last=res.wpLog.findLastIndex(e=>e.status==='VALID');
+            const observed=last<0?null:{number:last+1,name:res.wpLog[last].waypoint.name,time:res.wpLog[last].time};
+            review.push({name:p.gpx.name,reasons:res.review,gap:res.firstGap,gaps:res.gaps,observed,
+                end:ptTracks.at(-1).time});
             return;
         }
         res.name = p.gpx.name;
@@ -476,7 +479,7 @@ function refreshDetailExports() {
         penalties+=result.penaltiesBox.length+Number(result.timePenalty>0);
     }
     for(const [kind,label,count] of [['scores','Scores et écarts',rr.results.length],['splits','Écarts par spéciale',splits],['passages','Passages aux WP',passages],['penalties','Pénalités',penalties],
-        ['review','Hors classement',rr.review.length]]) {
+        ['review','Hors classement',rr.review.length],['gaps','Coupures GPS',rr.review.reduce((n,r)=>n+r.gaps.length,0)]]) {
         const button=document.getElementById('btn-export-'+kind);
         button.textContent=label+' · '+count;
         button.disabled=!count;
@@ -496,20 +499,73 @@ function renderReview(items) {
     const title = document.createElement('summary');
     title.textContent = 'Hors classement · ' + items.length + ' à vérifier';
     panel.append(title);
-    for (const {name,reasons,gap} of items) {
-        const row = document.createElement('p');
-        const button = document.createElement('button');
-        button.type = 'button';
-        button.className = 'btn';
-        button.textContent = 'Revoir · ' + name;
-        button.onclick = () => {
-            const message=gap ? 'Dernier point avant la coupure de '+((gap.after-gap.before)/1000)+' s' : reasons[0];
-            window.RaceControl.inspect(name,gap?.before,message,button);
-            const first=window.rrState.pilots.find(p=>p.gpx.name===name)?.gpx.trackPoints;
-            const p=gap ? first?.find(pt=>pt.time===gap.before) : first?.[0];
-            if(p) window.rrState.map?.map.setView([p.lat,p.lon],15,{animate:false});
-        };
-        row.append(button, ' '+reasons.slice(0,4).join(' · '));
+    const info=document.createElement('p');
+    info.textContent='Repères de trace en UTC · Les passages observés ne donnent ni rang ni score.';
+    panel.append(info);
+    for (const {name,reasons,gaps,observed,end} of items) {
+        const row=document.createElement('article');
+        const controls=document.createElement('div');
+        controls.className='rc-row';
+        const button=document.createElement('button');
+        button.type='button';
+        button.className='btn';
+        button.textContent='Revoir · '+name;
+        const target=document.createElement('select');
+        target.setAttribute('aria-label','Repère de trace de '+name);
+        const point=document.createElement('input');
+        point.type='number';
+        point.min='1';
+        point.max=String(gaps.length);
+        point.value='1';
+        point.required=true;
+        point.setAttribute('aria-label','Numéro de coupure de '+name);
+        const picker=document.createElement('label');
+        if(gaps.length) {
+            target.add(new Option('Avant la coupure','before'));
+            target.add(new Option('Après la coupure','after'));
+            picker.append('Coupure ',point,' / '+gaps.length);
+        }
+        target.add(new Option('Dernier relevé GPS','end'));
+        if(observed) target.add(new Option('Dernier WP observé','wp'));
+        const summary=document.createElement('p');
+        summary.className='rr-review-time';
+        summary.setAttribute('aria-live','polite');
+        function update() {
+            const side=target.value;
+            const onGap=side==='before'||side==='after';
+            picker.hidden=!onGap || gaps.length<2;
+            let instant=end,description='Dernier relevé GPS';
+            if(onGap) {
+                if(!point.validity.valid) {
+                    summary.textContent='Choisir une coupure de 1 à '+gaps.length+'.';
+                    button.disabled=true;
+                    return;
+                }
+                const gap=gaps[point.valueAsNumber-1];
+                instant=gap[side];
+                description=(side==='before'?'Avant':'Après')+' la coupure '+point.value+' / '+gaps.length+
+                    ' · '+((gap.after-gap.before)/1000).toLocaleString('fr-FR')+' s · '+ExportTools.gapCause(gap);
+            } else if(side==='wp') {
+                instant=observed.time;
+                description='WP '+observed.number+' · '+observed.name+' · Passage observé';
+            }
+            button.disabled=false;
+            const message=description+' · '+ExportTools.pdfStamp(instant)+' UTC';
+            summary.textContent=message;
+            button.onclick=()=>{
+                window.RaceControl.inspect(name,instant,message,button);
+                const trace=window.rrState.pilots.find(p=>p.gpx.name===name)?.gpx.trackPoints;
+                const pos=side==='wp'?window.rrState.roadbook.waypoints[observed.number-1]:
+                    trace?.find(p=>p.time===instant);
+                if(pos) window.rrState.map?.map.setView([pos.lat,pos.lon ?? pos.lng],15,{animate:false});
+            };
+        }
+        target.onchange=point.oninput=update;
+        update();
+        controls.append(button,target,picker);
+        const motifs=document.createElement('p');
+        motifs.textContent=reasons.slice(0,4).join(' · ');
+        row.append(controls,summary,motifs);
         if (reasons.length>4) {
             const details=document.createElement('details');
             const summary=document.createElement('summary');

@@ -91,7 +91,7 @@ with sync_playwright() as pw:
             assert data.startswith(b'%PDF')
     find('#rr-audit summary').click()
     reports={}
-    for kind in ['scores','splits','passages','penalties','review']:
+    for kind in ['scores','splits','passages','penalties','review','gaps']:
         with page.expect_download() as dl:
             find('#btn-export-'+kind).click()
         with dl.value.path().open(encoding='utf-8-sig',newline='') as f:
@@ -113,6 +113,12 @@ with sync_playwright() as pw:
         retained=[float(row['Coût retenu (s)'].replace(',','.')) for row in reports['penalties'] if row['Concurrent']==name]
         assert abs(sum(retained)-cost)<1e-6
     assert len({r['Concurrent'] for r in reports['review']})==2
+    assert len(reports['gaps'])==1
+    gap=reports['gaps'][0]
+    assert 'SIM 005' in gap['Concurrent'] and gap['Rang']==''
+    assert int(gap['Point après'])==int(gap['Point avant'])+1
+    assert 'segment GPX' in gap['Motif'] and gap['Avant UTC']<gap['Après UTC']
+    assert float(gap['Durée (s)'].replace(',','.'))>0
     find('#event-open').click()
     with page.expect_download() as archive:
         find('#event-backup').click()

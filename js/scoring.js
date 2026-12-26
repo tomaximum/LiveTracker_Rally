@@ -138,6 +138,7 @@ class ScoringEngine {
         let dssTime = null;
         result.stages = [];
         result.review = [];
+        result.gaps = [];
         const timed = wpts.some(w => (w.roles || [w.type]).includes('dss'));
         let stageNeutral = 0;
         let lastPen=null;
@@ -176,7 +177,10 @@ class ScoringEngine {
         for (let i = 1; i < tracks.length; i++) {
             const p_curr = tracks[i];
             if (this.isGap(p_prev,p_curr)) {
-                result.firstGap ??= {before:p_prev.time,after:p_curr.time};
+                const gap={before:p_prev.time,after:p_curr.time};
+                result.firstGap ??= gap;
+                result.gaps.push({...gap,point:i+1,segment:!!p_curr.segmentStart,
+                    timeout:this.config.maxGapSeconds>0 && gap.after-gap.before>this.config.maxGapSeconds*1000});
                 result.review.push("Rupture GPS au point " + (i+1));
                 // Après une coupure, aucune durée commencée avant ne peut être certifiée.
                 inSpecial = inNeutral = false;

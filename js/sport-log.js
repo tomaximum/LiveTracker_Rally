@@ -21,7 +21,8 @@ window.SportLog=(()=>{
             rows:results.map(({name,grossTime,neutralizedTime,netTime,timePenalty,totalPenalties,score},i)=>({
                 rank:i+1,name,grossTime,neutralizedTime,netTime,timePenalty,totalPenalties,score
             })),
-            review
+            // Le détail de toutes les coupures reste disponible dans le calcul courant.
+            review:review.map(({name,reasons,gap})=>({name,reasons,gap}))
         };
         latest=save(record);
     }
