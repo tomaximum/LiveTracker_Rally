@@ -166,7 +166,9 @@ class ScoringEngine {
         result.review = [];
         result.gaps = [];
         const timed = wpts.some(w => (w.roles || [w.type]).includes('dss'));
-        let stageNeutral = 0;
+        // Les passages GPX sont horodatés à la milliseconde. Conserver cette
+        // unité jusqu’au score pour éviter les faux écarts entre ex æquo.
+        let stageNeutralMs = 0, grossMs = 0, neutralMs = 0;
         let lastPen=null;
         const checkSpeed = (v, start, end) => {
             if (end <= start) return;
@@ -260,8 +262,7 @@ class ScoringEngine {
 
                 if (roles.has('fn') || roles.has('ft')) {
                     if (inNeutral && roles.has(neutralStartPt.end)) {
-                        const durS = (time - neutralStartPt.time) / 1000;
-                        if (inSpecial) stageNeutral += durS;
+                        if (inSpecial) stageNeutralMs += time - neutralStartPt.time;
                         const penalty = this.timeControlPenalty(neutralStartPt,w,time);
                         if (penalty) result.penaltiesBox.push(penalty);
                     } else result.review.push('Fin de zone horaire sans début correspondant');
@@ -270,10 +271,13 @@ class ScoringEngine {
                 }
                 if (roles.has('ass')) {
                     if (inSpecial) {
-                        const gross = (time - dssTime) / 1000;
-                        result.stages.push({start:dssTime, end:time, gross, neutral:stageNeutral, net:gross-stageNeutral});
-                        result.grossTime += gross;
-                        result.neutralizedTime += stageNeutral;
+                        const stageMs = time - dssTime;
+                        result.stages.push({
+                            start:dssTime, end:time, gross:stageMs/1000,
+                            neutral:stageNeutralMs/1000, net:(stageMs-stageNeutralMs)/1000
+                        });
+                        grossMs += stageMs;
+                        neutralMs += stageNeutralMs;
                     } else result.review.push('ASS sans départ');
                     if (inNeutral) result.review.push('Zone horaire ouverte à l’arrivée');
                     inSpecial = inNeutral = false;
@@ -287,7 +291,7 @@ class ScoringEngine {
                     }
                     if (inSpecial) result.review.push('DSS avant fermeture de la spéciale');
                     inSpecial = true;
-                    stageNeutral = 0;
+                    stageNeutralMs = 0;
                     dssTime = time;
                 }
                 if (roles.has('fz')) zoneLimit = null;
@@ -329,28 +333,18 @@ class ScoringEngine {
         if (result.wpLog.some(e => e.status !== 'VALID' &&
             (e.waypoint.roles || [e.waypoint.type]).some(role => ['dss','ass','dn','fn','dt','ft','dz','fz'].includes(role))))
             result.review.push('Contrôle de zone ou de spéciale manquant');
-        if (!timed) result.grossTime = (tracks.at(-1).time - tracks[0].time) / 1000;
-        result.netTime = result.grossTime - result.neutralizedTime;
+        if (!timed) grossMs = Math.round(tracks.at(-1).time - tracks[0].time);
+        const netMs = grossMs - neutralMs;
+        result.grossTime = grossMs / 1000;
+        result.neutralizedTime = neutralMs / 1000;
+        result.netTime = netMs / 1000;
 
-        // Pénalité de temps (Mode Régularité : seul le dépassement est pénalisé)
-        result.timePenalty = 0;
-        if (this.config.mode === 'regularity' && this.config.maxTimeSeconds > 0) {
-            result.timePenalty = Math.max(0, result.netTime - this.config.maxTimeSeconds);
-        }
-
-        // Totaux
+        const regularity = this.config.mode === 'regularity';
+        const excessMs = regularity && this.config.maxTimeSeconds > 0
+            ? Math.max(0, netMs - Math.round(this.config.maxTimeSeconds * 1000)) : 0;
+        result.timePenalty = excessMs / 1000;
         result.totalPenalties = result.penaltiesBox.reduce((acc, p) => acc + Math.round(p.cost), 0);
-        
-        if (this.config.mode === 'regularity') {
-            // En régularité, le score est la somme des pénalités (temps + waypoints + survitesse)
-            result.score = result.timePenalty + result.totalPenalties;
-        } else if (this.config.mode === 'precision') {
-            // En mode Précision, on garde le temps net + toutes les pénalités (hors-piste inclus)
-            result.score = result.netTime + result.totalPenalties;
-        } else {
-            // En Time Attack (Scratch), le score est le temps net + pénalités
-            result.score = result.netTime + result.totalPenalties;
-        }
+        result.score = ((regularity ? excessMs : netMs) + result.totalPenalties * 1000) / 1000;
 
         return result;
     }

@@ -276,3 +276,22 @@ test('Une zone ouverte avant DSS ne peut rendre le temps net négatif',()=>{
     assert.equal(r.neutralizedTime,0);
     assert.equal(r.netTime,r.grossTime);
 });
+
+test('Deux répartitions du même temps donnent une égalité exacte au millième',()=>{
+    const race=(first,second,config)=>simulate('dss ass dss ass',
+        [0,first,40,40+second].flatMap((t,i)=>[[100*i-10,t],[100*i,t+1]]),config);
+    const a=race(10.1,20.2);
+    const b=race(10,20.3);
+    assert.equal(a.grossTime,30.3);
+    assert.equal(a.score,b.score);
+    assert.equal(race(10.1,20.201).score,30.301);
+    const regular={mode:'regularity',maxTimeSeconds:30.299};
+    assert.equal(race(10.1,20.2,regular).timePenalty,0.001);
+    assert.equal(race(10.1,20.2,regular).score,race(10,20.3,regular).score);
+});
+test('Le temps neutralisé est déduit sans résidu décimal',()=>{
+    const r=run(605.123);
+    assert.equal(r.stages[0].net,20);
+    assert.equal(r.netTime,20);
+    assert.equal(r.neutralizedTime,605.123);
+});
