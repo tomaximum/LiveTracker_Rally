@@ -258,3 +258,39 @@ test('Une alerte arrivant pendant la saisie garde le brouillon privé et le curs
     assert.doesNotMatch(w.localStorage.livetrack_incidents_v4,/Brouillon/);
     assert.doesNotMatch(JSON.stringify(rc.snapshot()),/Brouillon/);
 });
+test('Les filtres signalent les dossiers à traiter masqués sans perdre les notes',t=>{
+    const {w,rc,$}=fixture(t);
+    rc.record(alert);
+    $('open').click();
+    $('kind').value='immobile';
+    $('kind').onchange();
+    const note=$('cases').querySelector('input');
+    note.value='Essai radio';
+    note.oninput();
+    rc.record({...alert,participantId:'55',type:'offline',message:'Sans signal'});
+    assert.equal($('urgent').hidden,false);
+    assert.match($('urgent').textContent,/1 à traiter/);
+    $('urgent').click();
+    assert.equal($('urgent').hidden,true);
+    assert.equal($('cases').querySelectorAll('article').length,2);
+    assert.equal($('cases').querySelectorAll('input')[1].value,'Essai radio');
+    assert.match($('cases').firstChild.textContent,/INC-2/);
+    assert.equal($('stage').value,'0');
+});
+test('Chronologie du PC, accents, coordonnées et tri des actions entre dossiers',()=>{
+    const exporter=require('node:vm').runInNewContext(read('js/export.js')+';ExportTools');
+    const entries=[
+        {step:0,name:'B',pid:'2',message:'Arrêt',type:'immobile',log:[{ts:2000,text:'Détection'}]},
+        {step:3,name:'A; "C"',pid:'1',bib:'012',type:'offline',position:{lat:0,lng:-1.22,ts:0},
+        log:[{ts:1000,text:'Détection'},{ts:3000,text:'Résoudre — joint',operator:'Éric'}]}
+    ];
+    const csv=exporter.incidentCSV(entries,'Test');
+    assert.ok(csv.startsWith('\ufeffRallye;'));
+    const lines=csv.split('\r\n');
+    assert.equal(lines.length,5);
+    assert.match(lines[1],/INC-1.*"012";"A; ""C""".*1970-01-01T00:00:00.000Z";0;-1,22;/);
+    assert.match(lines[2],/INC-2.*Immobile/);
+    assert.match(lines[3],/INC-1.*Éric.*joint/);
+    assert.equal(entries[0].pid,'2');
+    for(const prefix of ['=','+','@','-','\t=']) assert.ok(exporter.csvText(prefix+'test').startsWith('"\''));
+});

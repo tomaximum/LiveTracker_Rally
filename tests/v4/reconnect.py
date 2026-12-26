@@ -1,4 +1,5 @@
 """Reconnexion du PC course sur Chromium. Toutes les réponses réseau sont locales."""
+import csv
 import os
 import time
 from urllib.parse import urlparse, parse_qs
@@ -90,6 +91,14 @@ def exercise(browser, width):
     page.locator('#rc-retry').click()
     expect(page.locator('#rc-warning')).not_to_be_visible()
     assert page.evaluate("JSON.parse(localStorage.getItem(RallyEvents.incidentKey))[0].step")==3
+    page.locator('#rc-exports summary').click()
+    with page.expect_download() as downloaded:
+        page.locator('#rc-csv').click()
+    with downloaded.value.path().open(encoding='utf-8-sig',newline='') as f:
+        rows=list(csv.DictReader(f,delimiter=';'))
+    assert [r['Action'] for r in rows]==['Détection','Acquitter','Retour au normal signalé','Résoudre — Contact radio']
+    assert rows[1]['Opérateur']=='PC 1'
+    assert all(r['Longitude']=='4,002' and r['Dossier']=='INC-1' for r in rows)
     assert not errors,errors
     print(width,'Coupure, reprise et perte de signal individuelle OK')
     context.close()

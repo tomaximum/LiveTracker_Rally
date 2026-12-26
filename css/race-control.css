@@ -220,7 +220,7 @@
 }
 #rc-open.unsaved{border-color:#ffbf52;color:#ffdc91}
 #rc-open.unsaved::before{content:'⚠ '}
-#rc-filters :is(input,select){min-width:0;flex:1 1 144px}
+#rc-filters :is(input[type=search],select){min-width:0;flex:1 1 144px}
 #rc-operator-field{margin:12px 0}
 #rc-operator{min-width:0;flex:1}
 #rc-total,.rc-point{color:#b6c4d6;font-size:13px;margin:9px 0}
@@ -233,4 +233,28 @@
 #rc-cases .rc-pending{color:#ffca53}
 .rc-location{overflow-wrap:anywhere}
 .rc-location button{padding:9px;border-radius:6px;border:0;background:#ffca53;color:#171923;font-weight:bold;cursor:pointer}
-@media(max-width:520px){#rc-filters input{flex-basis:100%}#rc-filters select{flex-basis:126px}#rc-cases article{padding:9px}#rc-cases button{min-height:40px}}
+@media(max-width:520px){#rc-filters input[type=search]{flex-basis:100%}#rc-filters select{flex-basis:126px}#rc-cases article{padding:9px}#rc-cases button{min-height:40px}}
+#rc-filters{margin-top:9px;gap:7px}
+.rc-filter-extra,#rc-overview{width:100%;justify-content:space-between}
+#rc-exports{font-size:13px;color:#b6c4d6}
+#rc-exports summary{cursor:pointer;color:#d9e7fa;padding:4px 0}
+#rc-exports p{margin:5px 0}
+#rc-urgent{border-color:#ff8583;color:#ffadab}
+#rc-cases article{margin:0 0 12px}
+#rc-cases button.rc-next{background:#ffca53;color:#171923;border-color:#ffca53}
+.rc-actions,.rc-map-actions{display:flex;flex-wrap:wrap;gap:6px;margin:9px 0}
+#rc-cases .rc-actions input,#rc-cases button{margin:0}
+#rc-cases .rc-actions input{width:100%;flex-basis:100%}
+#rc-cases .rc-map-actions button{background:transparent;color:#bad7f6}
+#rc-cases ol{margin:8px 0 0}
+@media(max-width:520px){
+  #rc-filters select,#rc-dialog button{font-size:12px;padding:8px}
+  #rc-cases .rc-actions button{flex:1 0 40%}
+  #rc-cases .rc-map-actions button{flex:1 1 43%}
+  #rc-dialog input:not([type=checkbox]){font-size:16px}
+  #rc-operator-field{margin:8px 0}
+  #rc-cases h3{font-size:15px}
+  #rc-dialog .rc-filter-extra{font-size:13px;gap:4px}
+}
+#rc-closed{width:18px;height:18px;flex:none;accent-color:#ffca53}
+#rc-filters .rc-filter-extra label{min-height:36px}

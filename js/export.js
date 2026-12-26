@@ -1,6 +1,36 @@
 // Removed import
 
 class ExportTools {
+    static csvText(value) {
+        const text=String(value ?? '');
+        const prefix=/^[\s\u0000-\u001f]*[=+@-]/.test(text) ? "'" : '';
+        return '"'+prefix+text.replace(/"/g,'""')+'"';
+    }
+
+    // Excel FR. L’ordre des dossiers à l’écran et les filtres ne changent pas le journal.
+    static incidentCSV(cases,eventName) {
+        const fields=['Rallye','Dossier','Action UTC','Dossard','Pilote','Identifiant pilote',
+            'Type','Incident','État à l’export','Opérateur','Action','Relevé initial UTC',
+            'Latitude','Longitude','Retour à la normale UTC'];
+        const types={offline:'Hors ligne',immobile:'Immobile',off_route:'Hors trace'};
+        const stages=['À traiter','Acquitté','En intervention','Résolu'];
+        const stamp=ts=>Number.isFinite(ts) && Number.isFinite(new Date(ts).getTime()) ?
+            new Date(ts).toISOString() : '';
+        const decimal=n=>Number.isFinite(n) ? String(n).replace('.',',') : '';
+        const rows=[];
+        for (const [i,c] of [...cases].reverse().entries()) {
+            for (const entry of c.log) {
+                const details=[eventName,'INC-'+(i+1),stamp(entry.ts),c.bib,c.name,c.pid,
+                    types[c.type] || c.type,c.message,stages[c.step],entry.operator,entry.text,stamp(c.position?.ts)];
+                const columns=details.map(value=>this.csvText(value));
+                columns.push(decimal(c.position?.lat),decimal(c.position?.lng),stamp(c.returned));
+                rows.push({ts:entry.ts,row:columns.join(';')});
+            }
+        }
+        rows.sort((a,b)=>a.ts-b.ts);
+        return '\ufeff'+[fields.join(';'),...rows.map(r=>r.row)].join('\r\n')+'\r\n';
+    }
+
     /**
      * Génère un CSV des classements
      */
@@ -8,11 +38,11 @@ class ExportTools {
         const regularity = engine.config.mode === 'regularity';
         let sc = "Rang,Concurrent,Temps brut,Temps neutralisé,Temps net,Référence,Dépassement,Autres pénalités,Score final\n";
         results.forEach((r, i) => {
-            const name = String(r.name).replace(/"/g,'""');
+            const name = this.csvText(r.name);
             const fields = [r.grossTime,r.neutralizedTime,r.netTime,
                 regularity ? engine.config.maxTimeSeconds : null,
                 regularity ? r.timePenalty : null,r.totalPenalties,r.score];
-            sc += [i+1, '"'+name+'"', ...fields.map(v=>v==null?'':engine.formatTime(v))].join(',')+'\n';
+            sc += [i+1, name, ...fields.map(v=>v==null?'':engine.formatTime(v))].join(',')+'\n';
         });
 
         return sc;
@@ -21,9 +51,9 @@ class ExportTools {
     static stageCSV(results,engine) {
         const rows=['Rang général,Concurrent,Spéciale,DSS UTC,ASS UTC,Brut (s),Neutralisé (s),Net (s)'];
         for(const [index,result] of results.entries()) {
-            const name=String(result.name).replace(/"/g,'""');
+            const name=this.csvText(result.name);
             for(const [i,s] of result.stages.entries()) {
-                rows.push([index+1,'"'+name+'"',i+1,new Date(s.start).toISOString(),
+                rows.push([index+1,name,i+1,new Date(s.start).toISOString(),
                     new Date(s.end).toISOString(),s.gross,s.neutral,s.net].join(','));
             }
         }
