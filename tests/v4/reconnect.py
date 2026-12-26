@@ -41,6 +41,15 @@ def exercise(browser, width):
     page.goto('https://rally.test/')
     page.wait_for_function('()=>state.telegramClient?.offset===3')
     expect(page.locator('button[data-status=ok] b')).to_have_text('2')
+    page.locator('button[data-status=ok]').click()
+    page.locator('#pilot-search').fill('equipe 22')
+    expect(page.locator('#pilot-visible')).to_have_text('1 / 2 pilotes')
+    page.locator('#pilot-clear').click()
+    expect(page.locator('#pilot-visible')).to_have_text('2 / 2 pilotes')
+    expect(page.locator('#pilot-clear')).to_be_hidden()
+    if width<=768:
+        page.keyboard.press('Escape')
+        expect(page.locator('#mobile-menu-btn')).to_have_attribute('aria-expanded','false')
     context.set_offline(True)
     expect(page.locator('#feed-status')).to_contain_text('Hors réseau')
     page.evaluate('''()=>{for(const p of state.participants.values()) p.data.lastUpdate-=600000;

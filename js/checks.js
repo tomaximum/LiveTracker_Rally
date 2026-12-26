@@ -35,6 +35,7 @@ window.RallyChecks = (() => {
         return issues;
     }
     function refresh() {
+        window.updateRankingDesk?.();
         const panel=get('gpx-checks');
         if (!panel) return;
         const {roadbook,pilots}=window.rrState;

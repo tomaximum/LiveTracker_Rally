@@ -54,7 +54,7 @@ const getSecrets = () => {
 };
 
 const getTelemetryUrl = () => getSecrets().GDRIVE_WEBHOOK_URL || '';
-const APP_VERSION = '4.0-alpha.44';
+const APP_VERSION = '4.0-alpha.50';
 
 /**
  * v3.1.5: Helper to ensure consistent folder naming on Google Drive (No spaces)
@@ -754,6 +754,8 @@ function renderParticipantList() {
     const visible=[...state.participants.values()].map(p=>p.data).filter(d=>
         (deskStatus==='all'||deskStatus===visibleStatus(d)) && (!only||visibleStatus(d)!=='ok') &&
         normal([d.name,d.id,d.bib,d.category].join(' ')).includes(search));
+    get('pilot-visible').textContent=visible.length+' / '+state.participants.size+' pilotes';
+    get('pilot-clear').hidden=!(search || only || deskStatus!=='all');
     visible.sort((a,b)=>{
         if(order==='name') return a.name.localeCompare(b.name,'fr');
         if(order==='age') return a.lastUpdate-b.lastUpdate;
@@ -844,6 +846,10 @@ function initPilotDesk() {
         if(window.innerWidth<=768) document.body.classList.add('sidebar-open');
         updateSummary([...state.participants.values()]);
         renderParticipantList();
+    };
+    document.getElementById('pilot-clear').onclick=()=>{
+        document.querySelector('#race-summary [data-status="all"]').click();
+        document.getElementById('pilot-search').focus();
     };
     document.getElementById('pilot-order').onchange=renderParticipantList;
     document.getElementById('pilot-alerts-only').addEventListener('change',()=>{
@@ -1238,8 +1244,22 @@ function initUI() {
     const mobileBtn = document.getElementById('mobile-menu-btn');
     const sidebarOverlay = document.getElementById('sidebar-overlay');
     if (mobileBtn && sidebarOverlay) {
+        const syncDrawer=()=>{
+            const open=document.body.classList.contains('sidebar-open');
+            mobileBtn.setAttribute('aria-expanded',String(open));
+            mobileBtn.setAttribute('aria-label',open?'Fermer le menu':'Ouvrir le menu');
+        };
+        syncDrawer();
+        new MutationObserver(syncDrawer).observe(document.body,{attributes:true,attributeFilter:['class']});
+        document.addEventListener('keydown',e=>{
+            if(e.key==='Escape' && document.body.classList.contains('sidebar-open') &&
+                !document.querySelector('dialog[open],.modal-overlay-generic.open,.modal-overlay.open')) {
+                document.body.classList.remove('sidebar-open');
+                mobileBtn.focus();
+            }
+        });
         mobileBtn.addEventListener('click', () => {
-            document.body.classList.add('sidebar-open');
+            document.body.classList.toggle('sidebar-open');
             setTimeout(() => { if (state.map) state.map.invalidateSize(); }, 300);
         });
         sidebarOverlay.addEventListener('click', () => {
@@ -1475,20 +1495,7 @@ function initUI() {
     setInterval(()=>updateSummary([...state.participants.values()]),5000);
     renderAlertList();
 
-    // Mobile menu toggle
-    const menuBtn = document.getElementById('mobile-menu-btn');
-    const sidebar = document.getElementById('sidebar');
-    if (menuBtn && sidebar) {
-        menuBtn.addEventListener('click', () => {
-            sidebar.classList.toggle('mobile-open');
-        });
-        // Auto-close on small screens
-        sidebar.addEventListener('click', (e) => {
-            if (window.innerWidth <= 768 && !e.target.closest('#gpx-drop')) {
-                sidebar.classList.remove('mobile-open');
-            }
-        });
-    }
+
 }
 
 function openSettingsModal() {

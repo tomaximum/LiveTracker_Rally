@@ -19,6 +19,16 @@ window.Wizard = {
             this.hideOverlayOnly();
             this.switchTab('tab-results');
         });
+        const toggleGuide=open=>{
+            document.getElementById('wiz-launch').hidden=open;
+            document.getElementById('wiz-live').setAttribute('aria-expanded',String(open));
+            document.getElementById('wiz-back').hidden=!open;
+            document.getElementById('wiz-guide').hidden=!open;
+            document.querySelector('.wizard-footer').hidden=!open;
+            document.getElementById(open?'wiz-back':'wiz-live').focus();
+        };
+        document.getElementById('wiz-live').onclick=()=>toggleGuide(true);
+        document.getElementById('wiz-back').onclick=()=>toggleGuide(false);
         // Navigation
         document.getElementById('btn-wiz-next').addEventListener('click', () => this.nextStep());
         document.getElementById('btn-wiz-prev').addEventListener('click', () => this.prevStep());

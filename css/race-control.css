@@ -98,6 +98,9 @@
 @media (max-width:720px) {
   #dashboard-container h2 {font-size:19px;margin-bottom:12px}
   #current-mode-label {font-size:12px!important}
+}
+#ranking-table-wrapper {container-type:inline-size}
+@container (max-width:895px) {
   #ranking-table,#ranking-tbody {display:block}
   #ranking-table thead {position:absolute;clip-path:inset(50%);width:1px;overflow:hidden}
   #ranking-tbody tr {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px 6px;padding:12px;border-bottom:2px solid #29374b!important}
@@ -332,3 +335,103 @@
 #rr-recovery[hidden]{display:none}
 #rr-recovery h3{color:#ffda83}
 #rr-recovery p{margin:6px 0 10px}
+
+/* V4 · accueil, préparation du classement et synthèse */
+#wizard-overlay {background:radial-gradient(ellipse at 50% 20%,#172b41,#080e17 70%)!important}
+#wizard-overlay [hidden],#rr-desk [hidden],#rr-filters[hidden],#rr-reference[hidden],
+#rr-cfg-maxtime[hidden],#rr-no-match[hidden],#pilot-clear[hidden]{display:none!important}
+.wizard-card {max-width:520px}
+.wizard-header {text-align:left;padding:30px}
+.rc-brand {display:flex;align-items:center;gap:12px;font:750 19px system-ui;color:#f5f8fc}
+.rc-brand span {background:#ffc247;color:#121923;padding:7px 8px;border-radius:8px;font:italic 900 17px system-ui;letter-spacing:-1px}
+#wiz-launch h1 {font:600 14px system-ui;color:#b1c6da;margin:25px 0 12px}
+#wiz-launch button,#wiz-back,#rr-desk button,#pilot-clear,#rr-show-all {
+    background:#182636;color:#f0f5fa;border:1px solid #35485e;border-radius:10px;
+    padding:12px;cursor:pointer;text-align:left;font:600 14px/1.4 system-ui;
+}
+#wiz-launch button {display:block;width:100%;margin-top:10px;padding:17px 38px 17px 16px;position:relative}
+#wiz-launch button::after {content:'›';position:absolute;right:17px;top:50%;transform:translateY(-50%);font-size:23px}
+#wiz-launch strong {font-size:16px}
+#wiz-launch small,#rr-desk small {display:block;font:400 13px/1.4 system-ui;color:#bfd0e1;margin-top:3px}
+#wiz-launch #wiz-events,#rr-desk #rr-run,#rr-desk #rr-recalculate {background:#ffc247;border-color:#ffc247;color:#171c24}
+#wiz-launch #wiz-events small,#rr-desk #rr-run small {color:#42300f}
+#wiz-back {margin-top:16px;padding:7px 12px}
+#wiz-launch button:hover,#rr-desk button:enabled:hover,#pilot-clear:hover {border-color:#ffca53;filter:brightness(1.09)}
+#rr-desk button:disabled {opacity:.65;cursor:default}
+#rr-desk {margin:8px 0 12px;container-type:inline-size}
+#rr-prepare,#rr-stats {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+#rr-stats {grid-template-columns:repeat(4,minmax(0,1fr))}
+#rr-prepare span {font:700 12px monospace;opacity:.8;margin-right:8px}
+#rr-stats strong {display:block;font:750 23px/1.2 system-ui;font-variant-numeric:tabular-nums}
+#rr-stats button {color:#c0d0e0;font-size:13px}
+#rr-stats #rr-recalculate {text-align:center;font-size:14px}
+#rr-all strong {color:#7ee8ca}
+#rr-penalized strong {color:#ffca53}
+#rr-excluded strong {color:#ffab97}
+#current-mode-label {color:#c0d0e0!important;font-variant-numeric:tabular-nums}
+#rr-review {background:#221f19;border-radius:8px}
+#rr-review summary,#sport-log summary {cursor:pointer;font-weight:650}
+#rr-no-match {margin:0 0 10px;background:#172331}
+#rr-show-all {margin-left:6px;padding:7px 10px}
+#ranking-tbody tr[data-leader=true] {box-shadow:inset 3px 0 #ffc247;background:#192533}
+#ranking-tbody tr:hover {background:#1b2c3f}
+#ranking-tbody .rr-score {color:#ffcf6d;white-space:nowrap}
+#ranking-tbody .comp-name {overflow-wrap:anywhere}
+#ranking-tbody .rr-details {color:#f0f5fa;border-color:#49617c}
+#ranking-tbody .td-actions button {min-height:36px}
+.pilot-tools {padding:0 12px 6px;display:flex;align-items:center;justify-content:space-between;font-size:12px;color:#b9cddd}
+#pilot-clear {padding:6px 9px;font-size:12px}
+#rr-config-modal .modal-box {width:min(640px,94vw);max-width:94vw!important;padding:20px;scroll-padding-bottom:84px;color-scheme:dark}
+#rr-config-modal .modal-title {display:flex;align-items:center;font-size:20px;margin:0}
+#close-rr-config {width:40px;height:40px}
+#rr-config-form {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+#rr-config-form>* {grid-column:1/-1;margin:0!important;min-width:0}
+#rr-config-form>.form-group:nth-child(-n+2){grid-column:auto}
+#rr-config-form label,#rr-config-form legend {color:#ccdae8!important;font:600 13px/1.4 system-ui!important}
+#rr-config-form input,#rr-config-form select {
+    background:#192839!important;border:1px solid #41536a!important;color:#fff!important;
+    padding:9px!important;border-radius:7px!important;font:15px system-ui;width:100%;min-width:0;min-height:42px;
+}
+#rr-config-form small {display:block;color:#bbcfe2;font:13px/1.5 system-ui}
+#rr-config-form fieldset>div {grid-template-columns:repeat(4,minmax(0,1fr))!important}
+#rr-config-form .rr-submit {position:sticky;bottom:-20px;z-index:2;background:#111923;padding:12px 0 16px;border-top:1px solid #405268}
+#rr-config-form .rr-submit button {min-height:44px}
+#rr-config-form #btn-save-rr-config {color:#171c24!important;background:#ffc247!important;flex:1}
+#rr-config-form #rr-cfg-gap {margin-left:6px}
+#rr-cfg-maxtime {margin-top:6px}
+#rules-panel {padding:10px}
+#rules-panel :is(p,ul):empty {display:none}
+:is(button,summary,input,select,[role=button]):focus-visible {outline:3px solid #78cdff!important;outline-offset:2px}
+@container (max-width:600px){
+    #rr-prepare,#rr-stats {gap:6px;grid-template-columns:repeat(3,minmax(0,1fr))}
+    #rr-stats #rr-recalculate {grid-column:1/-1;padding:10px}
+    #rr-desk button {padding:10px 7px;font-size:12px;overflow-wrap:anywhere}
+    #rr-prepare span {display:block;margin-bottom:4px}
+    #rr-desk small {font-size:11px}
+}
+@media(max-width:600px){
+    #wizard-overlay {padding:12px}
+    .wizard-header,.wizard-footer {padding:20px}
+    .wizard-body {padding:0 20px 20px}
+    #rr-config-form>.form-group:nth-child(-n+2){grid-column:1/-1}
+    #rr-config-form fieldset>div {grid-template-columns:repeat(2,minmax(0,1fr))!important}
+    #rr-config-form input,#rr-config-form select,#rr-filters input,#rr-filters select,#pilot-search {font-size:16px!important}
+    #rr-config-modal .modal-box {padding:14px;max-height:94dvh}
+    #rr-config-modal .modal-title {font-size:17px}
+    #rr-config-form .rr-submit {bottom:-14px}
+    #rr-filters {gap:6px}
+    #rr-filters #rr-find {flex-basis:100%}
+    #rr-filters #rr-filter {min-width:0;flex:1}
+    #rr-filters :is(input,button,select),#ranking-tbody .td-actions button {min-height:44px}
+    #rr-count {flex-basis:100%}
+    #ranking-tbody .td-name {padding-left:36px!important}
+    #ranking-tbody .rr-score {white-space:normal}
+    #current-mode-label {display:block;margin:4px 0 0!important;font-size:13px!important}
+}
+@media(prefers-reduced-motion:reduce){
+    #wizard-overlay,#sidebar,.modal-overlay-generic,.btn {transition:none!important}
+}
+
+#rr-config-modal.open {transition:opacity .15s ease}
+#rr-config-modal:not(.open) {visibility:hidden!important;transition:none}
+#rr-config-form .form-group>div:not(.form-group) {color:#b6c8da!important;font-size:12px!important}

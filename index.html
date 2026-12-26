@@ -4,14 +4,14 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Rally Control v4.0-alpha.44 — Live Tracking & Scoring</title>
+  <title>Rally Control v4.0-alpha.50 — Live Tracking & Scoring</title>
   <meta name="description"
-    content="Version v4.0-alpha.44 Cloud : Suivi en direct et calcul automatique des classements rallye (GPX) sans serveur." />
+    content="Version v4.0-alpha.50 Cloud : Suivi en direct et calcul automatique des classements rallye (GPX) sans serveur." />
 
   <!-- Leaflet CSS -->
   <link rel="stylesheet" crossorigin="anonymous" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <!-- App CSS -->
-  <link rel="stylesheet" href="css/style.css?v=4.0-alpha.44" />
+  <link rel="stylesheet" href="css/style.css?v=4.0-alpha.50" />
   <!-- PWA -->
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" type="image/png" href="favicon.png" />
@@ -22,7 +22,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="LiveTrack" />
-  <link rel="stylesheet" href="css/race-control.css?v=4.0-alpha.44">
+  <link rel="stylesheet" href="css/race-control.css?v=4.0-alpha.50">
 </head>
 
 <body>
@@ -30,10 +30,10 @@
 
     <!-- ── Top Bar ──────────────────────────────────────────────── -->
     <header id="topbar">
-      <button id="mobile-menu-btn" class="btn" style="display:none;padding:5px 10px;font-size:18px">☰</button>
+      <button id="mobile-menu-btn" aria-label="Ouvrir le menu" aria-controls="sidebar" class="btn" style="display:none;padding:5px 10px;font-size:18px">☰</button>
       <div class="logo">
         <div class="dot">RC</div>
-        Rally Control <span style="font-size:10px; opacity:0.6; margin-left:5px; font-weight:normal;" class="hide-mobile">v4.0-alpha.44</span>
+        Rally Control <span style="font-size:10px; opacity:0.6; margin-left:5px; font-weight:normal;" class="hide-mobile">v4.0-alpha.50</span>
       </div>
 
       <button id="event-open" class="btn" aria-haspopup="dialog" title="Gérer les rallyes">Rallyes</button>
@@ -45,7 +45,7 @@
         <button class="btn" id="btn-wakelock" title="Garder l'écran allumé" style="margin-right:8px; padding: 5px 10px;">
           📱🔒
         </button>
-        <button class="btn btn-accent" id="btn-settings">
+        <button class="btn btn-accent" id="btn-settings" aria-label="Paramètres">
           ⚙️ <span class="hide-mobile">Paramètres</span>
         </button>
       </div>
@@ -133,6 +133,7 @@
           <label for="pilot-order">Trier par</label>
           <select id="pilot-order"><option value="alert">Alertes en premier</option><option value="bib">Dossard</option><option value="age">Signal le plus ancien</option><option value="name">Nom</option></select>
         </div>
+        <div class="pilot-tools"><output id="pilot-visible"></output><button type="button" id="pilot-clear" hidden>Effacer les filtres</button></div>
         <div id="participants-list">
           <div class="empty-state">
             <div class="empty-icon">📡</div>
@@ -166,7 +167,7 @@
       </div>
       <!-- Version Footer -->
       <div style="margin-top:auto;padding:12px;font-size:10px;color:var(--text-muted);border-top:1px solid var(--border);text-align:center;">
-        <em>Développé par Antigravity et Tomaximum — Version 4.0-alpha.44 (Cloud ☁️)</em><br>
+        <em>Développé par Antigravity et Tomaximum — Version 4.0-alpha.50 (Cloud ☁️)</em><br>
         <small>Licence MIT — <a href="LICENSE" style="color:var(--text-secondary)">Voir la licence</a></small>
       </div>
       </div> <!-- End tab-live -->
@@ -179,7 +180,7 @@
         
         <div style="padding:15px; border-bottom:1px solid var(--border);">
           <div style="font-size:12px; font-weight:600; color:var(--text-secondary); margin-bottom:10px;">1. ROADBOOK (RÉFÉRENCE)</div>
-          <div id="dropzone-roadbook" class="file-dropzone" style="border: 2px dashed var(--border-bright); border-radius: 8px; padding: 20px; text-align: center; cursor: pointer; transition: 0.2s;">
+          <div id="dropzone-roadbook" tabindex="0" role="button" aria-label="Importer le roadbook GPX" class="file-dropzone" style="border: 2px dashed var(--border-bright); border-radius: 8px; padding: 20px; text-align: center; cursor: pointer; transition: 0.2s;">
             <div style="font-size: 24px; margin-bottom: 5px;">📍</div>
             <div style="font-size: 12px; color: var(--text-muted);">Glissez le GPX ou cliquez</div>
             <input type="file" id="input-roadbook" accept=".gpx" style="display:none;">
@@ -190,7 +191,7 @@
         <div style="padding:15px; border-bottom:1px solid var(--border);">
           <div style="font-size:12px; font-weight:600; color:var(--text-secondary); margin-bottom:10px;">2. TRACES PILOTES</div>
           <button type="button" class="btn" id="li-open">Copier depuis le suivi direct</button>
-          <div id="dropzone-pilots" class="file-dropzone" style="border: 2px dashed var(--border-bright); border-radius: 8px; padding: 20px; text-align: center; cursor: pointer; transition: 0.2s;">
+          <div id="dropzone-pilots" tabindex="0" role="button" aria-label="Importer les traces pilotes" class="file-dropzone" style="border: 2px dashed var(--border-bright); border-radius: 8px; padding: 20px; text-align: center; cursor: pointer; transition: 0.2s;">
             <div style="font-size: 24px; margin-bottom: 5px;">🏁</div>
             <div style="font-size: 12px; color: var(--text-muted);">Glissez les GPX (multiples)</div>
             <input type="file" id="input-pilots" accept=".gpx" multiple style="display:none;">
@@ -289,6 +290,19 @@
         </h2>
 
 
+        <section id="rr-desk" aria-label="Synthèse du classement">
+          <div id="rr-prepare">
+            <button type="button" id="rr-road"><span>01</span><strong>Roadbook</strong><small>Importer un GPX</small></button>
+            <button type="button" id="rr-traces"><span>02</span><strong>Traces pilotes</strong><small>Ajouter des GPX</small></button>
+            <button type="button" id="rr-run"><span>03</span><strong>Calculer</strong><small>Choisir le barème</small></button>
+          </div>
+          <div id="rr-stats" hidden>
+            <button type="button" id="rr-all"><strong>0</strong>Classés</button>
+            <button type="button" id="rr-penalized"><strong>0</strong>Avec pénalités</button>
+            <button type="button" id="rr-excluded"><strong>0</strong>À vérifier</button>
+            <button type="button" id="rr-recalculate">Recalculer</button>
+          </div>
+        </section>
         <section id="rr-recovery" class="rc-panel" hidden>
           <h3>Calcul non terminé</h3>
           <p id="rr-recovery-info"></p>
@@ -346,6 +360,7 @@
           <button id="rr-reset-filter">Effacer</button>
           <output id="rr-count" aria-live="polite"></output>
         </div>
+        <p id="rr-no-match" role="status" hidden>Aucun pilote ne correspond aux filtres. <button id="rr-show-all" type="button">Tout afficher</button></p>
         <section id="rr-comparison" class="rc-panel" hidden>
           <div class="rc-row" id="rr-wp-tools" hidden>
             <button type="button" id="rr-wp-prev" aria-label="Contrôle précédent">‹</button>
@@ -356,7 +371,7 @@
           <h3 id="rr-es-title"></h3>
           <p id="rr-wp-note" hidden>Les contrôles manqués apparaissent en premier, puis les passages par heure UTC. Les filtres de pénalités portent sur tout le rallye.</p>
           <p id="rr-es-note">Temps nets hors pénalités, du plus rapide au plus lent. Le rang indiqué reste celui du général. Les filtres de pénalités portent sur tout le rallye.</p>
-          <p id="rr-no-match" hidden>Aucun pilote ne correspond aux filtres.</p>
+
           <div id="rr-es-list"></div>
         </section>
         <div id="ranking-table-wrapper" style="background:#111822; border-radius:8px; border:1px solid var(--border); overflow-x:auto; margin-bottom: 30px;">
@@ -590,19 +605,21 @@
   <div id="wizard-overlay" class="wizard-overlay">
     <div class="wizard-card">
       <div class="wizard-header">
-        <div style="font-size:40px; margin-bottom:10px;">📡</div>
-        <h2 style="font-size:24px; font-weight:700;">Rally Control</h2>
-        <button type="button" class="btn" id="wiz-events">Mes rallyes et simulations</button>
-        <button type="button" class="btn" id="btn-wiz-results" style="margin:12px auto;color:var(--accent);border:1px solid currentColor">Ouvrir le classement sans Telegram</button>
-        <p style="color:var(--text-secondary); font-size:14px; margin-top:8px;">Configuration de votre assistant de course</p>
+        <div class="rc-brand"><span aria-hidden="true">RC</span> Rally Control</div>
+        <div id="wiz-launch">
+          <h1>Votre espace de course</h1>
+          <button type="button" id="wiz-events"><strong>Mes rallyes</strong><small>Créer, reprendre ou lancer une simulation</small></button>
+          <button type="button" id="btn-wiz-results"><strong>Classement et replay</strong><small>Analyser les traces GPX sans Telegram</small></button>
+          <button type="button" id="wiz-live" aria-controls="wiz-guide" aria-expanded="false"><strong>Suivi en direct</strong><small>Configurer Telegram et inviter les pilotes</small></button>
+        </div>
+        <button type="button" id="wiz-back" hidden>← Retour à l’accueil</button>
       </div>
-
-      <div class="wizard-body">
+      <div class="wizard-body" id="wiz-guide" hidden>
         <!-- Step 1: Explanation & Bot Creation -->
         <div class="wizard-step active" data-step="1">
           <div class="info-box" style="margin-bottom:20px;">
-            <strong>Mode Automatique 100% Cloud</strong><br>
-            LiveTrack utilise un <strong>Bot Telegram</strong> pour communiquer en temps réel avec les pilotes.
+            <strong>Suivi en direct</strong><br>
+            Rally Control utilise un <strong>bot Telegram</strong> pour communiquer en temps réel avec les pilotes.
           </div>
           <div class="modal-section-title">Étape 1 : Créer votre Bot</div>
           <ol style="padding-left:20px; line-height:1.6; color:var(--text-secondary); font-size:13px;">
@@ -638,7 +655,7 @@
         </div>
       </div>
 
-      <div class="wizard-footer">
+      <div class="wizard-footer" hidden>
         <button class="btn" id="btn-wiz-prev" style="visibility:hidden;">Précédent</button>
         <div id="wizard-dots" style="display:flex; gap:6px;">
           <div style="width:8px; height:8px; border-radius:50%; background:var(--accent);"></div>
@@ -652,11 +669,11 @@
   </div>
   
   <!-- ── RallyRanking Configuration Modal ──────────────────────────── -->
-  <div id="rr-config-modal" class="modal-overlay-generic">
+  <div id="rr-config-modal" role="dialog" aria-modal="true" aria-labelledby="rr-config-title" class="modal-overlay-generic">
     <div class="modal-box" style="max-width: 500px;">
         <div class="modal-title">
-            ⚙️ Configuration du Scoring
-            <button id="close-rr-config" style="margin-left:auto; background:none; border:none; color:white; font-size:24px; cursor:pointer;">&times;</button>
+            <span id="rr-config-title">Paramètres du classement</span>
+            <button id="close-rr-config" aria-label="Fermer les paramètres" style="margin-left:auto; background:none; border:none; color:white; font-size:24px; cursor:pointer;">&times;</button>
         </div>
         <section class="rc-panel" id="rules-panel">
           <div class="rc-row">
@@ -670,17 +687,17 @@
         </section>
         <form id="rr-config-form">
             <div class="form-group" style="margin-bottom:15px;">
-                <label style="display:block;margin-bottom:5px;font-size:12px;">🏁 Nom de l'événement</label>
+                <label for="rr-cfg-name" style="display:block;margin-bottom:5px;font-size:12px;">Nom du rallye</label>
                 <input type="text" id="rr-cfg-name" value="" placeholder="Nom de l'épreuve..." style="padding:8px; border-radius:4px; border:1px solid #ff4d4f; outline:none;">
             </div>
 
             <div class="form-group" style="margin-bottom:15px;">
-                <label style="display:block;margin-bottom:5px;font-size:12px;">📅 Date</label>
+                <label for="rr-cfg-date" style="display:block;margin-bottom:5px;font-size:12px;">Date</label>
                 <input type="date" id="rr-cfg-date" style="padding:8px; border-radius:4px;">
             </div>
 
             <div class="form-group" style="margin-bottom:15px;">
-                <label style="display:block;margin-bottom:5px;font-size:12px;">🏆 Mode de Classement</label>
+                <label for="rr-cfg-mode" style="display:block;margin-bottom:5px;font-size:12px;">Classement</label>
                 <select id="rr-cfg-mode" style="padding:8px; border-radius:4px; width:100%; background:var(--bg-card); color:var(--text-primary); border:1px solid var(--border);">
                     <option value="regularity">Régularité (Pénalités)</option>
                     <option value="time" selected>Temps Scratch (Rallye)</option>
@@ -688,31 +705,46 @@
                 </select>
             </div>
             
-            <div class="form-group" style="margin-bottom:15px;">
-                <label style="display:block;margin-bottom:5px;font-size:12px;">⏱️ Temps de Référence (HH:MM:SS)</label>
+            <div id="rr-reference" class="form-group" style="margin-bottom:15px;">
+                <label for="rr-cfg-source" style="display:block;margin-bottom:5px;font-size:12px;">Durée de référence (HH:MM:SS)</label>
                 <select aria-label="Source du temps de référence" id="rr-cfg-source" style="padding:8px">
                   <option value="manual">Temps saisi</option>
                   <option value="track">Durée de la trace du roadbook</option>
                 </select>
                 <input aria-label="Temps saisi" type="text" id="rr-cfg-maxtime" placeholder="01:30:00" value="01:30:00" style="padding:8px; border-radius:4px;">
-                <label style="display:block;margin-top:12px">Coupure GPS maximale en secondes (0 désactive le seuil)
+                </div>
+            <div class="form-group"><label style="display:block;margin-top:12px">Coupure GPS maximale en secondes (0 désactive le seuil)
                   <input type="number" min="0" id="rr-cfg-gap" value="0" style="padding:8px;width:90px">
                 </label>
             </div>
 
+            <!-- Paramètres Précision Rally -->
+            <div id="rr-cfg-precision-box" style="display:none; border-top:1px solid var(--border); padding-top:15px; margin-top:15px;">
+                <div class="form-group" style="margin-bottom:20px;">
+                    <label for="rr-cfg-corridor-dist" style="display:block;margin-bottom:2px;font-size:12px; color:var(--accent);">📐 Largeur du Corridor / Tolérance (m)</label>
+                    <div style="font-size:10px; color:var(--text-muted); margin-bottom:5px;">Écart maximal autorisé par rapport à la trace GPX idéale.</div>
+                    <input type="number" min="0" id="rr-cfg-corridor-dist" value="20" style="padding:8px; border-radius:4px;">
+                </div>
+                <div class="form-group" style="margin-bottom:20px;">
+                    <label for="rr-cfg-corridor-coef" style="display:block;margin-bottom:2px;font-size:12px; color:var(--accent);">💰 Coef. Pénalité Hors-Piste</label>
+                    <div style="font-size:10px; color:var(--text-muted); margin-bottom:5px;">Pénalité par seconde passée hors corridor.<br>ex : 1.0 = 1s de pénalité / sec hors-piste</div>
+                    <input type="number" min="0" id="rr-cfg-corridor-coef" value="1" step="0.1" style="padding:8px; border-radius:4px;">
+                </div>
+            </div>
+
             <fieldset style="border:1px solid var(--border); padding:15px; border-radius:8px; margin-bottom:15px;">
-                <legend style="color:var(--text-muted); font-size:12px; padding:0 5px; text-transform:uppercase;">Pénalités Waypoints (secondes)</legend>
+                <legend style="color:var(--text-muted); font-size:12px; padding:0 5px; text-transform:uppercase;">Contrôles manqués · secondes</legend>
                 <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; font-size:11px;">
-                    <div><label style="display:block;margin-bottom:2px">Défaut</label> <input type="number" min="0" id="rr-cfg-wp-def" value="900" style="padding:8px;border-radius:4px;"></div>
-                    <div><label style="display:block;margin-bottom:2px">WPM</label> <input type="number" min="0" id="rr-cfg-wp-wpm" value="900" style="padding:8px;border-radius:4px;"></div>
-                    <div><label style="display:block;margin-bottom:2px">WPE</label> <input type="number" min="0" id="rr-cfg-wp-wpe" value="900" style="padding:8px;border-radius:4px;"></div>
-                    <div><label style="display:block;margin-bottom:2px">WPV</label> <input type="number" min="0" id="rr-cfg-wp-wpv" value="900" style="padding:8px;border-radius:4px;"></div>
-                    <div><label style="display:block;margin-bottom:2px">WPS</label> <input type="number" min="0" id="rr-cfg-wp-wps" value="1200" style="padding:8px;border-radius:4px;"></div>
-                    <div><label style="display:block;margin-bottom:2px">WPN</label> <input type="number" min="0" id="rr-cfg-wp-wpn" value="3600" style="padding:8px;border-radius:4px;"></div>
-                    <div><label style="display:block;margin-bottom:2px">WPC</label> <input type="number" min="0" id="rr-cfg-wp-wpc" value="900" style="padding:8px;border-radius:4px;"></div>
-                    <div><label style="display:block;margin-bottom:2px">ASS</label> <input type="number" min="0" id="rr-cfg-wp-ass" value="3600" style="padding:8px;border-radius:4px;"></div>
-                    <div><label style="display:block;margin-bottom:2px">DZ</label> <input type="number" min="0" id="rr-cfg-wp-dz" value="900" style="padding:8px;border-radius:4px;"></div>
-                    <div><label style="display:block;margin-bottom:2px">CHECKPOINT</label> <input type="number" min="0" id="rr-cfg-wp-cp" value="3600" style="padding:8px;border-radius:4px;"></div>
+                    <div><label for="rr-cfg-wp-def" style="display:block;margin-bottom:2px">Défaut</label> <input type="number" min="0" id="rr-cfg-wp-def" value="900" style="padding:8px;border-radius:4px;"></div>
+                    <div><label for="rr-cfg-wp-wpm" style="display:block;margin-bottom:2px">WPM</label> <input type="number" min="0" id="rr-cfg-wp-wpm" value="900" style="padding:8px;border-radius:4px;"></div>
+                    <div><label for="rr-cfg-wp-wpe" style="display:block;margin-bottom:2px">WPE</label> <input type="number" min="0" id="rr-cfg-wp-wpe" value="900" style="padding:8px;border-radius:4px;"></div>
+                    <div><label for="rr-cfg-wp-wpv" style="display:block;margin-bottom:2px">WPV</label> <input type="number" min="0" id="rr-cfg-wp-wpv" value="900" style="padding:8px;border-radius:4px;"></div>
+                    <div><label for="rr-cfg-wp-wps" style="display:block;margin-bottom:2px">WPS</label> <input type="number" min="0" id="rr-cfg-wp-wps" value="1200" style="padding:8px;border-radius:4px;"></div>
+                    <div><label for="rr-cfg-wp-wpn" style="display:block;margin-bottom:2px">WPN</label> <input type="number" min="0" id="rr-cfg-wp-wpn" value="3600" style="padding:8px;border-radius:4px;"></div>
+                    <div><label for="rr-cfg-wp-wpc" style="display:block;margin-bottom:2px">WPC</label> <input type="number" min="0" id="rr-cfg-wp-wpc" value="900" style="padding:8px;border-radius:4px;"></div>
+                    <div><label for="rr-cfg-wp-ass" style="display:block;margin-bottom:2px">ASS</label> <input type="number" min="0" id="rr-cfg-wp-ass" value="3600" style="padding:8px;border-radius:4px;"></div>
+                    <div><label for="rr-cfg-wp-dz" style="display:block;margin-bottom:2px">DZ</label> <input type="number" min="0" id="rr-cfg-wp-dz" value="900" style="padding:8px;border-radius:4px;"></div>
+                    <div><label for="rr-cfg-wp-cp" style="display:block;margin-bottom:2px">CHECKPOINT</label> <input type="number" min="0" id="rr-cfg-wp-cp" value="3600" style="padding:8px;border-radius:4px;"></div>
                     <div><label for="rr-cfg-wp-wpp">WPP</label><input id="rr-cfg-wp-wpp" type="number" min="0" placeholder="Défaut"></div>
                     <div><label for="rr-cfg-wp-dss">DSS</label><input id="rr-cfg-wp-dss" type="number" min="0" placeholder="Comme ASS"></div>
                     <div><label for="rr-cfg-wp-fz">FZ</label><input id="rr-cfg-wp-fz" type="number" min="0" placeholder="Comme DZ"></div>
@@ -725,13 +757,13 @@
             </fieldset>
 
             <div class="form-group" style="margin-bottom:15px;">
-                <label style="display:block;margin-bottom:5px;font-size:12px;">Vitesse Globale Limitée (km/h)</label>
+                <label for="rr-cfg-speed" style="display:block;margin-bottom:5px;font-size:12px;">Limite générale (km/h)</label>
                 <input type="number" min="0" id="rr-cfg-speed" value="0" style="padding:8px; border-radius:4px;">
             </div>
 
             <div class="form-group" style="margin-bottom:20px;">
-                <label style="display:block;margin-bottom:2px;font-size:12px;">Coef Pénalité Survitesse</label>
-                <div style="font-size:10px; color:var(--text-muted); margin-bottom:5px;">pén = km/h_en_trop × durée(s) × coef<br>ex : coef=1 → 4km/h pendant 30s = 120s</div>
+                <label for="rr-cfg-coef" style="display:block;margin-bottom:2px;font-size:12px;">Coefficient de survitesse</label>
+                <div style="font-size:10px; color:var(--text-muted); margin-bottom:5px;">Excès en km/h × durée en secondes × coefficient</div>
                 <input type="number" min="0" id="rr-cfg-coef" value="1" step="0.1" style="padding:8px; border-radius:4px;">
             </div>
 
@@ -753,23 +785,9 @@
                 <small>Avec une tolérance nulle en mode strict, seule l’heure exacte est dans la fenêtre.</small>
             </div>
 
-            <!-- Paramètres Précision Rally -->
-            <div id="rr-cfg-precision-box" style="display:none; border-top:1px solid var(--border); padding-top:15px; margin-top:15px;">
-                <div class="form-group" style="margin-bottom:20px;">
-                    <label style="display:block;margin-bottom:2px;font-size:12px; color:var(--accent);">📐 Largeur du Corridor / Tolérance (m)</label>
-                    <div style="font-size:10px; color:var(--text-muted); margin-bottom:5px;">Écart maximal autorisé par rapport à la trace GPX idéale.</div>
-                    <input type="number" min="0" id="rr-cfg-corridor-dist" value="20" style="padding:8px; border-radius:4px;">
-                </div>
-                <div class="form-group" style="margin-bottom:20px;">
-                    <label style="display:block;margin-bottom:2px;font-size:12px; color:var(--accent);">💰 Coef. Pénalité Hors-Piste</label>
-                    <div style="font-size:10px; color:var(--text-muted); margin-bottom:5px;">Pénalité par seconde passée hors corridor.<br>ex : 1.0 = 1s de pénalité / sec hors-piste</div>
-                    <input type="number" min="0" id="rr-cfg-corridor-coef" value="1" step="0.1" style="padding:8px; border-radius:4px;">
-                </div>
-            </div>
-
-            <div style="display:flex; justify-content:flex-end; gap:10px; margin-top:15px;">
-                <button type="button" class="btn" id="btn-close-rr-config" style="background:#2a3441; border:none; padding:8px 20px;">Annuler</button>
-                <button type="button" class="btn btn-accent" id="btn-save-rr-config" style="border:none; color:white; padding:8px 20px;">📊 Calculer le Classement</button>
+            <div class="rr-submit" style="display:flex; justify-content:flex-end; gap:10px; margin-top:15px;">
+                <button type="button" class="btn" id="btn-close-rr-config" style="background:#2a3441; border:none; padding:8px 20px;">Fermer</button>
+                <button type="button" class="btn btn-accent" id="btn-save-rr-config" style="border:none; color:white; padding:8px 20px;">Calculer</button>
             </div>
         </form>
     </div>
@@ -780,11 +798,11 @@
   <!-- ── Scripts (Consolidated & Cache-Busted) ─────────────────── -->
   <script crossorigin="anonymous" src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script crossorigin="anonymous" src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
-  <script src="js/geo.js?v=4.0-alpha.44"></script>
-  <script src="js/gpx.js?v=4.0-alpha.44"></script>
-  <script src="js/alerts.js?v=4.0-alpha.44"></script>
-  <script src="js/qrcode.min.js?v=4.0-alpha.44"></script>
-  <script src="js/telegram-client.js?v=4.0-alpha.44"></script>
+  <script src="js/geo.js?v=4.0-alpha.50"></script>
+  <script src="js/gpx.js?v=4.0-alpha.50"></script>
+  <script src="js/alerts.js?v=4.0-alpha.50"></script>
+  <script src="js/qrcode.min.js?v=4.0-alpha.50"></script>
+  <script src="js/telegram-client.js?v=4.0-alpha.50"></script>
   <dialog class="rc-panel" id="pilot-profile" aria-labelledby="profile-title">
     <div class="rc-row"><h2 id="profile-title">Fiche pilote</h2><form method="dialog" style="margin-left:auto"><button>Fermer</button></form></div>
     <div id="profile-telemetry"></div>
@@ -862,22 +880,22 @@
     <p id="li-error" role="alert"></p>
     <button id="li-apply">Copier</button>
   </dialog>
-  <script src="js/checks.js?v=4.0-alpha.44"></script>
-  <script src="js/rules.js?v=4.0-alpha.44"></script>
+  <script src="js/checks.js?v=4.0-alpha.50"></script>
+  <script src="js/rules.js?v=4.0-alpha.50"></script>
   <script src="js/live-import.js"></script>
   <script src="js/events.js"></script>
-  <script src="js/sport-log.js?v=4.0-alpha.44"></script>
+  <script src="js/sport-log.js?v=4.0-alpha.50"></script>
   <script src="js/simulator.js"></script>
-  <script src="js/storage.js?v=4.0-alpha.44"></script>
-  <script src="js/scoring.js?v=4.0-alpha.44"></script>
-  <script src="js/parser.js?v=4.0-alpha.44"></script>
-  <script src="js/mapCanvas.js?v=4.0-alpha.44"></script>
-  <script src="js/export.js?v=4.0-alpha.44"></script>
-  <script src="js/wizard.js?v=4.0-alpha.44"></script>
-  <script src="js/map.js?v=4.0-alpha.44"></script>
-  <script src="js/scoring-runner.js?v=4.0-alpha.44"></script>
-  <script src="js/rallyranking_bridge.js?v=4.0-alpha.44"></script>
-  <script src="js/secrets.js?v=4.0-alpha.44"></script>
+  <script src="js/storage.js?v=4.0-alpha.50"></script>
+  <script src="js/scoring.js?v=4.0-alpha.50"></script>
+  <script src="js/parser.js?v=4.0-alpha.50"></script>
+  <script src="js/mapCanvas.js?v=4.0-alpha.50"></script>
+  <script src="js/export.js?v=4.0-alpha.50"></script>
+  <script src="js/wizard.js?v=4.0-alpha.50"></script>
+  <script src="js/map.js?v=4.0-alpha.50"></script>
+  <script src="js/scoring-runner.js?v=4.0-alpha.50"></script>
+  <script src="js/rallyranking_bridge.js?v=4.0-alpha.50"></script>
+  <script src="js/secrets.js?v=4.0-alpha.50"></script>
   <dialog id="rc-manual" class="rc-panel" aria-labelledby="rc-manual-title">
     <div class="rc-row">
       <h2 id="rc-manual-title">Nouveau signalement</h2>
@@ -951,9 +969,9 @@
     </div>
     <div id="rc-cases"></div>
   </dialog>
-  <script src="js/race-control.js?v=4.0-alpha.44"></script>
-  <script src="js/app.js?v=4.0-alpha.44"></script>
-  <script src="js/offline.js?v=4.0-alpha.44"></script>
+  <script src="js/race-control.js?v=4.0-alpha.50"></script>
+  <script src="js/app.js?v=4.0-alpha.50"></script>
+  <script src="js/offline.js?v=4.0-alpha.50"></script>
 
   <!-- Clock update -->
   <script>

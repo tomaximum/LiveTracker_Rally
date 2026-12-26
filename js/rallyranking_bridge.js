@@ -13,7 +13,61 @@ document.addEventListener('DOMContentLoaded', () => {
     initRRBridge();
 });
 
+function updateRankingDesk() {
+    const {roadbook,pilots,engine,results,review=[]}=window.rrState;
+    const get=id=>document.getElementById(id);
+    get('rr-prepare').hidden=!!engine;
+    const hint=document.querySelector('#ranking-tbody td[colspan]');
+    if(!engine && hint && !window.ScoringRunner?.busy()) {
+        hint.textContent=!roadbook?'Aucun résultat. Importez le roadbook GPX pour commencer.':
+            !pilots.length?'Aucun résultat. Ajoutez les traces GPX des pilotes.':
+            'Aucun résultat. Choisissez le barème et lancez le calcul.';
+    }
+    get('rr-stats').hidden=!engine;
+    get('rr-filters').hidden=!results.length;
+    get('rr-road').querySelector('small').textContent=roadbook ?
+        roadbook.waypoints.length+' contrôles · Remplacer' : 'Importer un GPX';
+    get('rr-traces').querySelector('small').textContent=pilots.length ? pilots.length+' traces · Ajouter' : 'Ajouter des GPX';
+    get('rr-all').querySelector('strong').textContent=results.length;
+    get('rr-penalized').querySelector('strong').textContent=results.filter(hasRankingPenalty).length;
+    get('rr-excluded').querySelector('strong').textContent=review.length;
+    get('rr-excluded').disabled=!review.length;
+    get('rr-penalized').disabled=!results.some(hasRankingPenalty);
+    get('rr-all').disabled=!results.length;
+}
+
+function hasRankingPenalty(result) {
+    return result.totalPenalties>0 || result.timePenalty>0;
+}
+
 function initRRBridge() {
+    const get=id=>document.getElementById(id);
+    const jump=id=>{
+        const el=get(id);
+        el.scrollIntoView?.({block:'start'});
+        el.focus({preventScroll:true});
+    };
+    for(const [id,target] of [['rr-road','input-roadbook'],['rr-traces','input-pilots'],
+        ['rr-run','btn-calc-score'],['rr-recalculate','btn-calc-score'],['rr-show-all','rr-reset-filter']])
+        get(id).onclick=()=>get(target).click();
+    for(const id of ['dropzone-roadbook','dropzone-pilots']) get(id).onkeydown=e=>{
+        if(e.key==='Enter'||e.key===' ') { e.preventDefault(); get(id).click(); }
+    };
+    for(const id of ['rr-all','rr-penalized']) get(id).onclick=()=>{
+        get('rr-view').value='';
+        get('rr-find').value='';
+        get('rr-filter').value=id==='rr-all'?'all':'penalty';
+        get('rr-wp-missing').checked=false;
+        renderComparison();
+        jump('rr-find');
+    };
+    get('rr-excluded').onclick=()=>{
+        get('rr-review').open=true;
+        const summary=get('rr-review').querySelector('summary');
+        summary?.scrollIntoView?.({block:'start'});
+        summary?.focus();
+    };
+    updateRankingDesk();
     // Instantiate map if the container exists
     setTimeout(() => {
         if(document.getElementById('main-map') && !window.rrState.map) {
@@ -93,7 +147,11 @@ function initRRBridge() {
     document.getElementById('btn-calc-score').onclick = () => {
         const configModal = document.getElementById('rr-config-modal');
         document.body.classList.remove('sidebar-open');
-        if(configModal) configModal.classList.add('open');
+        if(configModal) {
+            configModal.classList.add('open');
+            configModal.querySelector('.modal-box').scrollTop=0;
+            get('close-rr-config').focus({preventScroll:true});
+        }
     };
 
     document.getElementById('btn-export-pdf').onclick = () => {
@@ -136,19 +194,41 @@ function initRRBridge() {
     const configCloseBtn = document.getElementById('btn-close-rr-config');
     const configSave = document.getElementById('btn-save-rr-config');
 
-    if(configClose) configClose.onclick = () => configModal.classList.remove('open');
-    if(configCloseBtn) configCloseBtn.onclick = () => configModal.classList.remove('open');
-    
-    // Toggle block Précision
-    const modeSelect = document.getElementById('rr-cfg-mode');
-    const precisionBox = document.getElementById('rr-cfg-precision-box');
-    if (modeSelect && precisionBox) {
-        modeSelect.onchange = () => {
-            precisionBox.style.display = (modeSelect.value === 'precision') ? 'block' : 'none';
-        };
-        // Trigger initial
-        precisionBox.style.display = (modeSelect.value === 'precision') ? 'block' : 'none';
+    function closeSettings() {
+        configModal.classList.remove('open');
+        const trigger=get(window.rrState.engine?'rr-recalculate':'rr-run');
+        trigger.focus({preventScroll:true});
     }
+    configClose.onclick=configCloseBtn.onclick=closeSettings;
+    document.addEventListener('keydown',e=>{
+        if(!configModal.classList.contains('open')) return;
+        if(e.key==='Escape') {
+            e.preventDefault();
+            configClose.click();
+        }
+        if(e.key==='Tab') {
+            const fields=[...configModal.querySelectorAll('button,input,select')]
+                .filter(f=>!f.disabled && f.getClientRects().length);
+            if(!configModal.contains(document.activeElement)) {
+                e.preventDefault();
+                fields[0]?.focus();
+            } else if(e.shiftKey && document.activeElement===fields[0]) {
+                e.preventDefault();
+                fields.at(-1)?.focus();
+            } else if(!e.shiftKey && document.activeElement===fields.at(-1)) {
+                e.preventDefault();
+                fields[0]?.focus();
+            }
+        }
+    });
+    const modeSelect=get('rr-cfg-mode');
+    function updateMode() {
+        get('rr-cfg-precision-box').style.display=modeSelect.value==='precision'?'block':'none';
+        get('rr-reference').hidden=modeSelect.value!=='regularity';
+        get('rr-cfg-maxtime').hidden=get('rr-cfg-source').value!=='manual';
+    }
+    modeSelect.onchange=get('rr-cfg-source').onchange=updateMode;
+    updateMode();
 
     if (configSave) {
         configSave.onclick = () => {
@@ -218,7 +298,7 @@ function initRRBridge() {
                     cp: getVal('rr-cfg-wp-cp', 3600)
                 }
             };
-            configModal.classList.remove('open');
+            closeSettings();
             calculateRRScoring();
         };
     }
@@ -363,10 +443,10 @@ function invalidateResults() {
 
 function clearRanking() {
     window.rrState.engine = null;
+    window.rrState.results = [];
     renderReview([]);
     window.SportLog?.reset();
     document.getElementById("current-mode-label").textContent="";
-    window.rrState.results = [];
     window.rrState.selectedCompetitors = [];
     window.rrState.map?.clearAllCompetitors();
     renderRRTable();
@@ -507,6 +587,7 @@ function refreshDetailExports() {
 
 function renderReview(items) {
     window.rrState.review=items;
+    updateRankingDesk();
     refreshDetailExports();
     const panel = document.getElementById('rr-review');
     if (!panel) return;
@@ -607,7 +688,7 @@ function filterRanking() {
     let visible=0;
     for(const [i,result] of results.entries()) {
         const matches=kind==='all' ||
-            (kind==='penalty' && (result.totalPenalties>0 || result.timePenalty>0)) ||
+            (kind==='penalty' && hasRankingPenalty(result)) ||
             (kind==='time' && result.timePenalty>0) ||
             result.penaltiesBox.some(p=>kind==='neutral' ? ['EARLY_CH','LATE_CH'].includes(p.type) : p.type===kind);
         rows[i].hidden=!matches || !normalize(result.name).includes(search) ||
@@ -616,7 +697,7 @@ function filterRanking() {
     }
     for(const entry of document.getElementById('rr-es-list').children)
         entry.hidden=rows[entry.dataset.row].hidden;
-    document.getElementById('rr-no-match').hidden=visible>0;
+    document.getElementById('rr-no-match').hidden=!results.length || visible>0;
     document.getElementById('rr-count').textContent=results.length ?
         visible+' / '+results.length+' · exports complets' : '';
 }
@@ -750,6 +831,7 @@ function renderRRTable() {
         cell.style.padding = '18px';
         tbody.replaceChildren(document.createElement('tr'));
         tbody.firstChild.append(cell);
+        updateRankingDesk();
         return;
     }
     tbody.innerHTML = '';
@@ -790,6 +872,7 @@ function renderRRTable() {
             </td>
         `;
         tr.querySelector('.comp-name').textContent = r.name;
+        tr.dataset.leader=String(r.rank===1);
         tr.querySelector('.rr-gap').textContent = gap;
 
         // Interaction Map highlight & Penalty Selection Toggle
@@ -816,6 +899,7 @@ function renderRRTable() {
 
         // Color Picker
         const colorPicker = tr.querySelector('.comp-color-picker');
+        colorPicker.setAttribute('aria-label','Couleur de '+r.name);
         colorPicker.addEventListener('input', (e) => {
             e.stopPropagation();
             const newColor = e.target.value;
@@ -917,6 +1001,8 @@ function renderRRTable() {
             const sections=document.getElementById('penalty-details-content').children;
             sections[window.rrState.selectedCompetitors.indexOf(r.name)]?.scrollIntoView?.({block:'start'});
         });
+        for(const [button,label] of [[btnPdf,'Fiche PDF'],[btnRename,'Renommer'],[btnDel,'Retirer']])
+            button.setAttribute('aria-label',label+' · '+r.name);
         actions.appendChild(details);
         actions.appendChild(btnPdf);
         actions.appendChild(btnRename);
