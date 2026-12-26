@@ -135,3 +135,8 @@
   #rr-config-form .form-group>select {width:100%;margin-bottom:6px}
   #rr-config-form button {white-space:normal;min-height:44px}
 }
+#offline-status {color:#ffd27b;font-weight:600}
+#offline-status[data-ready=true] {color:#64e5ac}
+#offline-banner {position:fixed;bottom:0;left:0;right:0;background:#ffca53;color:#181d25;text-align:center;padding:5px 8px;font:600 12px/1.35 system-ui;z-index:1550;pointer-events:none}
+.no-network .leaflet-container {background:#162433}
+.no-network .leaflet-tile-pane {visibility:hidden}

@@ -1,0 +1,71 @@
+'use strict';
+(()=>{
+    const status=document.getElementById('offline-status');
+    const banner=document.getElementById('offline-banner');
+    const sw=navigator.serviceWorker;
+    const retry=document.getElementById('offline-repair');
+    let check=0;
+    function display(text,ready=false) {
+        status.textContent=text;
+        status.dataset.ready=String(ready);
+    }
+    function network() {
+        banner.hidden=navigator.onLine!==false;
+        document.body.classList.toggle('no-network',!banner.hidden);
+        if(banner.hidden) {
+            for(const map of [window.rrState?.map?.map,typeof state==='object'?state.map:null])
+                map?.eachLayer(layer=>{if(layer instanceof L.TileLayer) layer.redraw();});
+        }
+    }
+    function verify(action) {
+        const repair=action===true;
+        if(!sw?.controller) return;
+        if(repair) {
+            retry.hidden=true;
+            display('Récupération des fichiers manquants…');
+        }
+        const id=++check;
+        const channel=new MessageChannel();
+        const timeout=setTimeout(()=>{
+            channel.port1.close();
+            if(id===check) display('Cache non vérifié. Restez connecté avant de fermer cette page.');
+            if(id===check) retry.hidden=false;
+        },repair?30000:5000);
+        channel.port1.onmessage=({data})=>{
+            clearTimeout(timeout);
+            channel.port1.close();
+            if(id!==check) return;
+            retry.hidden=true;
+            if(data?.complete && data.version===APP_VERSION) display('Prêt hors connexion · '+APP_VERSION,true);
+            else if(data?.newVersion || data?.version!==APP_VERSION)
+                display('Version différente. Fermez les onglets du rallye et rouvrez en ligne.');
+            else {
+                display('Cache incomplet. Rétablissez le réseau puis relancez la préparation.');
+                retry.hidden=false;
+            }
+        };
+        sw.controller.postMessage(repair?'rally-cache-repair':'rally-cache-status',[channel.port2]);
+    }
+    retry.onclick=()=>verify(true);
+    network();
+    window.addEventListener('offline',network);
+    window.addEventListener('online',()=>{network();verify();});
+    if(!sw) return display('Stockage hors connexion indisponible sur ce navigateur.');
+    sw.addEventListener('controllerchange',verify);
+    document.getElementById('event-open').addEventListener('click',verify);
+    document.getElementById('wiz-events').addEventListener('click',verify);
+    verify();
+    window.addEventListener('load',async()=>{
+        try {
+            const registration=await sw.register('./sw.js?v='+APP_VERSION,{updateViaCache:'none'});
+            const installing=registration.installing;
+            installing?.addEventListener('statechange',()=>{
+                if(installing.state==='redundant' && !sw.controller)
+                    display('Installation incomplète. Rechargez la page avec une connexion stable.');
+            });
+            sw.ready.then(verify);
+        } catch {
+            if(!sw.controller) display('Installation impossible. Vérifiez la connexion et rechargez la page.');
+        }
+    });
+})();

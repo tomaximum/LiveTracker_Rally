@@ -1,0 +1,109 @@
+"""Installation du service worker, coupure complète et réouverture sous un sous-chemin."""
+from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
+import mimetypes
+import os
+from pathlib import Path
+from threading import Thread
+from urllib.parse import urlparse
+from playwright.sync_api import sync_playwright,expect
+from browser import root,pdf
+
+class Site(BaseHTTPRequestHandler):
+    enabled=True
+    def log_message(self,*args):
+        pass
+    def do_GET(self):
+        path=urlparse(self.path).path
+        if not Site.enabled or not path.startswith('/rally/'):
+            return self.send_error(503)
+        relative=path[len('/rally/'):] or 'index.html'
+        file=(root/relative).resolve()
+        if (not file.is_relative_to(root) or relative=='js/secrets.js' or
+            not (relative in ('index.html','sw.js','manifest.json') or
+                 relative.startswith(('css/','js/'))) or not file.is_file()):
+            return self.send_error(404)
+        data=file.read_bytes()
+        self.send_response(200)
+        self.send_header('Content-type',mimetypes.guess_type(file)[0] or 'text/plain')
+        self.send_header('Cache-Control','no-store')
+        self.end_headers()
+        self.wfile.write(data)
+
+site=ThreadingHTTPServer(('127.0.0.1',0),Site)
+Thread(target=site.serve_forever,daemon=True).start()
+url=f'http://127.0.0.1:{site.server_port}/rally/'
+def fixtures(route):
+    req=urlparse(route.request.url)
+    if req.hostname=='127.0.0.1':
+        return route.continue_()
+    if not Site.enabled:
+        return route.abort()
+    if req.hostname=='unpkg.com':
+        file=root/'node_modules/leaflet/dist'/Path(req.path).name
+    elif req.hostname=='cdnjs.cloudflare.com':
+        file=pdf
+    else:
+        return route.abort()
+    if not file.is_file():
+        return route.abort()
+    route.fulfill(path=file,headers={'Access-Control-Allow-Origin':'*','Cache-Control':'no-store'})
+
+with sync_playwright() as pw:
+    browser=pw.chromium.launch(executable_path=os.getenv('CHROMIUM_BIN'))
+    ctx=browser.new_context()
+    ctx.route('**/*',fixtures)
+    page=ctx.new_page()
+    page.set_default_timeout(12000)
+    errors=[]
+    page.on('pageerror',lambda e: errors.append(str(e)))
+    page.on('dialog',lambda d:(errors.append(d.message),d.dismiss()))
+    page.goto(url)
+    find=page.locator
+    find('#wiz-events').click()
+    expect(find('#offline-status')).to_have_attribute('data-ready','true',timeout=15000)
+    cached=page.evaluate('''async()=> (await (await caches.open((await caches.keys())[0])).keys()).map(r=>r.url)''')
+    assert all(not any(s in u for s in ['secrets.js','telegram.org','tile.','?rally=']) for u in cached)
+    find('#sim-count').fill('6')
+    find('#sim-start').click()
+    page.wait_for_url('**/?rally=*')
+    expect(find('#dashboard-container')).to_be_visible()
+    Site.enabled=False
+    ctx.set_offline(True)
+    expect(find('#offline-banner')).to_be_visible()
+    page.reload()
+    expect(find('#offline-banner')).to_be_visible()
+    expect(find('#dashboard-container')).to_be_visible()
+    expect(find('#offline-status')).to_have_attribute('data-ready','true')
+    page.wait_for_function('()=>!!window.rrState.map')
+    find('#btn-calc-score').click()
+    find('#btn-save-rr-config').click()
+    expect(find('#ranking-tbody tr')).to_have_count(4)
+    find('#rc-time').press('End')
+    expect(find('#rc-readings')).to_contain_text('Fin de trace')
+    for kind in ['csv','pdf','fiches']:
+        with page.expect_download() as dl:
+            find('#btn-export-'+kind).click()
+        data=dl.value.path().read_bytes()
+        assert data.startswith(b'Rang,') if kind=='csv' else data.startswith(b'%PDF')
+    find('#event-open').click()
+    with page.expect_download() as archive:
+        find('#event-backup').click()
+    assert b'rally-control/1' in archive.value.path().read_bytes()
+    Site.enabled=True
+    ctx.set_offline(False)
+    expect(find('#offline-banner')).to_be_hidden()
+    # Une éviction partielle doit retirer l'indication de disponibilité.
+    page.keyboard.press('Escape')
+    page.evaluate('''async()=> {
+        const cache=await caches.open((await caches.keys())[0]);
+        await cache.delete(new URL('js/scoring.js',location.href));
+    }''')
+    find('#event-open').click()
+    expect(find('#offline-status')).to_have_attribute('data-ready','false')
+    find('#offline-repair').click()
+    expect(find('#offline-status')).to_have_attribute('data-ready','true')
+    assert page.evaluate('''async()=>!!(await caches.match(new URL('js/scoring.js',location.href)))''')
+    assert not errors,errors
+    print('Cache, reprise hors ligne, calcul, replay, PDF, CSV, archive et reconnexion OK',len(cached))
+    browser.close()
+site.shutdown()
