@@ -66,14 +66,104 @@ window.RallyChecks = (() => {
             }
             list.append(row);
         }
-        get('gpx-report').onclick=()=>{
-            const a=document.createElement('a');
-            a.download='controle-gpx.txt';
-            a.href=URL.createObjectURL(new Blob([lines.join('\n')],{type:'text/plain;charset=utf-8'}));
-            a.click();
-            setTimeout(()=>URL.revokeObjectURL(a.href),30000);
-        };
+        get('gpx-report').onclick=()=>download('controle-gpx.txt',lines.join('\n'),'text/plain;charset=utf-8');
+        get('traces-open').hidden=!pilots.length;
     }
+    function download(filename,data,type) {
+        const a=document.createElement('a');
+        a.download=filename;
+        a.href=URL.createObjectURL(new Blob([data],{type}));
+        a.click();
+        setTimeout(()=>URL.revokeObjectURL(a.href),30000);
+    }
+
+    function inventory() {
+        const dialog=get('traces-dialog');
+        const search=get('traces-query');
+        const filter=get('traces-filter');
+        const list=get('traces-list');
+        const normalize=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase();
+        const stamp=t=>new Date(t).toISOString().slice(0,19).replace('T',' ');
+        const action=(label,fn)=>{
+            const button=document.createElement('button');
+            button.type='button';
+            button.textContent=label;
+            button.onclick=fn;
+            return button;
+        };
+        let previous, flagged;
+        function render() {
+            const rr=window.rrState;
+            const query=normalize(search.value);
+            const ranked=new Map(rr.results.map(r=>[r.name,r.rank]));
+            if (previous!==rr.pilots) {
+                previous=rr.pilots;
+                flagged=new Map();
+                for (const issue of inspect(rr.pilots,Number(get('rr-cfg-gap').value))) {
+                    if (!flagged.has(issue.name)) flagged.set(issue.name,[]);
+                    flagged.get(issue.name).push(issue);
+                }
+            }
+            list.replaceChildren();
+            for (const pilot of rr.pilots) {
+                const {name,trackPoints:points,liveId,_xml}=pilot.gpx;
+                const outside=!!rr.engine && !ranked.has(name);
+                if (!normalize(name).includes(query) ||
+                    (filter.value==='flag' && !flagged.has(name)) ||
+                    (filter.value==='out' && !outside) ||
+                    (filter.value==='live' && !liveId)) continue;
+                const row=document.createElement('article');
+                const heading=document.createElement('strong');
+                heading.textContent=name;
+                const status=document.createElement('div');
+                status.textContent=(liveId?'Copie du direct':'Fichier GPX')+' · '+points.length+' pts · '+
+                    (outside?'Hors classement':rr.engine?'Rang '+ranked.get(name):'À calculer');
+                const interval=document.createElement('div');
+                interval.textContent=stamp(points[0].time)+' → '+stamp(points.at(-1).time)+' UTC';
+                row.append(heading,status,interval);
+                for (const issue of flagged.get(name) || []) {
+                    const warning=document.createElement('small');
+                    warning.textContent=issue.message;
+                    row.append(warning);
+                }
+                const controls=document.createElement('div');
+                controls.className='rc-row';
+                const replay=action('Revoir',()=>{
+                    dialog.close();
+                    document.body.classList.remove('sidebar-open');
+                    const point=flagged.get(name)?.find(i=>i.point!==points[0])?.point || points[0];
+                    window.RaceControl.inspect(name,point.time,'Trace pilote',get('traces-open'));
+                    rr.map?.map.setView([point.lat,point.lon],15,{animate:false});
+                });
+                const save=action('Exporter GPX',()=>download(name.replace(/[\\/:*?"<>|]/g,'_')+'.gpx',_xml,'application/gpx+xml'));
+                save.disabled=!_xml;
+                const remove=action('Retirer',()=>{
+                    if (window.RallyEvents?.pending.size) return alert('Attendez la fin de l’import.');
+                    if (!rr.pilots.includes(pilot)) return render();
+                    if (!confirm('Retirer « '+name+' » du classement et effacer les résultats affichés ? Le journal et le suivi direct seront conservés.')) return;
+                    rr.pilots=rr.pilots.filter(p=>p!==pilot);
+                    invalidateResults();
+                    get('status-pilots').textContent=rr.pilots.length+' trace(s) · Recalculer le classement';
+                    get('gpx-batch').hidden=true;
+                    render();
+                    if (!rr.pilots.length) dialog.close();
+                    else search.focus();
+                });
+                controls.append(replay,save,remove);
+                row.append(controls);
+                list.append(row);
+            }
+            get('traces-count').textContent=list.childElementCount+' / '+rr.pilots.length+' traces';
+        }
+        search.value='';
+        filter.value='all';
+        search.oninput=filter.onchange=render;
+        dialog.onclose=()=>{dialog.onclose=null; list.replaceChildren(); search.oninput=filter.onchange=null;};
+        render();
+        dialog.showModal();
+        search.focus();
+    }
+    get('traces-open')?.addEventListener('click',inventory);
     document.getElementById('rr-cfg-gap')?.addEventListener('change',refresh);
     return {refresh,inspect};
 })();

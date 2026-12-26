@@ -33,7 +33,7 @@ def exercise(browser,folder,width,count,ranked):
     page.route("**/*",serve)
     errors=[]
     page.on("pageerror",lambda e: errors.append(str(e)))
-    page.on("dialog",lambda d:(errors.append(d.message),d.dismiss()))
+    page.on("dialog",lambda d:d.accept() if d.message.startswith('Retirer « Copie »') else (errors.append(d.message),d.dismiss()))
     page.goto("https://rally.test/")
     select = page.locator
     select("#wiz-events").click()
@@ -67,6 +67,13 @@ def exercise(browser,folder,width,count,ranked):
     assert penalties["dss"]==0 and penalties["ass"]==3600 and penalties["wpp"]==75
     assert penalties["dn"]==penalties["default"] and penalties["fz"]==penalties["dz"]
     assert page.evaluate("document.body.scrollWidth <= innerWidth")
+    sidebar()
+    select('#traces-open').click()
+    select('#traces-filter').select_option('out')
+    expect(select('#traces-list article')).to_have_count(count-ranked)
+    select('#traces-dialog form button').click()
+    if width<720:
+        select('#sidebar-overlay').click(position={'x':380,'y':200})
     select("#sport-log > summary").click()
     expect(select("#sport-list > details")).to_have_count(1)
     select("#sport-author").fill("PC test")
@@ -91,7 +98,7 @@ def exercise(browser,folder,width,count,ranked):
     page=browser.new_page(viewport={"width":width,"height":844},service_workers="block")
     page.route("**/*",serve)
     page.on("pageerror",lambda e: errors.append(str(e)))
-    page.on("dialog",lambda d:(errors.append(d.message),d.dismiss()))
+    page.on("dialog",lambda d:d.accept() if d.message.startswith('Retirer « Copie »') else (errors.append(d.message),d.dismiss()))
     page.goto("https://rally.test/?rally=missing")
     select=page.locator
     expect(select("#event-header")).to_contain_text("Rallye absent")
@@ -208,6 +215,27 @@ def exercise(browser,folder,width,count,ranked):
     assert page.evaluate("rrState.pilots.filter(p=>['Lot0','Lot1'].includes(p.gpx.name)).map(p=>p.gpx.trackPoints[0].lon)")==[4,.01]
     assert page.evaluate("rrState.pilots.filter(p=>p.gpx.liveId).length")==1
     assert page.evaluate("document.body.scrollWidth <= innerWidth")
+    sidebar()
+    select('#traces-open').click()
+    select('#traces-filter').select_option('live')
+    expect(select('#traces-list article')).to_have_count(1)
+    select('#traces-filter').select_option('flag')
+    select('#traces-query').fill('cOPie')
+    expect(select('#traces-list article')).to_have_count(0)  # Lot0 a été remplacé
+    select('#traces-filter').select_option('all')
+    expect(select('#traces-list article')).to_have_count(1)
+    assert select('#traces-dialog').evaluate("el=>el.scrollWidth<=el.clientWidth")
+    with page.expect_download() as source:
+        select('#traces-list button').nth(1).click()
+    assert source.value.path().read_bytes()==gpx('Copie',0)['buffer']
+    select('#traces-list button').last.click()
+    expect(select('#traces-list article')).to_have_count(0)
+    select('#traces-dialog form button').click()
+    page.evaluate('RallyEvents.save()')
+    page.reload()
+    page.wait_for_function('()=>rrState.pilots.length>0')
+    assert page.evaluate('rrState.pilots.length')==count*2+1
+    assert page.evaluate("state.participants.has('local-7')")
     bad=(root/"tests/v4/reference.gpx").read_text().replace('<o:fz clear="15"/>','')
     select('#input-roadbook').set_input_files(dict(name="incomplet.gpx",mimeType="application/gpx+xml",buffer=bad.encode()))
     finish()

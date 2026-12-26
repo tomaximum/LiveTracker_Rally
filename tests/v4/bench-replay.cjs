@@ -22,3 +22,14 @@ for(let tick=0;tick<1000;tick++){
 }
 console.log({positions:count*size,reads,ms:Math.round(performance.now()-start),
     heapMiB:Math.round(process.memoryUsage().heapUsed/1048576)});
+
+// Mesure isolée du contrôle en mémoire, sans parser XML ni dessiner la carte.
+env.document.getElementById=()=>null;
+vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../../js/checks.js'),'utf8'),env);
+const entries=pilots.map((trackPoints,n)=>({gpx:{name:String(n),trackPoints}}));
+entries.push({gpx:{name:'copie',trackPoints:pilots[0].slice()}});
+const checkStart=performance.now();
+const problems=env.window.RallyChecks.inspect(entries,2);
+assert.equal(problems.length,1);
+assert.equal(problems[0].name,'copie');
+console.log({checks:entries.length,duplicates:problems.length,ms:Math.round(performance.now()-checkStart)});

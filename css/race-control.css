@@ -183,3 +183,16 @@
 #gpx-choices{max-height:44dvh;overflow:auto;margin-bottom:12px}
 #gpx-choices label{padding:10px 0;border-top:1px solid #303d50;overflow-wrap:anywhere}
 #gpx-choices input{flex:none;width:20px;height:20px;accent-color:#ffca53}
+#traces-open[hidden]{display:none}
+#traces-open{margin-top:10px;width:100%;justify-content:center}
+#traces-dialog{margin:auto;width:min(640px,94vw);max-height:92dvh;overflow:auto}
+#traces-dialog::backdrop{background:#020811ce}
+#traces-dialog form{justify-content:space-between;margin-bottom:12px}
+#traces-dialog :is(input,select){min-width:0;flex:1 1 175px}
+#traces-count{margin:8px 0;color:#a6bad2}
+#traces-list{max-height:55dvh;overflow:auto;overscroll-behavior:contain}
+#traces-list article{padding:12px 0;border-top:1px solid #303d50;font-size:13px;color:#c0ccda;overflow-wrap:anywhere}
+#traces-list strong{color:white;font-size:15px}
+#traces-list small{display:block}
+#traces-list .rc-row{margin-top:8px}
+#traces-list button:last-child{color:#fda4af}

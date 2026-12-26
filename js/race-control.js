@@ -44,8 +44,9 @@ window.RaceControl = (() => {
             new Date(at).toISOString().slice(0,10)+' · '+time(at)+' UTC';
         const map=window.rrState.map?.map;
         if (!layer && map) layer=L.layerGroup().addTo(map);
+        const maxGap=window.rrState.engine?.config.maxGapSeconds ?? Number(byId('rr-cfg-gap')?.value || 0);
         for (const row of rows) {
-            const hit=sample(row.points,at+row.offset,window.rrState.engine?.config.maxGapSeconds);
+            const hit=sample(row.points,at+row.offset,maxGap);
             const missing=!hit || hit.gap;
             row.status.textContent=!hit?'Avant départ':hit.gap?'Rupture GPS':hit.finished?'Fin de trace':
                 'Relevé de '+time(hit.p.time)+' UTC · âge '+Math.floor(hit.age/1000)+' s';
