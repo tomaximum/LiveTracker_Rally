@@ -53,6 +53,8 @@ window.SportLog=(()=>{
             if(x!==y) changes.push(label+' · '+(x??'—')+' → '+(y??'—'));
         }
         add('Mode',modeOf(a),modeOf(b));
+        const windowName=e=>e.settings.timeWindow==='strict'?'Stricte':'Historique';
+        add('Fenêtre de sortie',windowName(a),windowName(b));
         add('Roadbook',a.roadbook,b.roadbook);
         add('Version',a.version,b.version);
         for(const [key,label] of Object.entries(labels)) add(label,a.settings[key],b.settings[key]);

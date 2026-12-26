@@ -192,6 +192,7 @@ function initRRBridge() {
                 speedLimit: getVal('rr-cfg-speed', 0),
                 speedGracePeriod: 10,
                 speedCoef: Number(document.getElementById('rr-cfg-coef').value || 1),
+                timeWindow: document.getElementById('rr-cfg-window').value,
                 earlyNeutralRate: getVal('rr-cfg-early-coef', 5),
                 lateNeutralGrace: getVal('rr-cfg-late-grace', 60),
                 corridorTolerance: getVal('rr-cfg-corridor-dist', 20),

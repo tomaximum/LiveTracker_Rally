@@ -15,6 +15,32 @@ class ScoringEngine {
         return this.config.wptPenalties.default ?? 900;
     }
 
+    timeControlPenalty(start, exit, time) {
+        const transfer = start.end === 'ft';
+        const minutes = transfer ? start.wp.timecontrol : start.wp.neutralization ?? start.wp.timecontrol;
+        if (!(minutes > 0)) return null;
+        const actual = time - start.time;
+        const target = Math.round(minutes * 60000);
+        const grace = Math.round((this.config.lateNeutralGrace ?? 60) * 1000);
+        const strict = this.config.timeWindow === 'strict';
+        const early = actual < target;
+        const rate = early ? this.config.earlyNeutralRate ?? 5 : 1;
+        if (!rate || actual === target) return null;
+        const delta = early ? target - actual : actual - target - grace;
+        if (delta < 0) return null;
+        // La première seconde de retard commence à la borne exclue.
+        let seconds = Math.round(delta / 1000);
+        if (strict) seconds = early || !grace ? Math.ceil(delta / 1000) : Math.floor(delta / 1000) + 1;
+        if (!seconds) return null;
+        const zone = transfer ? 'transfert' : 'neutralisation';
+        const direction = early ? 'avance' : 'retard';
+        return {
+            type: early ? 'EARLY_CH' : 'LATE_CH', waypoint:exit, time,
+            desc: `Sortie de ${zone} en ${direction} · ${actual/1000} s pour ${target/1000} s (tolérance ${grace/1000} s) · ${seconds} s × ${rate}`,
+            cost: seconds * rate
+        };
+    }
+
     // Règlement provisoire : refuser les instants ambigus sans réordonner la trace.
     static validateTracks(tracks) {
         if (!Array.isArray(tracks) || tracks.length < 2) {
@@ -126,7 +152,7 @@ class ScoringEngine {
         
         let inNeutral = false;
         let neutralStartPt = null;
-        let neutralWpt = null;
+
 
         const corridorTol=this.config.corridorTolerance ?? 20;
         const corridorCoef=this.config.corridorCoef ?? 1;
@@ -236,29 +262,8 @@ class ScoringEngine {
                     if (inNeutral && roles.has(neutralStartPt.end)) {
                         const durS = (time - neutralStartPt.time) / 1000;
                         if (inSpecial) stageNeutral += durS;
-                        let allowedMins = neutralStartPt.end === 'fn'
-                            ? neutralWpt.neutralization ?? neutralWpt.timecontrol
-                            : neutralWpt.timecontrol;
-                        if (allowedMins) {
-                            let allowedS = allowedMins * 60;
-                            let lateGrace = (this.config.lateNeutralGrace !== undefined) ? this.config.lateNeutralGrace : 60;
-                            let late = durS - (allowedS + lateGrace);
-                            let early = allowedS - durS;
-                            let earlyRate = (this.config.earlyNeutralRate !== undefined) ? this.config.earlyNeutralRate : 5;
-                            if (early > 0 && earlyRate > 0) {
-                                result.penaltiesBox.push({
-                                    type: 'EARLY_CH', waypoint:w, time,
-                                    desc: `Sortie de neutralisation en avance (${Math.round(early)}s)`,
-                                    cost: Math.round(early) * earlyRate
-                                });
-                            } else if (late > 0) {
-                                result.penaltiesBox.push({
-                                    type: 'LATE_CH', waypoint:w, time,
-                                    desc: `Sortie de neutralisation en retard (+${Math.round(late)}s au-delà de la tolérance)`,
-                                    cost: Math.round(late)
-                                });
-                            }
-                        }
+                        const penalty = this.timeControlPenalty(neutralStartPt,w,time);
+                        if (penalty) result.penaltiesBox.push(penalty);
                     } else result.review.push('Fin de zone horaire sans début correspondant');
                     inNeutral = false;
                     neutralLimit = null;
@@ -275,6 +280,11 @@ class ScoringEngine {
                     neutralLimit = null;
                 }
                 if (roles.has('dss')) {
+                    if (inNeutral) {
+                        result.review.push('Zone horaire ouverte avant le départ');
+                        inNeutral = false;
+                        neutralLimit = null;
+                    }
                     if (inSpecial) result.review.push('DSS avant fermeture de la spéciale');
                     inSpecial = true;
                     stageNeutral = 0;
@@ -285,8 +295,7 @@ class ScoringEngine {
                 if (roles.has('dn') || roles.has('dt')) {
                     if (inNeutral) result.review.push('Zone horaire déjà ouverte');
                     inNeutral = true;
-                    neutralStartPt = {time, end:roles.has('dn') ? 'fn' : 'ft'};
-                    neutralWpt = w;
+                    neutralStartPt = {time, wp:w, end:roles.has('dn') ? 'fn' : 'ft'};
                     neutralLimit = w.speedLimit || null;
                 }
 

@@ -110,6 +110,7 @@ with sync_playwright() as pw:
     }''')
     find('#btn-calc-score').click()
     find('#rr-cfg-wp-wpm').fill('432')
+    find('#rr-cfg-window').select_option('strict')
     find('#btn-save-rr-config').click()
     expect(find('#rr-job-status')).to_contain_text('1 / 6')
     assert page.evaluate('async()=>!(await RallyEvents.sportRecords()).length && !rrState.results.length')
@@ -132,6 +133,8 @@ with sync_playwright() as pw:
     expect(find('#ranking-tbody tr')).to_have_count(4)
     expect(find('#rr-recovery')).to_be_hidden()
     assert page.evaluate('rrState.engine.config.wptPenalties.wpm')==432
+    assert page.evaluate('rrState.engine.config.timeWindow')=='strict'
+    assert page.evaluate('async()=>(await RallyEvents.sportRecords())[0].settings.timeWindow')=='strict'
     assert page.evaluate('async()=>(await RallyEvents.sportRecords()).length')==1
     page.evaluate('()=>{window.sendToDev=window.savedSender}')
     expect(find('#rr-job')).to_have_attribute('data-method','worker')

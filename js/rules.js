@@ -1,19 +1,20 @@
 'use strict';
 // Liste fermée des champs transférables. Aucun nom, identifiant ni GPX.
 window.RallyRules=(()=>{
-    const keys=['mode','source','maxtime','gap','speed','coef','early-coef','late-grace',
+    const keys=['mode','source','maxtime','gap','speed','coef','early-coef','late-grace','window',
         'corridor-dist','corridor-coef',...['def','wpm','wpe','wpv','wps','wpn','wpc','wpp',
         'ass','dss','dz','fz','dn','fn','dt','ft','cp'].map(k=>'wp-'+k)];
     const inherited=new Set(['wp-wpp','wp-dss','wp-fz','wp-dn','wp-fn','wp-dt','wp-ft']);
-    const header='RallyControl-Reglement/1';
+    const header='RallyControl-Reglement/2';
     const field=key=>document.getElementById('rr-cfg-'+key);
     const get=id=>document.getElementById('rules-'+id);
     function validate(key,value) {
         if(inherited.has(key) && value==='auto') return '';
+        if(key==='window' && ['legacy','strict'].includes(value)) return value;
         if(key==='mode' && ['time','precision','regularity'].includes(value)) return value;
         if(key==='source' && ['manual','track'].includes(value)) return value;
         if(key==='maxtime' && /^\d{1,3}:[0-5]\d:[0-5]\d$/.test(value) && /[1-9]/.test(value)) return value;
-        if(!['mode','source','maxtime'].includes(key)) {
+        if(!['mode','source','maxtime','window'].includes(key)) {
             const decimal=key==='coef' || key==='corridor-coef';
             if((decimal?/^\d+(\.\d)?$/:/^\d+$/).test(value) && Number.isSafeInteger(Number(value)*10)) return value;
         }
@@ -21,8 +22,10 @@ window.RallyRules=(()=>{
     }
     function parse(text) {
         const lines=text.replace(/^\uFEFF/,'').split(/\r?\n/).map(s=>s.trim()).filter(s=>s&&!s.startsWith('#'));
-        if(lines.shift()!==header) throw Error('Version de règlement non reconnue.');
-        const rules={};
+        const version=lines.shift();
+        const legacy=version==='RallyControl-Reglement/1';
+        if(!legacy && version!==header) throw Error('Version de règlement non reconnue.');
+        const rules=legacy?{window:'legacy'}:{};
         for(const line of lines) {
             const [key,value,...extra]=line.split('=').map(s=>s.trim());
             if(!keys.includes(key)||value===undefined||extra.length) throw Error('Ligne inconnue : '+line);
@@ -37,6 +40,7 @@ window.RallyRules=(()=>{
         const lines=[header,'# Durées et pénalités en secondes, vitesse en km/h, distance en mètres.',
             '# Modes possibles : time (scratch), regularity, precision. Source : manual ou track.',
             '# maxtime au format HH:MM:SS. gap et speed à 0 désactivent leur seuil.',
+            '# window = legacy (arrondi historique) ou strict (fin de fenêtre exclue).',
             '# auto reprend le défaut, sauf DSS qui reprend ASS et FZ qui reprend DZ.',
             '# Coefficients décimaux avec un point, exemple 1.5.'];
         for(const key of keys) {
@@ -70,11 +74,12 @@ window.RallyRules=(()=>{
                 const li=document.createElement('li');
                 const labels={mode:'Classement',source:'Référence',maxtime:'Temps saisi',
                     gap:'Coupure GPS (s)',speed:'Limite (km/h)',coef:'Coefficient vitesse',
-                    'early-coef':'Avance','late-grace':'Tolérance retard (s)',
+                    window:'Fenêtre de sortie','early-coef':'Avance','late-grace':'Tolérance retard (s)',
                     'corridor-dist':'Couloir (m)','corridor-coef':'Coefficient hors piste',
                     'wp-def':'Pénalité par défaut','wp-cp':'Checkpoint'};
                 const label=labels[key] || key.slice(3).toUpperCase();
-                li.textContent=label+' · '+(field(key).value || 'auto')+' → '+(rules[key] || 'auto');
+                const display=v=>key==='window'?(v==='strict'?'Stricte':'Historique'):(v||'auto');
+                li.textContent=label+' · '+display(field(key).value)+' → '+display(rules[key]);
                 list.append(li);
             }
             status.textContent=changes.length?changes.length+' modification(s) à vérifier.':'Règlement identique.';

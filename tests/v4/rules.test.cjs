@@ -31,3 +31,17 @@ test('Refus intégral des barèmes partiels, incohérents, inconnus ou en double
         assert.throws(()=>rules.preview(bad));
     assert.equal(get('wp-def').value,'900');
 });
+
+test('Le règlement v1 reprend le calcul historique et la v2 exige un choix explicite',t=>{
+    const {rules,get}=setup(t);
+    get('window').value='strict';
+    const current=rules.serialize();
+    assert.equal(rules.parse(current).window,'strict');
+    const incomplete=current.replace('window = strict\n','');
+    assert.throws(()=>rules.parse(incomplete),/Champs absents/);
+    const old=incomplete.replace('Reglement/2','Reglement/1');
+    assert.equal(rules.parse(old).window,'legacy');
+    assert.equal(rules.preview(old).changes.join(','),'window');
+    assert.throws(()=>rules.parse(old+'window = strict'));
+    assert.throws(()=>rules.parse(current.replace('window = strict','window = 1')));
+});

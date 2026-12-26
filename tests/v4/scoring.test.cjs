@@ -25,12 +25,12 @@ test('Conserver les trous de temps pour le diagnostic pilote',()=>{
     assert.equal(GPXParser.extractTrackPoints(xml).length,2);
     assert.throws(()=>score(GPXParser.extractTrackPoints(xml,true)),/point 2/);
 });
-function run(duration, earlyNeutralRate=5) {
+function run(duration, earlyNeutralRate=5, config={}) {
     const waypoints=['dss','dn','fn','ass'].map((type,i)=>({
         ...point(i*100,0),type,clear:5,neutralization:10
     }));
     const tracks=[point(-10,0),point(0,1),point(100,11),point(190,10+duration),point(200,11+duration),point(300,21+duration)];
-    return new ScoringEngine({waypoints},{mode:'scratch',earlyNeutralRate,lateNeutralGrace:60}).calculateCompetitor({tracks});
+    return new ScoringEngine({waypoints},{mode:'scratch',earlyNeutralRate,lateNeutralGrace:60,...config}).calculateCompetitor({tracks});
 }
 for(const [duration,rate,cost] of [[599,5,5],[599,0,0],[600,5,0],[659,5,0],[661,5,1],[661,0,1]]) {
     test('DN/FN '+duration+' s, avance x'+rate,()=>{
@@ -241,4 +241,38 @@ test('Coupures multiples, seuil strict et nouvelle section GPX au même point',(
     assert.equal(r.firstGap.before,110000);
     assert.equal(r.review.filter(s=>s.includes('Rupture')).length,3);
     assert.equal(r.stages.length,0);
+});
+
+for(const [duration,cost] of [[598.999,10],[599.999,5],[600,0],[659.999,0],[660,1],[660.999,1],[661,2]]) {
+    test('Fenêtre stricte DN/FN · '+duration+' s',()=>{
+        const r=run(duration,5,{timeWindow:'strict'});
+        assert.equal(r.totalPenalties,cost);
+        assert.equal(r.penaltiesBox.length,cost?1:0);
+        assert.ok(Math.abs(r.netTime-20)<1e-8);
+        assert.equal(r.review.length,0);
+    });
+}
+test('Historique sans pénalité fantôme et tolérance stricte nulle',()=>{
+    for(const duration of [599.999,660,660.001]) assert.equal(run(duration).penaltiesBox.length,0);
+    for(const [duration,cost] of [[599.999,5],[600,0],[600.001,1],[601,1],[601.001,2]])
+        assert.equal(run(duration,5,{timeWindow:'strict',lateNeutralGrace:0}).totalPenalties,cost);
+    assert.equal(run(599.999,0,{timeWindow:'strict'}).totalPenalties,0);
+});
+test('Transfert DT/FT · durée allowed indépendante de la valeur de neutralisation',()=>{
+    const waypoints=['dss','dt','ft','ass'].map((type,i)=>({
+        ...point(i*100,0),type,clear:5,neutralization:10,timecontrol:1
+    }));
+    const tracks=[point(-10,0),point(0,1),point(100,11),point(190,130),point(200,131),point(300,141)];
+    const r=new ScoringEngine({waypoints},{mode:'regularity',maxTimeSeconds:18,timeWindow:'strict'})
+        .calculateCompetitor({tracks});
+    assert.equal(r.netTime,20);
+    assert.equal(r.score,3);
+    assert.match(r.penaltiesBox[0].desc,/transfert/);
+    assert.equal(r.penaltiesBox[0].type,'LATE_CH');
+});
+test('Une zone ouverte avant DSS ne peut rendre le temps net négatif',()=>{
+    const r=simulate('dn dss fn ass',[[0,0],[100,100],[200,110],[300,120]]);
+    assert.ok(r.review.some(s=>s.includes('avant le départ')));
+    assert.equal(r.neutralizedTime,0);
+    assert.equal(r.netTime,r.grossTime);
 });

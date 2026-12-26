@@ -47,8 +47,10 @@ test('Démarrage dans l’ordre HTML puis chargement d’une simulation complèt
     find('rr-cfg-mode').value='regularity';
     find('rr-cfg-maxtime').value='00:00:15';
     find('rr-cfg-coef').value='0';
+    find('rr-cfg-window').value='strict';
     save();
     assert.equal(rr.engine.config.speedCoef,0);
+    assert.equal(rr.engine.config.timeWindow,'strict');
     assert.equal(rr.engine.config.maxTimeSeconds,15);
     assert.equal(rr.results[0].score,Math.max(0,rr.results[0].netTime-15)+rr.results[0].totalPenalties);
     assert.equal(w.document.querySelectorAll('#ranking-tbody tr:first-child td').length,9);
