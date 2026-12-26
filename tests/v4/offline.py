@@ -119,6 +119,24 @@ with sync_playwright() as pw:
     assert int(gap['Point après'])==int(gap['Point avant'])+1
     assert 'segment GPX' in gap['Motif'] and gap['Avant UTC']<gap['Après UTC']
     assert float(gap['Durée (s)'].replace(',','.'))>0
+    find('#btn-calc-score').click()
+    find('#rr-cfg-wp-wpe').fill('123')
+    find('#btn-save-rr-config').click()
+    find('#sport-log > summary').click()
+    find('#sport-compare > summary').click()
+    expect(find('#sport-settings')).to_contain_text('WPE (s) · 900 → 123')
+    expect(find('#sport-diff')).to_contain_text('SIM 004')
+    expect(find('#sport-diff')).to_contain_text('Écart de score -777 s')
+    with page.expect_download() as dl:
+        find('#sport-csv').click()
+    with dl.value.path().open(encoding='utf-8-sig',newline='') as f:
+        comparison=list(csv.DictReader(f,delimiter=';'))
+    assert len(comparison)==6
+    changed=next(r for r in comparison if 'SIM 004' in r['Concurrent'])
+    assert changed['Écart score B − A (s)']=='-777'
+    invalid=next(r for r in comparison if 'SIM 005' in r['Concurrent'])
+    assert invalid['Statut B']=='Hors classement' and not invalid['Score (s) B']
+    assert not invalid['Écart score B − A (s)']
     find('#event-open').click()
     with page.expect_download() as archive:
         find('#event-backup').click()

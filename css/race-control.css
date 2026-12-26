@@ -312,3 +312,16 @@
 #rr-review button:disabled{opacity:.5}
 #rr-review label{font-size:13px}
 @media(max-width:720px){#rr-review button,#rr-review select{width:100%;min-height:44px}}
+#sport-compare{background:#172335;border:1px solid #3c5169;border-radius:8px;padding:12px;margin:12px 0}
+#sport-compare[hidden]{display:none}
+#sport-compare .rc-row{margin:12px 0}
+#sport-compare select{min-width:0;flex:1}
+#sport-compare label{min-width:0;flex:1 1 270px}
+#sport-compare output{display:block;color:#ffda83;margin:8px 0}
+#sport-settings{color:#c6d9eb}
+#sport-diff{max-height:48vh;overflow:auto}
+#sport-diff article{border-top:1px solid #384b61;padding:10px 0;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+#sport-diff article>div{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:4px 12px}
+#sport-diff span{color:#b4c7db;font-size:13px}
+#sport-diff strong{display:block;color:#ffda83}
+#sport-log summary{overflow-wrap:anywhere}

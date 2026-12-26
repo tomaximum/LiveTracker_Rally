@@ -126,6 +126,25 @@ test('Démarrage dans l’ordre HTML puis chargement d’une simulation complèt
     assert.equal(records.filter(e=>e.review.length).length,1);
     assert.equal(records[0].rows.length,2);
     assert.equal(find('sport-list').children.length,5);
+    const from=find('sport-from'),to=find('sport-to');
+    assert.equal(from.selectedIndex,3);
+    assert.equal(to.selectedIndex,4);
+    const change=()=>from.dispatchEvent(new w.Event('change'));
+    change();
+    assert.match(find('sport-diff').textContent,/Hors classement → Classé/);
+    assert.match(find('sport-diff').textContent,/Rupture GPS/);
+    from.selectedIndex=1;
+    change();
+    assert.match(find('sport-settings').textContent,/Référence .*15 → 60/);
+    assert.match(find('sport-diff').textContent,/Écart de score -45 s/);
+    from.selectedIndex=4;
+    change();
+    assert.ok(find('sport-csv').disabled);
+    assert.equal(find('sport-diff').children.length,0);
+    from.selectedIndex=0;
+    change();
+    assert.match(find('sport-settings').textContent,/sans calcul d’écart/);
+    assert.equal(find('sport-diff').querySelectorAll('strong').length,0);
     find('sport-author').value='Commissaire 1';
     find('sport-target').value=rr.pilots[0].gpx.name;
     find('sport-reason').value='Vérification arrivée';
@@ -222,4 +241,31 @@ test('Démarrage dans l’ordre HTML puis chargement d’une simulation complèt
     assert.equal(run("state.alertEngine.getWorstStatus('tg_99')"),'offline');
     client.stop();
     assert.deepEqual(issues,[]);
+});
+
+test('Journal sportif : renommage, doublons et changement de roadbook',async t=>{
+    const dom=new JSDOM(read('index.html'),{runScripts:'outside-only'});
+    const w=dom.window;
+    t.after(()=>w.close());
+    const calc=(id,name)=>({kind:'calculation',id,date:'2026-12-26T00:00:00Z',roadbook:'ES1',
+        settings:{mode:'time'},rows:[{rank:1,name,score:10}],review:[]});
+    const a=calc('a','Paul'),b=calc('b','Paul bis');
+    w.rrState={pilots:[]};
+    w.RallyEvents={sportRecords:async()=>[a,b]};
+    w.eval(read('js/sport-log.js'));
+    const find=id=>w.document.getElementById(id);
+    find('sport-compare').open=true;
+    await w.SportLog.refresh();
+    assert.equal(find('sport-diff').children.length,2);
+    assert.match(find('sport-diff').textContent,/Absent → Classé #1/);
+    assert.match(find('sport-diff').textContent,/Classé #1 → Absent/);
+    b.rows.push({...b.rows[0]});
+    await w.SportLog.refresh();
+    assert.ok(find('sport-csv').disabled);
+    assert.match(find('sport-count').textContent,/même nom/);
+    b.rows=[{...a.rows[0],score:11}];
+    b.roadbook='ES2';
+    await w.SportLog.refresh();
+    assert.equal(find('sport-diff').querySelectorAll('strong').length,0);
+    assert.match(find('sport-settings').textContent,/ES1 → ES2/);
 });
