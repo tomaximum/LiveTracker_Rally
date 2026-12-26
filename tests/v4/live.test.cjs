@@ -6,7 +6,7 @@ const vm = require('node:vm');
 const js = name => fs.readFileSync(path.join(__dirname,'../../js',name+'.js'),'utf8');
 const app = js('app');
 function harness(fetch) {
-    const env = {URLSearchParams, fetch, setTimeout:()=>{}, console:{log(){},error(){}},
+    const env = {URLSearchParams, AbortController, fetch, setTimeout:()=>{},clearTimeout:()=>{}, console:{log(){},error(){}},
         state:{participants:new Map(),routePoints:[],settings:{telegramToken:'mock',alertChatId:'mock'}},
         Date:{now:()=>1000000}};
     env.window=env;
@@ -78,4 +78,94 @@ test('Les mises à jour Telegram préservent la fiche et le dossard',()=>{
     assert.equal(next.name,'Alice');
     assert.equal(next.category,'SSV');
     assert.equal(next.bib,'031');
+});
+
+const telegramResponse=(result=[],code=200,parameters={})=>({
+    ok:code===200,status:code,json:async()=>({ok:code===200,error_code:code,result,parameters})
+});
+const observation=id=>({update_id:id,message:{date:123,from:{id:99},location:{latitude:49,longitude:4}}});
+test('Un conflit ou un refus arrête la collecte sans supprimer le webhook',async()=>{
+    for(const code of [401,403,404,409]) {
+        const urls=[];
+        const h=harness(async url=>{urls.push(url);return telegramResponse([],code);});
+        const client=new h.TelegramClient('mock',()=>assert.fail());
+        await client.start();
+        assert.equal(client.isRunning,false);
+        assert.equal(urls.length,1);
+        assert.match(urls[0],/getUpdates/);
+        assert.match(client.errorMessage,code===409 ? /Conflit/ : /refusé/);
+    }
+});
+test('Temporisation réseau progressive, délai serveur puis retour à la normale',async()=>{
+    const responses=[null,null,telegramResponse([],429,{retry_after:42}),telegramResponse()];
+    const h=harness(async()=>{const r=responses.shift();if(!r)throw Error('offline');return r;});
+    const timers=[];
+    h.setTimeout=(fn,delay)=>timers.push(delay);
+    const client=new h.TelegramClient('mock',()=>assert.fail());
+    await client.start();
+    assert.equal(timers.at(-1),1000);
+    for(const delay of [2000,42000,1000]) {
+        await client.poll();
+        assert.equal(timers.at(-1),delay);
+    }
+    assert.equal(client.failures,0);
+    assert.equal(client.errorMessage,'');
+    assert.equal(client.lastPollOk,true);
+});
+test('Arrêt puis reprise : une ancienne réponse ne déplace plus le pilote',async()=>{
+    const pending=[],ids=[];
+    const h=harness((url,{signal})=>new Promise(resolve=>pending.push({resolve,signal})));
+    const client=new h.TelegramClient('mock',p=>ids.push(p.updateId));
+    const first=client.start();
+    client.stop();
+    assert.equal(pending[0].signal.aborted,true);
+    const second=client.start();
+    pending[1].resolve(telegramResponse([observation(2)]));
+    await second;
+    pending[0].resolve(telegramResponse([observation(1)]));
+    await first;
+    assert.deepEqual(ids,[2]);
+    assert.equal(client.offset,3);
+});
+test('Traitement du lot avant avancement, doublons et coordonnées impossibles ignorés',async()=>{
+    const bad=observation(1);
+    bad.message.location.latitude=91;
+    const ids=[];
+    const h=harness(async()=>telegramResponse([bad,observation(4),observation(2),observation(2)]));
+    const client=new h.TelegramClient('mock',async p=>{
+        assert.equal(client.offset,0);
+        ids.push(p.updateId);
+    });
+    await client.start();
+    assert.deepEqual(ids,[4,2]);
+    assert.equal(client.offset,5);
+    await client.poll();
+    assert.equal(ids.length,2);
+});
+test('Un lot interrompu reste récupérable',async()=>{
+    const h=harness(async()=>telegramResponse([observation(10),observation(11)]));
+    let fail=true;
+    const client=new h.TelegramClient('mock',async p=>{if(p.updateId===11 && fail)throw Error('interruption');});
+    await client.start();
+    assert.equal(client.offset,0);
+    fail=false;
+    await client.poll();
+    assert.equal(client.offset,12);
+});
+test('Une requête bloquée est annulée et une seule reprise est planifiée',async()=>{
+    const timers=[];
+    const h=harness((url,{signal})=>new Promise((resolve,reject)=>{
+        signal.addEventListener('abort',()=>reject(Error('timeout')));
+    }));
+    h.setTimeout=(fn,delay)=>{timers.push({fn,delay});return timers.length;};
+    const client=new h.TelegramClient('mock',()=>assert.fail());
+    const pending=client.start();
+    await client.poll();
+    assert.equal(timers.length,1);
+    assert.equal(timers[0].delay,45000);
+    timers[0].fn();
+    await pending;
+    assert.equal(timers.length,2);
+    assert.equal(client.lastPollOk,false);
+    assert.equal(client.controller,null);
 });

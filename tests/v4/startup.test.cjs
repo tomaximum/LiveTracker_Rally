@@ -130,5 +130,13 @@ test('Démarrage dans l’ordre HTML puis chargement d’une simulation complèt
     const doc=new w.DOMParser().parseFromString(xml,'application/xml');
     assert.equal(doc.querySelector('name').textContent,'A & B <12>');
     assert.equal(doc.querySelectorAll('trkpt').length,2);
+    const dayOld=Date.now()-25*3600000;
+    await w.updateParticipant({id:'day2',name:'Étape 2',lat:49,lng:4,lastUpdate:dayOld,updateId:21});
+    w.checkPilotHealth();
+    assert.equal(run("state.participants.get('day2').data.status"),'offline');
+    await w.updateParticipant({id:'day2',name:'Étape 2',lat:49.01,lng:4,lastUpdate:Date.now(),updateId:22});
+    const day2=(await w.dbGetAllPilots()).find(p=>p.id==='day2');
+    assert.equal(day2.history.length,2);
+    assert.equal(day2.history[0].ts,dayOld);
     assert.deepEqual(issues,[]);
 });

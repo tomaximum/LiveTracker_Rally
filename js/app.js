@@ -54,7 +54,7 @@ const getSecrets = () => {
 };
 
 const getTelemetryUrl = () => getSecrets().GDRIVE_WEBHOOK_URL || '';
-const APP_VERSION = '4.0-alpha.13';
+const APP_VERSION = '4.0-alpha.14';
 
 /**
  * v3.1.5: Helper to ensure consistent folder naming on Google Drive (No spaces)
@@ -76,7 +76,7 @@ function getCleanEventName(providedName) {
 }
 
 const OFFLINE_TIMEOUT = 5 * 60 * 1000;
-const CLEANUP_TIMEOUT = 24 * 60 * 60 * 1000;
+
 
 // Automated test helper
 if (new URLSearchParams(window.location.search).get('test') === 'true') {
@@ -419,6 +419,7 @@ function unloadGPX(id) {
 }
 
 function updateParticipant(data, restore = false) {
+    let saved;
     const existingP = state.participants.get(data.id);
     const participantData = restore ? {...data} :
         mergeObservation(existingP?.data, data, state.settings.movementThresh ?? 20);
@@ -458,7 +459,7 @@ function updateParticipant(data, restore = false) {
         }
         
         // Save to IndexedDB
-        savePilotToLocal(id, participantData);
+        saved=savePilotToLocal(id, participantData);
     } else {
         // Create new marker
         const { marker, el } = createParticipantMarker({ id, lat, lng, color, avatar, name });
@@ -482,7 +483,7 @@ function updateParticipant(data, restore = false) {
         });
         
         updateMarkerStyle(state.participants.get(id), status);
-        if (!restore) savePilotToLocal(id, participantData);
+        if (!restore) saved=savePilotToLocal(id, participantData);
     }
 
     // Performance: Throttle re-rendering the list
@@ -493,6 +494,7 @@ function updateParticipant(data, restore = false) {
             state.renderListTimeout = null;
         }, 1000); 
     }
+    return saved;
 }
 
 function createParticipantMarker({ id, lat, lng, color, avatar, name }) {
@@ -587,16 +589,6 @@ function checkPilotHealth() {
         const lastUpdate = p.data.lastUpdate || p.data.lastMoved;
         const diff = now - lastUpdate;
 
-        // Cleanup after 24h
-        if (diff > CLEANUP_TIMEOUT) {
-            console.log(`[Health] Cleanup: Removing p ${id} (inactive > 24h)`);
-            state.map.removeLayer(p.marker);
-            if (p.trail) state.map.removeLayer(p.trail);
-            state.participants.delete(id);
-            hasChanges = true;
-            return;
-        }
-
         // Offline detection (User adjustable in v1.3.3)
         const offlineMs = (state.settings.offlineThresh || 2) * 60 * 1000;
         const isOffline = diff > offlineMs;
@@ -659,10 +651,10 @@ function updateSummary(parts) {
     const bot=state.telegramClient;
     if(!feed) return;
     const failed=bot?.isRunning && (bot.lastPollOk===false || Date.now()-bot.lastPollAt>60000);
-    feed.classList.toggle('feed-error',!!failed);
+    feed.classList.toggle('feed-error',!!failed || !!bot?.errorMessage);
     feed.textContent=window.RallyEvents?.simulation?'Simulation · collecte arrêtée':
-        !bot?.isRunning?'Suivi non connecté':failed?'Collecte interrompue':
-        bot.lastPollOk?'Telegram · '+formatTimeSince(bot.lastPollAt):'Connexion Telegram…';
+        bot?.errorMessage || (!bot?.isRunning?'Suivi non connecté':failed?'Collecte interrompue':
+        bot.lastPollOk?'Telegram · '+formatTimeSince(bot.lastPollAt):'Connexion Telegram…');
     const panel=document.getElementById('pilot-profile');
     if(panel.open) fillTelemetry(state.participants.get(panel.dataset.pid)?.data);
 }
@@ -944,9 +936,8 @@ function initTelegramClient(token) {
     if (liveRestoreFailed || window.RallyEvents?.simulation) return;
     if (state.telegramClient) state.telegramClient.stop();
     
-    state.telegramClient = new TelegramClient(token, (participant) => {
-        updateParticipant(participant);
-    });
+    state.telegramClient = new TelegramClient(token,participant=>updateParticipant(participant),
+        ()=>updateSummary([...state.participants.values()]));
     
     state.telegramClient.start();
 }
