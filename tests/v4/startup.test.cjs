@@ -147,5 +147,34 @@ test('Démarrage dans l’ordre HTML puis chargement d’une simulation complèt
     const day2=(await w.dbGetAllPilots()).find(p=>p.id==='day2');
     assert.equal(day2.history.length,2);
     assert.equal(day2.history[0].ts,dayOld);
+    // La carte reçoit le lot entier même si IndexedDB refuse l’écriture.
+    const calls=[];
+    const deliveries=[101,102].map(update_id=>({update_id,message:{
+        date:Math.floor(Date.now()/1000)-102+update_id,from:{id:99,first_name:'Test'},
+        location:{latitude:49,longitude:4+update_id/10000}
+    }}));
+    w.fetch=async url=>{
+        calls.push(url);
+        return {ok:true,json:async()=>({ok:true,result:calls.length===1 ? deliveries : []})};
+    };
+    run("dbSavePilot=async()=>{throw Error('Quota test')}");
+    const client=run("state.telegramClient=new TelegramClient('mock',updateParticipant,()=>updateSummary([...state.participants.values()]),retryPilotWrites)");
+    await client.start();
+    assert.equal(client.offset,0);
+    assert.equal(find('feed-retry').hidden,false);
+    assert.equal(run("state.participants.get('tg_99').data.history.length"),2);
+    assert.equal((await w.RallyEvents.archive()).pilots.find(p=>p.id==='tg_99').history.length,2);
+    await client.resume();
+    assert.equal(calls.length,1);
+    run("dbSavePilot=window.realPilotWrite");
+    find('feed-retry').click();
+    for(let i=0;i<100 && !client.lastPollOk;i++) await new Promise(r=>setTimeout(r,5));
+    assert.equal(client.offset,103);
+    assert.match(calls[1],/offset=103&/);
+    assert.equal(find('live-storage-error').hidden,true);
+    assert.equal(find('feed-retry').hidden,true);
+    const recovered=(await w.dbGetAllPilots()).find(p=>p.id==='tg_99');
+    assert.deepEqual(Array.from(recovered.history,p=>p.updateId),[101,102]);
+    client.stop();
     assert.deepEqual(issues,[]);
 });

@@ -54,7 +54,7 @@ const getSecrets = () => {
 };
 
 const getTelemetryUrl = () => getSecrets().GDRIVE_WEBHOOK_URL || '';
-const APP_VERSION = '4.0-alpha.19';
+const APP_VERSION = '4.0-alpha.20';
 
 /**
  * v3.1.5: Helper to ensure consistent folder naming on Google Drive (No spaces)
@@ -423,7 +423,10 @@ function updateParticipant(data, restore = false) {
     const existingP = state.participants.get(data.id);
     const participantData = restore ? {...data} :
         mergeObservation(existingP?.data, data, state.settings.movementThresh ?? 20);
-    if (participantData === existingP?.data) return;
+    if (participantData === existingP?.data) {
+        if (unsavedPilots.has(data.id)) return savePilotToLocal(data.id,participantData);
+        return;
+    }
     const {id, name, lat, lng, color, avatar, history = [], hidden} = participantData;
     const trailPoints = !hidden && state.settings.showPilotTraces ? displayTrail(history, state.settings.logInterval || 10) : [];
     if (state.alertEngine && !restore) {
@@ -642,7 +645,7 @@ function focusParticipant(id) {
 let deskStatus='all';
 const pilotStatus={offline:'Hors ligne',immobile:'Immobile',off_route:'Hors trace',ok:'Sans alerte'};
 function updateSummary(parts) {
-    for(const btn of document.querySelectorAll('#race-summary button')) {
+    for(const btn of document.querySelectorAll('#race-summary button[data-status]')) {
         const status=btn.dataset.status;
         btn.querySelector('b').textContent=parts.filter(p=>status==='all'||p.data.status===status).length;
         btn.setAttribute('aria-pressed',String(status===deskStatus));
@@ -650,11 +653,19 @@ function updateSummary(parts) {
     const feed=document.getElementById('feed-status');
     const bot=state.telegramClient;
     if(!feed) return;
-    const failed=bot?.isRunning && (bot.lastPollOk===false || Date.now()-bot.lastPollAt>60000);
+    const now=Date.now();
+    const failed=bot?.isRunning && (bot.offline || bot.lastPollOk===false ||
+        now-(bot.lastPollAt ?? bot.requestStarted)>60000);
+    const wait=Math.max(0,Math.ceil(((bot?.retryAt || 0)-now)/1000));
+    const retry=document.getElementById('feed-retry');
+    retry.hidden=!failed || bot.offline || !!bot.controller || bot.retryAfter>now;
     feed.classList.toggle('feed-error',!!failed || !!bot?.errorMessage);
     feed.textContent=window.RallyEvents?.simulation?'Simulation · collecte arrêtée':
-        bot?.errorMessage || (!bot?.isRunning?'Suivi non connecté':failed?'Collecte interrompue':
-        bot.lastPollOk?'Telegram · '+formatTimeSince(bot.lastPollAt):'Connexion Telegram…');
+        bot?.isRunning && bot.offline?'Hors réseau · reprise automatique':
+        bot?.errorMessage ? bot.errorMessage+(wait?' · reprise dans '+wait+' s':bot.controller?' · reprise en cours':'') :
+        !bot?.isRunning?'Suivi non connecté':failed?'Collecte interrompue':
+        bot.lastPollOk?'Telegram · '+formatTimeSince(bot.lastPollAt):'Connexion Telegram…';
+    feed.title=bot?.lastPollAt ? 'Dernier échange réussi · '+new Date(bot.lastPollAt).toLocaleString('fr-FR') : '';
     const panel=document.getElementById('pilot-profile');
     if(panel.open) fillTelemetry(state.participants.get(panel.dataset.pid)?.data);
 }
@@ -736,7 +747,21 @@ function openProfile(id) {
     panel.showModal();
 }
 function initPilotDesk() {
-    for(const btn of document.querySelectorAll('#race-summary button')) btn.onclick=()=>{
+    const resume=()=>{
+        state.telegramClient?.resume();
+        updateSummary([...state.participants.values()]);
+    };
+    document.getElementById('feed-retry').onclick=resume;
+    window.addEventListener('offline',()=>state.telegramClient?.disconnect());
+    window.addEventListener('online',resume);
+    const wake=()=>{
+        if (document.hidden) return;
+        checkPilotHealth();
+        resume();
+    };
+    document.addEventListener('visibilitychange',wake);
+    window.addEventListener('pageshow',e=>{if(e.persisted) wake();});
+    for(const btn of document.querySelectorAll('#race-summary button[data-status]')) btn.onclick=()=>{
         deskStatus=btn.dataset.status;
         document.getElementById('pilot-alerts-only').checked=false;
         document.getElementById('pilot-search').value='';
@@ -932,14 +957,23 @@ document.addEventListener('visibilitychange', async () => {
         }
     }
 });
+async function retryPilotWrites(ids) {
+    for (const id of ids) {
+        const data=state.participants.get(id)?.data;
+        if (data && unsavedPilots.has(id)) await savePilotToLocal(id,data);
+    }
+    return ids.every(id=>!unsavedPilots.has(id));
+}
+
 function initTelegramClient(token) {
     if (liveRestoreFailed || window.RallyEvents?.simulation) return;
     if (state.telegramClient) state.telegramClient.stop();
     
     state.telegramClient = new TelegramClient(token,participant=>updateParticipant(participant),
-        ()=>updateSummary([...state.participants.values()]));
+        ()=>updateSummary([...state.participants.values()]),retryPilotWrites);
     
     state.telegramClient.start();
+    updateSummary([...state.participants.values()]);
 }
 
 

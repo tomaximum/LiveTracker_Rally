@@ -5,7 +5,13 @@
 'use strict';
 
 class TelegramClient {
-    constructor(token, onPositionUpdate, onStatus=()=>{}) {
+    constructor(token, onPositionUpdate, onStatus=()=>{}, retryWrites=null) {
+        this.retryWrites=retryWrites;
+        this.pendingBatch=null;
+        this.retryAfter=0;
+        this.retryAt=0;
+        this.offline=false;
+        this.requestStarted=null;
         this.onStatus=onStatus;
         this.failures=0;
         this.generation=0;
@@ -33,7 +39,8 @@ class TelegramClient {
         this.lastPollOk=null;
         this.errorMessage='';
         this.failures=0;
-        return this.poll();
+        this.offline=window.navigator?.onLine===false;
+        return this.resume();
     }
 
     stop() {
@@ -42,21 +49,74 @@ class TelegramClient {
         clearTimeout(this.pollInterval);
         this.controller?.abort();
         this.controller=null;
+        this.requestStarted=null;
+        this.retryAt=0;
         this.errorMessage='';
     }
 
+    schedule(delay) {
+        clearTimeout(this.pollInterval);
+        this.retryAt=Date.now()+delay;
+        this.pollInterval=setTimeout(()=>this.poll(),delay);
+    }
+
+    disconnect() {
+        if (!this.isRunning) return;
+        this.offline=true;
+        clearTimeout(this.pollInterval);
+        // Une écriture locale en cours doit aller jusqu’au bout.
+        if (this.requestStarted!==null) this.controller?.abort();
+        this.onStatus();
+    }
+
+    resume() {
+        if (!this.isRunning) return;
+        this.offline=window.navigator?.onLine===false;
+        if (this.offline) return this.disconnect();
+        if (this.controller) {
+            if (this.requestStarted!==null && Date.now()-this.requestStarted>=45000)
+                this.controller.abort();
+            return;
+        }
+        const wait=this.retryAfter-Date.now();
+        if (wait>0) {
+            this.schedule(wait);
+            this.onStatus();
+            return;
+        }
+        return this.poll();
+    }
+
     async poll() {
-        if(!this.isRunning || this.controller) return;
+        if(!this.isRunning || this.controller || this.offline) return;
+        clearTimeout(this.pollInterval);
+        this.retryAt=0;
         const generation=this.generation;
         const controller=new AbortController();
         this.controller=controller;
-        const timeout=setTimeout(()=>controller.abort(),45000);
+        let timeout;
         let delay=1000;
         try {
+            if (this.pendingBatch && this.retryWrites) {
+                const batch=this.pendingBatch;
+                const saved=await this.retryWrites(batch.ids);
+                if (generation!==this.generation) return;
+                if (!saved) throw Error('Écriture en attente');
+                this.offset=batch.nextOffset;
+                this.pendingBatch=null;
+                this.errorMessage='';
+                this.onStatus();
+                if (this.offline) return;
+            }
+            this.requestStarted=Date.now();
+            timeout=setTimeout(()=>controller.abort(),45000);
             const params=new URLSearchParams({offset:this.offset,timeout:30});
             const response=await fetch(this.api+'/getUpdates?'+params,{signal:controller.signal});
             const data=await response.json();
             if(generation!==this.generation) return;
+            clearTimeout(timeout);
+            this.requestStarted=null;
+            if(controller.signal.aborted) throw Error('Requête interrompue');
             if(response.ok===false || !data.ok || !Array.isArray(data.result)) {
                 const code=Number(data.error_code || response.status);
                 if([401,403,404,409].includes(code)) {
@@ -66,11 +126,13 @@ class TelegramClient {
                 } else if(code===429) {
                     const wait=Number(data.parameters?.retry_after);
                     delay=Number.isFinite(wait) && wait>0 ? Math.ceil(wait*1000) : 30000;
+                    this.retryAfter=Date.now()+delay;
                 }
                 throw Error('Réponse Telegram indisponible');
             }
             let nextOffset=this.offset;
             const processed=new Set();
+            const failed=new Set();
             for(const update of data.result) {
                 if(!Number.isSafeInteger(update.update_id)) continue;
                 if(update.update_id<this.offset || processed.has(update.update_id)) continue;
@@ -107,12 +169,20 @@ class TelegramClient {
                         lastUpdate: Number.isFinite(sourceTime) ? sourceTime : receivedTime
                     };
 
-                    await this.onPositionUpdate(participant);
+                    const saved=await this.onPositionUpdate(participant);
+                    if (saved===false) failed.add(participant.id);
+                    else if (saved===true) failed.delete(participant.id);
                     if(generation!==this.generation) return;
                 }
                 nextOffset=Math.max(nextOffset,update.update_id+1);
             }
+            if (failed.size) {
+                this.pendingBatch={ids:[...failed],nextOffset};
+                throw Error('Écriture en attente');
+            }
+            this.pendingBatch=null;
             this.offset=nextOffset;
+            this.retryAfter=0;
             this.lastPollOk=true;
             this.lastPollAt=Date.now();
             this.errorMessage='';
@@ -123,13 +193,15 @@ class TelegramClient {
             if(this.isRunning) {
                 this.failures++;
                 delay=Math.max(delay,Math.min(30000,1000*2**Math.min(5,this.failures-1)));
-                this.errorMessage='Collecte interrompue · nouvel essai dans '+Math.ceil(delay/1000)+' s';
+                this.errorMessage=this.pendingBatch ? 'Sauvegarde en attente' :
+                    this.retryAfter>Date.now() ? 'Limite Telegram' : 'Collecte interrompue';
             }
         } finally {
             clearTimeout(timeout);
             if(generation===this.generation) {
                 this.controller=null;
-                if(this.isRunning) this.pollInterval=setTimeout(()=>this.poll(),delay);
+                this.requestStarted=null;
+                if(this.isRunning && !this.offline) this.schedule(delay);
                 this.onStatus();
             }
         }

@@ -169,3 +169,91 @@ test('Une requête bloquée est annulée et une seule reprise est planifiée',as
     assert.equal(client.lastPollOk,false);
     assert.equal(client.controller,null);
 });
+test('Quota dépassé : conserver tout le lot, réessayer localement avant la prochaine requête',async()=>{
+    const urls=[],seen=[];
+    const last=observation(8);
+    last.message.from.id=88;
+    const h=harness(async url=>{
+        urls.push(url);
+        return telegramResponse(urls.length===1?[observation(6),observation(7),last]:[]);
+    });
+    let writable=false;
+    const client=new h.TelegramClient('mock',p=>{
+        seen.push(p.updateId);
+        return p.id!=='tg_99';
+    },()=>{},async ids=>{
+        assert.deepEqual([...ids],['tg_99']);
+        return writable;
+    });
+    await client.start();
+    assert.deepEqual(seen,[6,7,8]);
+    assert.equal(client.offset,0);
+    assert.match(client.errorMessage,/Sauvegarde/);
+    await client.resume();
+    assert.equal(urls.length,1);
+    writable=true;
+    await client.resume();
+    assert.match(urls[1],/offset=9&/);
+    assert.deepEqual(seen,[6,7,8]);
+    assert.equal(client.pendingBatch,null);
+    assert.equal(client.lastPollOk,true);
+});
+test('Mise en veille, réveils simultanés et retour du réseau sans double lecture',async()=>{
+    let calls=0,now=100000;
+    const h=harness((url,{signal})=>{
+        calls++;
+        if(calls>1) return Promise.resolve(telegramResponse());
+        return new Promise((resolve,reject)=>signal.addEventListener('abort',()=>reject(Error())));
+    });
+    h.Date.now=()=>now;
+    h.navigator={onLine:false};
+    const client=new h.TelegramClient('mock',()=>assert.fail());
+    await client.start();
+    assert.equal(calls,0);
+    h.navigator.onLine=true;
+    const active=client.resume();
+    client.resume();
+    assert.equal(calls,1);
+    now+=46000;
+    client.resume();
+    await active;
+    assert.equal(client.controller,null);
+    client.disconnect();
+    await client.poll();
+    assert.equal(calls,1);
+    await Promise.all([client.resume(),client.resume()]);
+    assert.equal(calls,2);
+    assert.equal(client.lastPollOk,true);
+    client.stop();
+    client.resume();
+    assert.equal(calls,2);
+});
+test('Un réveil ou un retour réseau respecte le délai de Telegram',async()=>{
+    let n=0,now=100000;
+    const h=harness(async()=>++n===1?telegramResponse([],429,{retry_after:42}):telegramResponse());
+    h.Date.now=()=>now;
+    const client=new h.TelegramClient('mock',()=>assert.fail());
+    await client.start();
+    client.disconnect();
+    now+=41000;
+    await client.resume();
+    assert.equal(n,1);
+    assert.equal(client.retryAt-now,1000);
+    now+=1000;
+    await client.resume();
+    assert.equal(n,2);
+    assert.equal(client.errorMessage,'');
+});
+test('La perte réseau pendant une écriture ne coupe pas le traitement local',async()=>{
+    let release;
+    const h=harness(async()=>telegramResponse([observation(42)]));
+    const client=new h.TelegramClient('mock',()=>new Promise(r=>{release=r;}));
+    const task=client.start();
+    await new Promise(resolve=>setImmediate(resolve));
+    client.disconnect();
+    release(true);
+    await task;
+    assert.equal(client.offset,43);
+    assert.equal(client.retryAt,0);
+    assert.equal(client.offline,true);
+});
