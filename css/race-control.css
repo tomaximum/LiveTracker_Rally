@@ -258,3 +258,15 @@
 }
 #rc-closed{width:18px;height:18px;flex:none;accent-color:#ffca53}
 #rc-filters .rc-filter-extra label{min-height:36px}
+#rc-create,#rc-manual-form button{background:#ffca53;color:#171923;font-weight:700}
+#rc-manual{margin:auto;max-height:92dvh;overflow:auto;width:min(470px,94vw)}
+#rc-manual::backdrop{background:#03070cda}
+#rc-manual p{color:#becede;margin:10px 0}
+#rc-manual-form label{margin:8px 0;justify-content:space-between}
+#rc-manual-form :is(select,input){width:66%;min-width:0}
+#rc-manual-form textarea{width:100%;resize:vertical;color:white;font:16px/1.4 system-ui;background:#1e2b3a;border:1px solid #37465b;border-radius:6px;padding:10px}
+#rc-manual-form button{width:100%;min-height:44px}
+#rc-manual #rc-manual-error{color:#ff9797}
+#rc-cases .rc-description{white-space:pre-wrap;margin:6px 0}
+#rc-coordinates summary{color:#ffca53;cursor:pointer;padding:9px 0}
+#rc-manual-form :is(input,select){font-size:16px}

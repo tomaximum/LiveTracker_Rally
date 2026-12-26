@@ -175,6 +175,8 @@ window.RallyEvents = (() => {
                 new Set(group.map(p=>String(p.id))).size!==group.length) throw Error('Identifiants invalides');
         }
         if(data.incidents.some(item=>!item || !Array.isArray(item.log) || ![0,1,2,3].includes(item.step) ||
+            [item.position,item.reported].some(p=>p!=null && !(Number.isFinite(p.lat) && Math.abs(p.lat)<=90 &&
+                Number.isFinite(p.lng) && Math.abs(p.lng)<=180)) ||
             item.log.some(l=>!l || typeof l.text!=='string' || !Number.isFinite(l.ts))))
             throw Error('Journal invalide');
     }

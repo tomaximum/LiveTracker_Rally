@@ -11,8 +11,8 @@ class ExportTools {
     static incidentCSV(cases,eventName) {
         const fields=['Rallye','Dossier','Action UTC','Dossard','Pilote','Identifiant pilote',
             'Type','Incident','État à l’export','Opérateur','Action','Relevé initial UTC',
-            'Latitude','Longitude','Retour à la normale UTC'];
-        const types={offline:'Hors ligne',immobile:'Immobile',off_route:'Hors trace'};
+            'Latitude','Longitude','Retour à la normale UTC','Origine','Latitude signalée','Longitude signalée'];
+        const types={manual:'Signalement manuel',offline:'Hors ligne',immobile:'Immobile',off_route:'Hors trace'};
         const stages=['À traiter','Acquitté','En intervention','Résolu'];
         const stamp=ts=>Number.isFinite(ts) && Number.isFinite(new Date(ts).getTime()) ?
             new Date(ts).toISOString() : '';
@@ -23,7 +23,8 @@ class ExportTools {
                 const details=[eventName,'INC-'+(i+1),stamp(entry.ts),c.bib,c.name,c.pid,
                     types[c.type] || c.type,c.message,stages[c.step],entry.operator,entry.text,stamp(c.position?.ts)];
                 const columns=details.map(value=>this.csvText(value));
-                columns.push(decimal(c.position?.lat),decimal(c.position?.lng),stamp(c.returned));
+                columns.push(decimal(c.position?.lat),decimal(c.position?.lng),stamp(c.returned),
+                    this.csvText(c.channel),decimal(c.reported?.lat),decimal(c.reported?.lng));
                 rows.push({ts:entry.ts,row:columns.join(';')});
             }
         }

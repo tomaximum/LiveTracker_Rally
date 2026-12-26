@@ -199,3 +199,19 @@ test('Migration IndexedDB v2 : pas de réécriture avant le premier ajout, puis 
     await b.dbClearAll();
     assert.equal((await b.dbGetAllPilots()).length,0);
 });
+test('Copie du PC course : le lieu annoncé et la dernière position restent distincts',async t=>{
+    const a=page(t);
+    const archive=await a.RallyEvents.archive();
+    archive.incidents=[{type:'manual',pid:'P1',step:1,channel:'Radio',message:'Panne',
+        position:{lat:48,lng:4,ts:123},reported:{lat:48.2,lng:-1.4},
+        log:[{ts:999,text:'Acquitter',operator:'PC'}]}];
+    const id=await a.RallyEvents.create('Copie PC',archive);
+    const b=page(t,a,id);
+    const saved=JSON.parse(b.localStorage.getItem(b.RallyEvents.incidentKey));
+    assert.deepEqual(saved,archive.incidents);
+    archive.incidents[0].reported.lng=181;
+    assert.throws(()=>a.RallyEvents.check(archive),/Journal invalide/);
+    archive.incidents[0].reported.lng=0;
+    archive.incidents[0].position.lat='48N';
+    assert.throws(()=>a.RallyEvents.check(archive),/Journal invalide/);
+});

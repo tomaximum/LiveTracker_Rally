@@ -4,14 +4,14 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Rally Control v4.0-alpha.25 — Live Tracking & Scoring</title>
+  <title>Rally Control v4.0-alpha.26 — Live Tracking & Scoring</title>
   <meta name="description"
-    content="Version v4.0-alpha.25 Cloud : Suivi en direct et calcul automatique des classements rallye (GPX) sans serveur." />
+    content="Version v4.0-alpha.26 Cloud : Suivi en direct et calcul automatique des classements rallye (GPX) sans serveur." />
 
   <!-- Leaflet CSS -->
   <link rel="stylesheet" crossorigin="anonymous" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <!-- App CSS -->
-  <link rel="stylesheet" href="css/style.css?v=4.0-alpha.25" />
+  <link rel="stylesheet" href="css/style.css?v=4.0-alpha.26" />
   <!-- PWA -->
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" type="image/png" href="favicon.png" />
@@ -22,7 +22,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="LiveTrack" />
-  <link rel="stylesheet" href="css/race-control.css?v=4.0-alpha.25">
+  <link rel="stylesheet" href="css/race-control.css?v=4.0-alpha.26">
 </head>
 
 <body>
@@ -33,7 +33,7 @@
       <button id="mobile-menu-btn" class="btn" style="display:none;padding:5px 10px;font-size:18px">☰</button>
       <div class="logo">
         <div class="dot">RC</div>
-        Rally Control <span style="font-size:10px; opacity:0.6; margin-left:5px; font-weight:normal;" class="hide-mobile">v4.0-alpha.25</span>
+        Rally Control <span style="font-size:10px; opacity:0.6; margin-left:5px; font-weight:normal;" class="hide-mobile">v4.0-alpha.26</span>
       </div>
 
       <button id="event-open" class="btn" aria-haspopup="dialog" title="Gérer les rallyes">Rallyes</button>
@@ -166,7 +166,7 @@
       </div>
       <!-- Version Footer -->
       <div style="margin-top:auto;padding:12px;font-size:10px;color:var(--text-muted);border-top:1px solid var(--border);text-align:center;">
-        <em>Développé par Antigravity et Tomaximum — Version 4.0-alpha.25 (Cloud ☁️)</em><br>
+        <em>Développé par Antigravity et Tomaximum — Version 4.0-alpha.26 (Cloud ☁️)</em><br>
         <small>Licence MIT — <a href="LICENSE" style="color:var(--text-secondary)">Voir la licence</a></small>
       </div>
       </div> <!-- End tab-live -->
@@ -721,11 +721,11 @@
   <!-- ── Scripts (Consolidated & Cache-Busted) ─────────────────── -->
   <script crossorigin="anonymous" src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script crossorigin="anonymous" src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
-  <script src="js/geo.js?v=4.0-alpha.25"></script>
-  <script src="js/gpx.js?v=4.0-alpha.25"></script>
-  <script src="js/alerts.js?v=4.0-alpha.25"></script>
-  <script src="js/qrcode.min.js?v=4.0-alpha.25"></script>
-  <script src="js/telegram-client.js?v=4.0-alpha.25"></script>
+  <script src="js/geo.js?v=4.0-alpha.26"></script>
+  <script src="js/gpx.js?v=4.0-alpha.26"></script>
+  <script src="js/alerts.js?v=4.0-alpha.26"></script>
+  <script src="js/qrcode.min.js?v=4.0-alpha.26"></script>
+  <script src="js/telegram-client.js?v=4.0-alpha.26"></script>
   <dialog class="rc-panel" id="pilot-profile" aria-labelledby="profile-title">
     <div class="rc-row"><h2 id="profile-title">Fiche pilote</h2><form method="dialog" style="margin-left:auto"><button>Fermer</button></form></div>
     <div id="profile-telemetry"></div>
@@ -809,22 +809,55 @@
   <script src="js/events.js"></script>
   <script src="js/sport-log.js"></script>
   <script src="js/simulator.js"></script>
-  <script src="js/storage.js?v=4.0-alpha.25"></script>
-  <script src="js/scoring.js?v=4.0-alpha.25"></script>
-  <script src="js/parser.js?v=4.0-alpha.25"></script>
-  <script src="js/mapCanvas.js?v=4.0-alpha.25"></script>
-  <script src="js/export.js?v=4.0-alpha.25"></script>
-  <script src="js/wizard.js?v=4.0-alpha.25"></script>
-  <script src="js/map.js?v=4.0-alpha.25"></script>
-  <script src="js/rallyranking_bridge.js?v=4.0-alpha.25"></script>
-  <script src="js/secrets.js?v=4.0-alpha.25"></script>
+  <script src="js/storage.js?v=4.0-alpha.26"></script>
+  <script src="js/scoring.js?v=4.0-alpha.26"></script>
+  <script src="js/parser.js?v=4.0-alpha.26"></script>
+  <script src="js/mapCanvas.js?v=4.0-alpha.26"></script>
+  <script src="js/export.js?v=4.0-alpha.26"></script>
+  <script src="js/wizard.js?v=4.0-alpha.26"></script>
+  <script src="js/map.js?v=4.0-alpha.26"></script>
+  <script src="js/rallyranking_bridge.js?v=4.0-alpha.26"></script>
+  <script src="js/secrets.js?v=4.0-alpha.26"></script>
+  <dialog id="rc-manual" class="rc-panel" aria-labelledby="rc-manual-title">
+    <div class="rc-row">
+      <h2 id="rc-manual-title">Nouveau signalement</h2>
+      <form method="dialog" style="margin-left:auto"><button>Annuler</button></form>
+    </div>
+    <p>Enregistrement local au PC course. Aucun message ne sera envoyé.</p>
+    <form id="rc-manual-form">
+      <label>Origine
+        <select id="rc-channel">
+          <option>Radio</option><option>Téléphone</option><option>Sur place</option><option>Autre</option>
+        </select>
+      </label>
+      <label>Concerne
+        <select id="rc-target"></select>
+      </label>
+      <label>Opérateur
+        <input id="rc-author" placeholder="Nom ou initiales (facultatif)" maxlength="80">
+      </label>
+      <label for="rc-message">Observation</label>
+      <textarea id="rc-message" maxlength="500" required rows="4" placeholder="Faits, lieu signalé et actions déjà engagées"></textarea>
+      <details id="rc-coordinates">
+        <summary>Coordonnées du lieu signalé (facultatif)</summary>
+        <p>Degrés décimaux. Utiliser un signe moins pour le sud et l’ouest.</p>
+        <label>Latitude<input id="rc-lat" autocomplete="off" placeholder="48,12345"></label>
+        <label>Longitude<input id="rc-lng" autocomplete="off" placeholder="-1,23456"></label>
+      </details>
+      <p id="rc-manual-info"></p>
+      <p id="rc-manual-error" role="alert"></p>
+      <button type="submit">Créer le dossier</button>
+    </form>
+  </dialog>
   <dialog class="rc-panel" id="rc-dialog" aria-labelledby="rc-title">
-    <div class="rc-row"><h2 id="rc-title">Journal des incidents</h2>
+    <div class="rc-row"><h2 id="rc-title">Incidents</h2>
+      <button type="button" id="rc-create">+ Signaler</button>
       <form method="dialog" style="margin-left:auto"><button>Fermer</button></form></div>
     <div class="rc-row" id="rc-filters">
       <input type="search" id="rc-search" placeholder="Dossard, pilote, note…" aria-label="Rechercher un incident">
       <select id="rc-kind" aria-label="Type d’incident">
         <option value="">Tous les types</option>
+        <option value="manual">Signalement manuel</option>
         <option value="immobile">Immobile</option>
         <option value="off_route">Hors trace</option>
         <option value="offline">Hors ligne</option>
@@ -858,9 +891,9 @@
     </div>
     <div id="rc-cases"></div>
   </dialog>
-  <script src="js/race-control.js?v=4.0-alpha.25"></script>
-  <script src="js/app.js?v=4.0-alpha.25"></script>
-  <script src="js/offline.js?v=4.0-alpha.25"></script>
+  <script src="js/race-control.js?v=4.0-alpha.26"></script>
+  <script src="js/app.js?v=4.0-alpha.26"></script>
+  <script src="js/offline.js?v=4.0-alpha.26"></script>
 
   <!-- Clock update -->
   <script>

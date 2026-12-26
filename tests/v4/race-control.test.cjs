@@ -294,3 +294,66 @@ test('Chronologie du PC, accents, coordonnées et tri des actions entre dossiers
     assert.equal(entries[0].pid,'2');
     for(const prefix of ['=','+','@','-','\t=']) assert.ok(exporter.csvText(prefix+'test').startsWith('"\''));
 });
+test('Signalement radio autonome, sans fausse alerte GPS ni position fictive',t=>{
+    const {w,rc,$}=fixture(t);
+    const pilot={id:'a',name:'Émilie',bib:'044',lat:49,lng:4,source:'manual',lastUpdate:3000};
+    w.state.participants.set('a',{data:pilot});
+    $('manual').showModal=()=>{$('manual').open=true};
+    $('manual').close=()=>{$('manual').open=false};
+    $('open').click();
+    const submit=()=>$('manual-form').onsubmit({preventDefault(){}});
+    $('create').click();
+    $('target').value='0';
+    $('message').value='   ';
+    submit();
+    assert.equal(rc.snapshot().length,0);
+    $('message').value='Appel du contrôle 2';
+    $('author').value='PC nord';
+    submit();
+    const first=rc.snapshot()[0];
+    assert.equal(first.pid,'a');
+    assert.equal(first.position,undefined);
+    assert.equal(first.log[0].operator,'PC nord');
+    assert.equal(first.channel,'Radio');
+    assert.equal(rc.restoreSignals('a').length,0);
+    $('create').click();
+    $('message').value='Accès fermé';
+    submit();
+    assert.equal(rc.snapshot()[0].pid,null);
+    assert.equal(rc.snapshot().length,2);
+    assert.equal($('cases').firstChild.textContent.includes('Dernière position'),false);
+});
+test('Un pilote supprimé pendant la saisie ne reçoit pas de signalement',t=>{
+    const {w,rc,$}=fixture(t);
+    w.state.participants.set('a',{data:{id:'a',name:'A'}});
+    $('manual').showModal=()=>{$('manual').open=true};
+    $('create').click();
+    $('target').value='0';
+    $('message').value='Vérifier';
+    w.state.participants.delete('a');
+    $('manual-form').onsubmit({preventDefault(){}});
+    assert.match($('manual-error').textContent,/indisponible/);
+    assert.equal(rc.snapshot().length,0);
+});
+test('Lieu annoncé facultatif, bornes et notation décimale française',t=>{
+    const {w,rc,$}=fixture(t);
+    $('manual').showModal=()=>{$('manual').open=true};
+    $('manual').close=()=>{$('manual').open=false};
+    $('open').click();
+    $('create').click();
+    $('message').value='Sortie assistance';
+    for (const [lat,lng] of [['1',''],['','2'],['91','1'],['-90','181'],['0xA','3'],['48,2 N','2']]) {
+        $('lat').value=lat;
+        $('lng').value=lng;
+        $('manual-form').onsubmit({preventDefault(){}});
+        assert.equal(rc.snapshot().length,0);
+    }
+    $('lat').value='0';
+    $('lng').value='-1,23456';
+    $('manual-form').onsubmit({preventDefault(){}});
+    assert.equal(rc.snapshot()[0].reported.lng,-1.23456);
+    assert.equal(rc.snapshot()[0].reported.lat,0);
+    assert.equal(rc.snapshot()[0].position,undefined);
+    $('create').click();
+    assert.equal($('lng').value,'');
+});

@@ -175,7 +175,7 @@ window.RaceControl = (() => {
     const steps=['À traiter','Acquitté','En intervention','Résolu'];
     let cases=[],storageError='',stored=null;
     const drafts=new WeakMap();
-    const activeSignal=c=>c.returned==null && (c.step<3 || c.signalActive===true);
+    const activeSignal=c=>c.type!=='manual' && c.returned==null && (c.step<3 || c.signalActive===true);
     function snapshot() {
         return JSON.parse(JSON.stringify(cases));
     }
@@ -240,7 +240,7 @@ window.RaceControl = (() => {
         }[storageError] || '')+' Exportez le journal JSON avant de quitter.';
         if(byId('rc-dialog').open) renderCases();
     }
-    const categories={offline:'Hors ligne',immobile:'Immobile',off_route:'Hors trace'};
+    const categories={manual:'Signalement',offline:'Hors ligne',immobile:'Immobile',off_route:'Hors trace'};
     const normalize=s=>String(s).normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase();
     const hasPosition=p=>p && Number.isFinite(p.lat) && Math.abs(p.lat)<=90 &&
         Number.isFinite(p.lng) && Math.abs(p.lng)<=180;
@@ -250,17 +250,19 @@ window.RaceControl = (() => {
             date.toLocaleString('fr-FR') : 'heure inconnue';
         return 'Relevé du '+stamp+' · '+point.lat.toFixed(5)+', '+point.lng.toFixed(5);
     }
-    function showDetection(c) {
+    const coordinates=p=>p.lat.toFixed(5)+', '+p.lng.toFixed(5);
+    function showDetection(c,reported=false) {
         byId('rc-dialog').close();
         document.body.classList.remove('sidebar-open');
         window.Wizard.switchTab('tab-live');
-        const point=[c.position.lat,c.position.lng];
+        const source=reported?c.reported:c.position;
+        const point=[source.lat,source.lng];
         const map=state.map;
         map.invalidateSize();
         map.setView(point,15,{animate:false});
         const text=element('div','','rc-location');
-        text.append(element('strong','Position connue à la détection'),element('p',c.message),
-            element('p',describePosition(c.position)));
+        text.append(element('strong',reported?'Lieu signalé · '+c.channel:c.type==='manual'?'Dernier GPS à la saisie':'Position connue à la détection'),element('p',c.message),
+            element('p',reported?coordinates(source):describePosition(source)));
         const back=element('button','Revenir au dossier');
         back.onclick=()=>{
             map.closePopup();
@@ -297,15 +299,24 @@ window.RaceControl = (() => {
             item.incident=c;
             item.dataset.step=c.step;
             const bib=c.bib || live?.bib;
-            const heading=['INC-'+number,bib?'N° '+bib:'',categories[c.type],steps[c.step]].filter(Boolean).join(' · ');
-            item.append(element('small',heading),element('h3',c.message || 'Incident'));
+            const heading=['INC-'+number,bib?'N° '+bib:'',c.channel || categories[c.type],steps[c.step]].filter(Boolean).join(' · ');
+            item.append(element('small',heading));
+            if(c.type==='manual') {
+                item.append(element('h3',c.name || 'Rallye'),element('p',c.message,'rc-description'));
+            } else item.append(element('h3',c.message || 'Incident'));
             if(c.returned!=null) item.append(element('div','Retour à la normale enregistré','rc-normal'));
             else if(c.signalActive && c.step===3) item.append(element('div','Retour à la normale non confirmé','rc-pending'));
             const actions=element('div','','rc-actions');
             const links=element('div','','rc-map-actions');
+            if(hasPosition(c.reported)) {
+                item.append(element('p','Lieu signalé · '+coordinates(c.reported),'rc-point'));
+                const reported=element('button','Lieu signalé');
+                reported.onclick=()=>showDetection(c,true);
+                links.append(reported);
+            }
             if(hasPosition(c.position)) {
                 item.append(element('p',describePosition(c.position),'rc-point'));
-                const initial=element('button','Position à la détection');
+                const initial=element('button',c.type==='manual'?'GPS à la saisie':'Position à la détection');
                 initial.onclick=()=>showDetection(c);
                 links.append(initial);
             }
@@ -316,7 +327,7 @@ window.RaceControl = (() => {
                 window.Wizard.switchTab('tab-live');
                 setTimeout(()=>focusParticipant(c.pid),100);
             };
-            links.append(locate);
+            if(c.pid!=null && live?.source!=='manual') links.append(locate);
             const list=element('ol','');
             for(const l of c.log) list.append(element('li',[new Date(l.ts).toLocaleString('fr-FR'),l.operator,l.text].filter(Boolean).join(' — ')));
             if (c.step<3) {
@@ -349,7 +360,8 @@ window.RaceControl = (() => {
                 }
             }
             if (actions.childElementCount) item.append(actions);
-            item.append(links,list);
+            if(links.childElementCount) item.append(links);
+            item.append(list);
             fragment.append(item);
             shown++;
         }
@@ -365,6 +377,74 @@ window.RaceControl = (() => {
             byId('rc-dialog').scrollTop+=replacement.getBoundingClientRect().top-top;
         }
     }
+    function setupManualReport() {
+        const dialog=byId('rc-manual'),target=byId('rc-target');
+        const message=byId('rc-message'),error=byId('rc-manual-error');
+        const operator=byId('rc-operator'),author=byId('rc-author');
+        let choices=[];
+        function currentPilot() {
+            if (!target.value) return null;
+            const choice=choices[Number(target.value)];
+            return choice && state.participants.get(choice.id)===choice.entry ? choice.entry.data : null;
+        }
+        target.onchange=()=>{
+            const pilot=currentPilot();
+            byId('rc-manual-info').textContent=!pilot?'':pilot.source==='manual' || !hasPosition(pilot) ?
+                'Aucune position GPS ne sera jointe.' :
+                'Le dernier relevé disponible à la validation sera joint. Le lieu signalé peut être différent.';
+        };
+        byId('rc-create').onclick=()=>{
+            choices=Array.from(state.participants,([id,entry])=>({id,entry}));
+            const label=({entry:{data}})=>[data.bib?'N° '+data.bib:'',data.name].filter(Boolean).join(' · ');
+            choices.sort((a,b)=>label(a).localeCompare(label(b),'fr',{numeric:true}));
+            target.replaceChildren(new Option('Rallye · sans pilote',''));
+            choices.forEach((choice,i)=>target.add(new Option(label(choice),String(i))));
+            author.value=operator.value;
+            message.value='';
+            byId('rc-coordinates').open=false;
+            byId('rc-lat').value=byId('rc-lng').value='';
+            error.textContent='';
+            target.onchange();
+            dialog.showModal();
+            target.focus();
+        };
+        byId('rc-manual-form').onsubmit=event=>{
+            event.preventDefault();
+            const text=message.value.trim();
+            if (!text) {
+                error.textContent='Précisez les faits signalés.';
+                return message.focus();
+            }
+            const pilot=currentPilot();
+            if (target.value && !pilot) {
+                error.textContent='Pilote indisponible. Vérifiez le choix avant de valider.';
+                return target.focus();
+            }
+            const lat=byId('rc-lat').value.trim(),lng=byId('rc-lng').value.trim();
+            const decimal=s=>/^[+-]?\d+(?:[.,]\d+)?$/.test(s)?Number(s.replace(',','.')):NaN;
+            const reported=lat || lng ? {lat:decimal(lat),lng:decimal(lng)} : null;
+            if(reported && !hasPosition(reported)) {
+                error.textContent='Saisir les deux coordonnées en degrés décimaux ou laisser les deux champs vides. Latitude de −90 à 90, longitude de −180 à 180.';
+                byId('rc-coordinates').open=true;
+                return byId(Math.abs(reported.lat)<=90?'rc-lng':'rc-lat').focus();
+            }
+            const channel=byId('rc-channel').value;
+            const ts=Date.now();
+            const c={type:'manual',pid:pilot?.id ?? null,name:pilot?.name,bib:pilot?.bib,
+                channel,step:0,message:text,
+                log:[{ts,operator:author.value.trim() || undefined,text:'Signalement · '+channel}]};
+            if (reported) c.reported=reported;
+            if (pilot?.source!=='manual' && hasPosition(pilot) && Number.isFinite(pilot.lastUpdate))
+                c.position={lat:pilot.lat,lng:pilot.lng,ts:pilot.lastUpdate};
+            operator.value=author.value.trim();
+            cases.unshift(c);
+            dialog.close();
+            choices=[];
+            byId('rc-clear').click();
+            save();
+            byId('rc-cases').firstElementChild?.scrollIntoView?.({block:'nearest'});
+        };
+    }
     function init() {
         if (window.RallyEvents?.missing) return;
         try {
@@ -375,6 +455,7 @@ window.RaceControl = (() => {
             for(const c of saved) delete c.draft;
             cases=saved;
         } catch { storageError='invalid'; }
+        setupManualReport();
         byId('rc-retry').onclick=save;
         byId('rc-open').onclick=()=>{byId('rc-dialog').showModal(); render()};
         byId('rc-search').oninput=renderCases;

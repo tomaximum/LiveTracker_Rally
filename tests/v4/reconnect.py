@@ -99,6 +99,35 @@ def exercise(browser, width):
     assert [r['Action'] for r in rows]==['Détection','Acquitter','Retour au normal signalé','Résoudre — Contact radio']
     assert rows[1]['Opérateur']=='PC 1'
     assert all(r['Longitude']=='4,002' and r['Dossier']=='INC-1' for r in rows)
+    context.set_offline(True)
+    page.locator('#rc-create').click()
+    expect(page.locator('#rc-manual')).to_be_visible()
+    page.locator('#rc-channel').select_option(label='Téléphone')
+    page.locator('#rc-target').select_option(label='Équipe 11')
+    page.locator('#rc-author').fill('PC 2')
+    page.locator('#rc-message').fill('Panne annoncée au km 15')
+    page.locator('#rc-coordinates summary').click()
+    page.locator('#rc-lat').fill('48,002')
+    page.locator('#rc-lng').fill('-1.22')
+    assert page.locator('#rc-manual').evaluate('el=>el.scrollWidth<=el.clientWidth')
+    page.locator('#rc-manual-form button').click()
+    manual=page.evaluate('RaceControl.snapshot()[0]')
+    assert manual['type']=='manual' and manual['channel']=='Téléphone'
+    assert manual['reported']=={'lat':48.002,'lng':-1.22}
+    assert manual['position']['lng']==4.004 and manual['log'][0]['operator']=='PC 2'
+    assert page.evaluate("RaceControl.restoreSignals('tg_11').length")==0
+    page.locator('#rc-kind').select_option('manual')
+    expect(page.locator('#rc-cases article')).to_have_count(1)
+    expect(page.locator('#rc-cases')).to_contain_text('Panne annoncée au km 15')
+    page.locator('#rc-cases').get_by_text('Lieu signalé',exact=True).click()
+    expect(page.locator('.rc-location')).to_contain_text('48.00200, -1.22000')
+    page.locator('.rc-location button').click()
+    with page.expect_download() as downloaded:
+        page.locator('#rc-csv').click()
+    with downloaded.value.path().open(encoding='utf-8-sig',newline='') as f:
+        last=list(csv.DictReader(f,delimiter=';'))[-1]
+    assert last['Longitude signalée']=='-1,22' and last['Longitude']=='4,004'
+    assert page.evaluate("RallyEvents.archive().then(a=>{RallyEvents.check(a);return a.incidents.length})")==2
     assert not errors,errors
     print(width,'Coupure, reprise et perte de signal individuelle OK')
     context.close()
