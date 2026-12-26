@@ -140,3 +140,9 @@
 #offline-banner {position:fixed;bottom:0;left:0;right:0;background:#ffca53;color:#181d25;text-align:center;padding:5px 8px;font:600 12px/1.35 system-ui;z-index:1550;pointer-events:none}
 .no-network .leaflet-container {background:#162433}
 .no-network .leaflet-tile-pane {visibility:hidden}
+.rr-stage{font-variant-numeric:tabular-nums;margin:7px 0;color:#c2d1e4;font-size:13px}
+.rr-penalty{display:grid;grid-template-columns:1fr auto;align-items:center;gap:4px 12px;width:100%;margin-top:7px;padding:10px 12px;color:#eef4fc;background:#1a293b;border:1px solid #35465d;border-radius:6px;cursor:pointer;text-align:left;overflow-wrap:anywhere}
+.rr-penalty small{color:#bbcadc;grid-column:1;font-variant-numeric:tabular-nums}
+.rr-penalty b{grid-column:2;grid-row:1/3;color:#ffca53}
+.rr-penalty:hover,.rr-penalty:focus-visible{border-color:#ffca53}
+#ranking-tbody .td-actions{flex-wrap:wrap}

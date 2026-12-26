@@ -92,6 +92,12 @@ function initRRBridge() {
         ExportTools.generateCSV(window.rrState.results, window.rrState.engine);
     };
 
+    document.getElementById('btn-export-stages').onclick=()=>{
+        const {results,engine}=window.rrState;
+        if(!results.some(r=>r.stages.length)) return alert('Aucune spéciale chronométrée dans le classement.');
+        ExportTools.generateCSV(results,engine,true);
+    };
+
     document.getElementById('btn-reset-rr').onclick = () => {
         if (confirm("⚠️ Voulez-vous vraiment TOUT EFFACER (Roadbook, Traces, Config) ?\nCette action est irréversible et effacera votre session actuelle.")) {
             window.rrState.pilots=[];
@@ -354,6 +360,7 @@ function calculateRRScoring() {
     renderPenaltyDetailsUI();
 
     window.rrState.results.sort((a,b) => a.score - b.score);
+    window.rrState.results.forEach((result,index)=>{result.rank=index+1;});
     renderRRTable();
     window.RaceControl?.refresh();
     renderReview(review);
@@ -553,6 +560,23 @@ function renderRRTable() {
             else invalidateResults();
         };
 
+        const details=document.createElement('button');
+        details.type='button';
+        details.className='btn rr-details';
+        details.textContent='Détails';
+        details.setAttribute('aria-label','Détails de '+r.name);
+        details.addEventListener('click',event=>{
+            event.stopPropagation();
+            if(!window.rrState.selectedCompetitors.includes(r.name)) {
+                window.rrState.selectedCompetitors.push(r.name);
+                tr.style.background='rgba(255,255,255,0.05)';
+            }
+            window.rrState.map?.highlightCompetitor(r.name);
+            renderPenaltyDetailsUI();
+            const sections=document.getElementById('penalty-details-content').children;
+            sections[window.rrState.selectedCompetitors.indexOf(r.name)]?.scrollIntoView?.({block:'start'});
+        });
+        actions.appendChild(details);
         actions.appendChild(btnPdf);
         actions.appendChild(btnRename);
         actions.appendChild(btnDel);
@@ -583,56 +607,46 @@ function renderPenaltyDetailsUI() {
         // Match color if map is available
         const color = window.rrState.map ? window.rrState.map.getColor(r.name) : '#ef4444';
 
-        let html = `<h4 style="margin:0 0 10px 0; color:var(--text-bright); display:flex; justify-content:space-between; align-items:center;">
-            <span><span style="display:inline-block;width:10px;height:10px;background:${color};border-radius:50%;margin-right:8px;"></span>${r.name}</span>
-            <span style="font-size:12px; color:var(--accent);">Pénalités : ${Math.round(r.totalPenalties)} s</span>
-        </h4>`;
-
-        if (!r.penaltiesBox || r.penaltiesBox.length === 0) {
-            html += `<div style="color:var(--green); font-size:12px;">Aucune pénalité ! Tracé parfait.</div>`;
-            box.innerHTML = html;
-        } else {
-            box.innerHTML = html;
-            const table = document.createElement('table');
-            table.style.width = '100%';
-            table.style.borderCollapse = 'collapse';
-            table.style.fontSize = '12px';
-            table.style.color = 'var(--text-secondary)';
-            
-            const header = document.createElement('tr');
-            header.style.borderBottom = '1px solid rgba(255,255,255,0.1)';
-            header.innerHTML = `<th style="text-align:left; padding:4px;">Type</th><th style="text-align:left; padding:4px;">Description</th><th style="text-align:right; padding:4px;">Pénalité</th>`;
-            table.appendChild(header);
-            
-            r.penaltiesBox.forEach(pen => {
-                let desc = pen.desc || '';
-                if (pen.type === 'OVERSPEED' && pen.durationSeconds) {
-                    desc += ` <span style="color:var(--text-muted);">(${Math.round(pen.durationSeconds)}s en excès)</span>`;
-                }
-                
-                const tr = document.createElement('tr');
-                tr.style.cursor = 'pointer';
-                tr.style.transition = 'background 0.2s';
-                tr.onmouseenter = () => tr.style.background = 'rgba(255,255,255,0.05)';
-                tr.onmouseleave = () => tr.style.background = 'transparent';
-                
-                tr.onclick = () => {
-                    if (window.rrState.map) {
-                        window.rrState.map.focusOnPenalty(r.name, pen, r.tracks);
-                        document.getElementById('main-map').scrollIntoView({ behavior: 'smooth', block: 'center' });
-                    }
-                };
-
-                tr.innerHTML = `
-                    <td style="padding:4px; color:#ff4d4f;">${pen.type}</td>
-                    <td style="padding:4px;">${desc}</td>
-                    <td style="padding:4px; text-align:right; font-weight:bold;">+${Math.round(pen.cost)}s</td>
-                `;
-                table.appendChild(tr);
-            });
-            box.appendChild(table);
+        const title=document.createElement('h4');
+        title.style.borderLeft='4px solid '+color;
+        title.style.paddingLeft='8px';
+        title.textContent=r.name+' · Pénalités de parcours '+Math.round(r.totalPenalties)+' s';
+        box.append(title);
+        const fmt=t=>window.rrState.engine.formatTime(t);
+        const clock=t=>new Date(t).toISOString().slice(11,23);
+        for (const [index,stage] of r.stages.entries()) {
+            const row=document.createElement('p');
+            row.className='rr-stage';
+            row.textContent='ES '+(index+1)+' · '+clock(stage.start)+' → '+clock(stage.end)+
+                ' UTC · Brut '+fmt(stage.gross)+' · Neutralisé '+fmt(stage.neutral)+' · Net '+fmt(stage.net);
+            box.append(row);
         }
-        
+        if(window.rrState.mode==='regularity') {
+            const ref=document.createElement('p');
+            ref.textContent='Référence '+fmt(window.rrState.engine.config.maxTimeSeconds)+
+                ' · Dépassement '+Math.round(r.timePenalty)+' s';
+            box.append(ref);
+        }
+        for(const pen of r.penaltiesBox) {
+            const action=document.createElement('button');
+            action.type='button';
+            action.className='rr-penalty';
+            const desc=document.createElement('span');
+            desc.textContent=pen.desc;
+            const timing=document.createElement('small');
+            if(Number.isFinite(pen.startTime))
+                timing.textContent=clock(pen.startTime)+' → '+clock(pen.lastTime)+' UTC';
+            else if(Number.isFinite(pen.time)) timing.textContent=clock(pen.time)+' UTC';
+            else timing.textContent='Localiser le contrôle sur la carte';
+            const cost=document.createElement('b');
+            cost.textContent='+'+Math.round(pen.cost)+' s';
+            action.append(desc,timing,cost);
+            action.onclick=()=>{
+                window.rrState.map?.focusOnPenalty(r.name,pen,r.tracks);
+                document.getElementById('main-map').scrollIntoView?.({behavior:'smooth',block:'center'});
+            };
+            box.append(action);
+        }
         content.appendChild(box);
     });
 }

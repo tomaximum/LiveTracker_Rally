@@ -99,13 +99,20 @@ def exercise(browser,folder,width,count,ranked):
     expect(select("#ranking-tbody tr")).to_have_count(ranked)
     recovered=page.evaluate("rrState.results.map(r=>[r.name,r.score])")
     assert [tuple(row) for row in recovered]==names
+    assert page.evaluate("!rrState.map._checks")
+    assert page.evaluate("Object.values(rrState.map.competitorLayers).every(e=>e.group.getLayers().length<=2)")
+    select("#ranking-tbody tr").filter(has_text="SIM 002").locator(".rr-details").click()
+    expect(select(".rr-stage")).to_contain_text("ES 1")
+    assert page.evaluate("rrState.map._checks.getLayers().length") == 8
+    select(".rr-penalty").filter(has_text="Survitesse").first.click()
+    expect(select("#main-map .leaflet-popup-content")).to_contain_text("Survitesse")
     if width>720:
-        for kind in ("csv","pdf","fiches"):
+        for kind in ("csv","stages","pdf","fiches"):
             with page.expect_download(timeout=30000) as dl:
                 select("#btn-export-"+kind).click()
             file=folder/kind
             dl.value.save_as(file)
-            if kind=="csv":
+            if kind in ("csv","stages"):
                 assert len(file.read_text().splitlines())==ranked+1
             else:
                 assert file.read_bytes().startswith(b"%PDF")
@@ -118,4 +125,6 @@ if __name__=="__main__":
         browser=pw.chromium.launch(executable_path=os.getenv("CHROMIUM_BIN"))
         if not os.getenv("ONLY_MOBILE"): exercise(browser,Path(tmp),1400,30,20)
         exercise(browser,Path(tmp),390,50,34)
+        if os.getenv("RALLY_100"):
+            exercise(browser,Path(tmp),1280,100,68)
         browser.close()

@@ -18,21 +18,35 @@ class ExportTools {
         return sc;
     }
 
-    static generateCSV(results, engine) {
-        const sc = this.rankingCSV(results,engine);
+    static stageCSV(results,engine) {
+        const rows=['Rang général,Concurrent,Spéciale,DSS UTC,ASS UTC,Brut (s),Neutralisé (s),Net (s)'];
+        for(const [index,result] of results.entries()) {
+            const name=String(result.name).replace(/"/g,'""');
+            for(const [i,s] of result.stages.entries()) {
+                rows.push([index+1,'"'+name+'"',i+1,new Date(s.start).toISOString(),
+                    new Date(s.end).toISOString(),s.gross,s.neutral,s.net].join(','));
+            }
+        }
+        return rows.join('\n')+'\n';
+    }
+
+    static generateCSV(results, engine, stages=false) {
+        const sc = stages ? this.stageCSV(results,engine) : this.rankingCSV(results,engine);
+        const filename=stages ? 'Speciales_Rally.csv' : 'Classement_Rally.csv';
         const blob = new Blob([sc], { type: 'text/csv;charset=utf-8;' });
         const link = document.createElement("a");
         const url = URL.createObjectURL(blob);
         link.setAttribute("href", url);
-        link.setAttribute("download", "Classement_Rally.csv");
+        link.setAttribute("download",filename);
         link.style.visibility = 'hidden';
         document.body.appendChild(link);
         link.click();
         document.body.removeChild(link);
+        setTimeout(()=>URL.revokeObjectURL(url),3000);
 
         if (typeof sendToDev === 'function') {
             sendToDev('export', {
-                name: "Classement_Rally.csv",
+                name: filename,
                 content: btoa(unescape(encodeURIComponent(sc))),
                 event_name: engine.config.eventName || 'Rallye'
             });
@@ -305,7 +319,7 @@ class ExportTools {
         doc.setFont(undefined, 'bold');
         doc.text(eventName, pageW / 2, 10, { align: 'center' });
         doc.setFontSize(14);
-        doc.text("Fiche de résultat provisoire", pageW / 2, 18, { align: 'center' });
+        doc.text("Fiche de résultat provisoire"+(competitorResult.rank ? "  |  Rang "+competitorResult.rank : ""), pageW / 2, 18, { align: 'center' });
         doc.setFontSize(11);
         doc.setFont(undefined, 'normal');
         doc.text(`Concurrent : ${competitorResult.name}  —  ${eventDate}`, pageW / 2, 24, { align: 'center' });
@@ -357,6 +371,19 @@ class ExportTools {
 
         doc.text(finalVal, pageW - margin, y, { align: 'right' });
         y += 10;
+
+        if (competitorResult.stages?.length>1) {
+            doc.setFontSize(9);
+            for (const [i,stage] of competitorResult.stages.entries()) {
+                if (y>265) {doc.addPage(); y=15;}
+                const span=ExportTools.formatTimestamp(stage.start)+' - '+ExportTools.formatTimestamp(stage.end);
+                doc.text('ES '+(i+1)+'   '+span+' UTC   |   Brut '+engine.formatTime(stage.gross)+
+                    '   |   Neutralisé '+engine.formatTime(stage.neutral)+'   |   Net '+engine.formatTime(stage.net),margin,y);
+                y+=6;
+            }
+            if (y>252) {doc.addPage();y=15;}
+            y+=3;
+        }
 
         // ── Tableau des Waypoints ─────────────────────────────────────
         doc.setFont(undefined, 'bold');

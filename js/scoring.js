@@ -218,7 +218,7 @@ class ScoringEngine {
                 for (let k = nextWptIdx; k < j; k++) {
                     let missed = wpts[k];
                     result.penaltiesBox.push({
-                        type: 'WPT_MISSED',
+                        type: 'WPT_MISSED', waypoint:missed,
                         desc: `Waypoint non validé: ${missed.name} (${missed.type.toUpperCase()})`,
                         cost: this.getMissedWptPenalty(missed.type)
                     });
@@ -257,13 +257,13 @@ class ScoringEngine {
                             let earlyRate = (this.config.earlyNeutralRate !== undefined) ? this.config.earlyNeutralRate : 5;
                             if (early > 0 && earlyRate > 0) {
                                 result.penaltiesBox.push({
-                                    type: 'EARLY_CH',
+                                    type: 'EARLY_CH', waypoint:w, time,
                                     desc: `Sortie de neutralisation en avance (${Math.round(early)}s)`,
                                     cost: Math.round(early) * earlyRate
                                 });
                             } else if (late > 0) {
                                 result.penaltiesBox.push({
-                                    type: 'LATE_CH',
+                                    type: 'LATE_CH', waypoint:w, time,
                                     desc: `Sortie de neutralisation en retard (+${Math.round(late)}s au-delà de la tolérance)`,
                                     cost: Math.round(late)
                                 });
@@ -301,7 +301,7 @@ class ScoringEngine {
         for (let j = nextWptIdx; j < wpts.length; j++) {
             let missed = wpts[j];
             result.penaltiesBox.push({
-                type: 'WPT_MISSED',
+                type: 'WPT_MISSED', waypoint:missed,
                 desc: `Waypoint non atteint: ${missed.name} (${missed.type.toUpperCase()})`,
                 cost: this.getMissedWptPenalty(missed.type)
             });

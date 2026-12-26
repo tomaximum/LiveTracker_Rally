@@ -145,3 +145,10 @@ test('Les fiches emploient le même horaire UTC que le replay',()=>{
     assert.equal(exporter.formatTimestamp(null),'--:--:--');
     assert.equal(exporter.formatTimestamp(Date.parse('2026-03-01T11:00:00+02:00')),'09:00:00');
 });
+test('CSV des spéciales : date UTC à minuit, durée nette et nom composé',()=>{
+    const exporter=require('node:vm').runInNewContext(read('js/export.js')+';ExportTools');
+    const start=Date.UTC(2026,1,1,23,59,59);
+    const stage={start,end:start+10500,gross:10.5,neutral:2,net:8.5};
+    const csv=exporter.stageCSV([{name:'A, B',stages:[stage,stage]}]);
+    assert.match(csv,/1,"A, B",2,2026-02-01T23:59:59.000Z,2026-02-02T00:00:09.500Z,10.5,2,8.5/);
+});

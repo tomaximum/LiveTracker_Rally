@@ -6,7 +6,7 @@ class RallyMap {
         this.containerId = containerId;
         this.map = null;
         this.roadbookLayer = null;
-        this.competitorLayers = {}; // { name: { group, polyline, color } }
+        this.competitorLayers = Object.create(null); // { name: { group, polyline, color } }
         this.highlightedName = null;
 
         this.palette = [
@@ -15,9 +15,15 @@ class RallyMap {
             '#E17055', '#55EFC4', '#6C5CE7', '#FAB1A0'
         ];
         this.colorIndex = 0;
-        this.competitorColors = {};
+        this.competitorColors = Object.create(null);
 
         this._init();
+    }
+
+    _label(value) {
+        const text=document.createElement('span');
+        text.textContent=String(value);
+        return text.innerHTML;
     }
 
     _init() {
@@ -42,7 +48,7 @@ class RallyMap {
 
         osm.addTo(this.map);
 
-        this._overlays = {};
+        this._overlays = Object.create(null);
         this._activeLayer = 'osm';
         this._baseLayers = { 'osm': osm, 'satellite': sat, 'topo': topo };
 
@@ -66,6 +72,10 @@ class RallyMap {
         });
 
         // ── Ré-appliquer les styles après un toggle du contrôle de couches ──
+        this.map.on('overlayremove',e=>{
+            if(this.highlightedName && this.competitorLayers[this.highlightedName]?.group===e.layer)
+                this.clearHighlight();
+        });
         this.map.on('overlayadd', (e) => {
             // On cherche quel concurrent correspond à cette couche
             const entry = Object.entries(this.competitorLayers).find(([n, v]) => v.group === e.layer);
@@ -125,7 +135,7 @@ class RallyMap {
                 zIndexOffset: 500
             });
             marker.bindTooltip(
-                `<strong>${w.name || idx + 1}</strong> — ${this._wptLabel(w.type)}<br>Open: ${w.open} m / Clear: ${w.clear} m`,
+                `<strong>${this._label(w.name || idx + 1)}</strong> — ${this._wptLabel(w.type)}<br>Open: ${w.open} m / Clear: ${w.clear} m`,
                 { direction: 'top', offset: [0, -10] }
             );
             marker.addTo(this.roadbookLayer);
@@ -134,7 +144,7 @@ class RallyMap {
             L.marker([w.lat, markerLon], {
                 icon: L.divIcon({
                     className: 'waypoint-label-rr',
-                    html: `<div style="background:var(--bg-card); color:var(--text-bright); padding:2px 6px; border-radius:4px; font-size:10px; font-weight:700; white-space:nowrap; border:1px solid var(--border); box-shadow:0 2px 4px rgba(0,0,0,0.5);">${w.name || idx + 1}</div>`,
+                    html: `<div style="background:var(--bg-card); color:var(--text-bright); padding:2px 6px; border-radius:4px; font-size:10px; font-weight:700; white-space:nowrap; border:1px solid var(--border); box-shadow:0 2px 4px rgba(0,0,0,0.5);">${this._label(w.name || idx + 1)}</div>`,
                     iconSize: null, // Allow auto width
                     iconAnchor: [-10, 10] // Push slightly right and bottom
                 }),
@@ -191,30 +201,10 @@ class RallyMap {
             }).addTo(group);
         }
 
-        if (wpLog) {
-            wpLog.forEach(entry => {
-                const w = entry.waypoint;
-                const isValid = entry.status === 'VALID';
-                const dot = L.circleMarker([w.lat, w.lon], {
-                    radius: 7,
-                    fillColor: isValid ? '#00b894' : '#d63031',
-                    color: '#fff',
-                    weight: 2,
-                    fillOpacity: 1,
-                    zIndexOffset: 400
-                });
-                dot.bindTooltip(
-                    `${name} — ${w.name || '?'} (${isValid ? '✓ Validé' : '✗ Raté'})`,
-                    { direction: 'top', offset: [0, -8] }
-                );
-                dot.addTo(group);
-            });
-        }
-
         group.addTo(this.map);
-        this.competitorLayers[name] = { group, polyline, color };
+        this.competitorLayers[name] = { group, polyline, color, wpLog };
         this._overlays[name] = group;
-        this._layerControl.addOverlay(group, `<span style="color:${color};font-size:1.1em">●</span> ${name}`);
+        this._layerControl.addOverlay(group, `<span style="color:${color};font-size:1.1em">●</span> ${this._label(name)}`);
     }
 
     removeCompetitor(name) {
@@ -235,94 +225,79 @@ class RallyMap {
             entry.polyline.setStyle({ color: newColor });
         }
         this._layerControl.removeLayer(entry.group);
-        this._layerControl.addOverlay(entry.group, `<span style="color:${newColor};font-size:1.1em">●</span> ${name}`);
+        this._layerControl.addOverlay(entry.group, `<span style="color:${newColor};font-size:1.1em">●</span> ${this._label(name)}`);
+    }
+
+    _clearFocusLayers() {
+        for(const key of ['_tempPenLayer','_penPopup','_checks']) {
+            if(this[key]) this.map.removeLayer(this[key]);
+            this[key]=null;
+        }
     }
 
     clearAllCompetitors() {
+        this._clearFocusLayers();
+        this.highlightedName=null;
         Object.keys(this.competitorLayers).forEach(n => this.removeCompetitor(n));
         this.colorIndex = 0;
-        this.competitorColors = {};
+        this.competitorColors = Object.create(null);
     }
 
     // ── Mise en évidence ─────────────────────────────────────────────
 
-    highlightCompetitor(name) {
-        this.highlightedName = name;
-        Object.entries(this.competitorLayers).forEach(([n, data]) => {
-            this._applyStyleToEntry(n, data, n === name);
-        });
+    highlightCompetitor(name,fit=true) {
+        this._clearFocusLayers();
+        const entry=this.competitorLayers[name];
+        if(!entry) return this.clearHighlight();
+        this.highlightedName=name;
+        if(!this.map.hasLayer(entry.group)) entry.group.addTo(this.map);
+        for(const [key,data] of Object.entries(this.competitorLayers))
+            this._applyStyleToEntry(key,data,key===name);
 
-        const entry = this.competitorLayers[name];
-        if (entry && entry.polyline) {
-            const latlngs = entry.polyline.getLatLngs();
-            if (latlngs.length > 0) {
-                this.map.fitBounds(L.latLngBounds(latlngs), { padding: [40, 40] });
-            }
+        // Seul le concurrent actif porte ses validations sur la carte.
+        this._checks=L.layerGroup().addTo(this.map);
+        for(const item of entry.wpLog || []) {
+            const w=item.waypoint;
+            const valid=item.status==='VALID';
+            const label=document.createElement('span');
+            label.textContent=name+' · '+w.name+' · '+(valid ?
+                'Validé à '+new Date(item.time).toISOString().slice(11,19)+' UTC' : 'Non validé');
+            L.circleMarker([w.lat,w.lon ?? w.lng],{
+                radius:7,fillColor:valid?'#00b894':'#d63031',color:'#fff',weight:2,fillOpacity:1
+            }).bindTooltip(label,{direction:'top',offset:[0,-8]}).addTo(this._checks);
         }
+        if(fit && entry.polyline)
+            this.map.fitBounds(entry.polyline.getBounds(),{padding:[40,40],maxZoom:17});
     }
 
     clearHighlight() {
-        this.highlightedName = null;
-        Object.entries(this.competitorLayers).forEach(([n, data]) => {
-            this._applyStyleToEntry(n, data, true);
-        });
-        if (this._tempPenLayer) {
-            this.map.removeLayer(this._tempPenLayer);
-            this._tempPenLayer = null;
-        }
+        this._clearFocusLayers();
+        this.highlightedName=null;
+        for(const [name,data] of Object.entries(this.competitorLayers))
+            this._applyStyleToEntry(name,data,true);
     }
 
-    focusOnPenalty(name, pen, competitorTracks = null) {
-        this.highlightCompetitor(name);
-
-        let bounds = null;
-
-        if (this._tempPenLayer) {
-            this.map.removeLayer(this._tempPenLayer);
-            this._tempPenLayer = null;
+    focusOnPenalty(name,pen,competitorTracks=[]) {
+        this.highlightCompetitor(name,false);
+        let bounds,location;
+        if(pen.waypoint) {
+            const w=pen.waypoint;
+            location=[w.lat,w.lon ?? w.lng];
+            bounds=L.latLngBounds([location]);
+        } else if (['OVERSPEED','OFFTRACK'].includes(pen.type)) {
+            const [line]=GeoTools.penaltyLines(competitorTracks,[pen],pen.type);
+            if(!line) return;
+            bounds=L.latLngBounds(line);
+            this._tempPenLayer=L.polyline(line,{
+                color:pen.type==='OFFTRACK'?'#ffab25':'#ff3434',weight:8,opacity:0.95
+            }).addTo(this.map);
+            location=line[Math.floor((line.length-1)/2)];
         }
-
-        if (pen.type === 'WPT_MISSED' && pen.waypoint) {
-            const w = pen.waypoint;
-            const lat = w.lat;
-            const lon = w.lng !== undefined ? w.lng : w.lon;
-            bounds = L.latLngBounds([[lat, lon], [lat, lon]]);
-
-            L.popup({ autoClose: false })
-                .setLatLng([lat, lon])
-                .setContent(`<div style="color:#d63031; font-weight:bold; text-align:center;">${w.name}<br/>WP Manqué</div>`)
-                .openOn(this.map);
-                
-            // The popup acts as the temp layer to be cleared if clicked elsewhere or re-highlighted
-            this._tempPenLayer = this.map._popup;
-        }
-        else if (pen.type === 'OVERSPEED' && pen.startTime && pen.lastTime && competitorTracks) {
-            const seg = competitorTracks.filter(p => p.time >= pen.startTime && p.time <= pen.lastTime);
-            if (seg.length > 0) {
-                const latlngs = seg.map(p => [p.lat, p.lon]);
-                bounds = L.latLngBounds(latlngs);
-                
-                this._tempPenLayer = L.polyline(latlngs, {
-                    color: '#ff0000',
-                    weight: 8,
-                    opacity: 0.9,
-                    className: 'pulse-line'
-                }).addTo(this.map);
-
-                // Add a small popup indicating speed
-                const midPoint = latlngs[Math.floor(latlngs.length / 2)];
-                if (midPoint) {
-                    L.popup({ autoClose: true })
-                        .setLatLng(midPoint)
-                        .setContent(`<div style="color:#ff0000; font-weight:bold;">Survitesse</div>`)
-                        .openOn(this.map);
-                }
-            }
-        }
-
-        if (bounds && bounds.isValid()) {
-            this.map.fitBounds(bounds, { padding: [50, 50], maxZoom: 16 });
-        }
+        if(!bounds?.isValid()) return;
+        this.map.fitBounds(bounds,{padding:[40,40],maxZoom:16,animate:false});
+        const label=document.createElement('strong');
+        label.textContent=name+' · '+pen.desc+' · +'+Math.round(pen.cost)+' s';
+        this._penPopup=L.popup().setLatLng(location).setContent(label).openOn(this.map);
     }
 
     // ── Styles internes ───────────────────────────────────────────────
@@ -338,7 +313,7 @@ class RallyMap {
         });
 
         // Gestion de l'ordre d'affichage (Z-index)
-        if (isActive) {
+        if (isActive && this.map.hasLayer(group)) {
             group.bringToFront();
         }
     }

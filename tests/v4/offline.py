@@ -80,11 +80,14 @@ with sync_playwright() as pw:
     expect(find('#ranking-tbody tr')).to_have_count(4)
     find('#rc-time').press('End')
     expect(find('#rc-readings')).to_contain_text('Fin de trace')
-    for kind in ['csv','pdf','fiches']:
+    for kind in ['csv','stages','pdf','fiches']:
         with page.expect_download() as dl:
             find('#btn-export-'+kind).click()
         data=dl.value.path().read_bytes()
-        assert data.startswith(b'Rang,') if kind=='csv' else data.startswith(b'%PDF')
+        if kind in ('csv','stages'):
+            assert data.startswith(b'Rang') and len(data.splitlines())==5
+        else:
+            assert data.startswith(b'%PDF')
     find('#event-open').click()
     with page.expect_download() as archive:
         find('#event-backup').click()
