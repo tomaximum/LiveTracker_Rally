@@ -47,7 +47,7 @@ window.LiveImport=(()=>{
             const trackPoints=history.map((p,i)=>({id:i,lat:p.lat,lon:p.lng,time:p.ts,segmentStart:false}));
             ScoringEngine.validateTracks(trackPoints);
             const xml=ExportTools.historyXML(name,history);
-            const item={gpx:{name,trackPoints,_xml:xml,liveId:id,capturedAt}};
+            const item={gpx:{pilotId:old?.gpx.pilotId,name,trackPoints,_xml:xml,liveId:id,capturedAt}};
             if(old) {
                 const index=pilots.indexOf(old);
                 if(index<0) throw Error('Classement modifié. Rouvrez la sélection.');

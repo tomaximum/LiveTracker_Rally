@@ -33,9 +33,17 @@ window.RallyEvents = (() => {
         return Object.fromEntries([...document.querySelectorAll('#rr-config-form [id^="rr-cfg-"]')]
             .filter(el=>el.matches('input,select')).map(el=>[el.id,el.value]));
     }
+    function validateIdentities(rows) {
+        const ids=rows.map(r=>r.pilotId).filter(id=>id!==undefined);
+        if(!ids.length) return;
+        if(ids.length!==rows.length || new Set(ids).size!==ids.length ||
+            ids.some(id=>typeof id!=='string' || !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(id)))
+            throw Error('Identifiants de classement invalides ou en double');
+    }
     function snapshot() {
+        for(const {gpx} of rrState.pilots) gpx.pilotId ??= crypto.randomUUID();
         const pack = p=>p ? {name:p.name,xml:p._xml,liveId:p.liveId,capturedAt:p.capturedAt,fromLive:p.fromLive} : null;
-        return {id:'session',roadbook:pack(rrState.roadbook),pilots:rrState.pilots.map(p=>pack(p.gpx)),config:config()};
+        return {id:'session',roadbook:pack(rrState.roadbook),pilots:rrState.pilots.map(({gpx})=>({...pack(gpx),pilotId:gpx.pilotId})),config:config()};
     }
     let queue=Promise.resolve(), revision=0;
     function save() {
@@ -70,7 +78,8 @@ window.RallyEvents = (() => {
                 capturedAt:record.capturedAt,fromLive:record.fromLive===true};
         }
         const roadbook=data.roadbook ? parse(data.roadbook,false) : null;
-        const pilots=data.pilots.map(p=>({gpx:parse(p,true)}));
+        validateIdentities(data.pilots);
+        const pilots=data.pilots.map(p=>({gpx:{...parse(p,true),pilotId:p.pilotId}}));
         if(new Set(pilots.map(p=>p.gpx.name)).size!==pilots.length) throw Error('Noms pilotes en double');
         const ids=pilots.map(p=>p.gpx.liveId).filter(Boolean);
         if(new Set(ids).size!==ids.length) throw Error('Pilote du direct en double');
@@ -79,9 +88,19 @@ window.RallyEvents = (() => {
     async function restore() {
         const conn=await initDB();
         const data=await new Promise((resolve,reject)=>{
-            const req=conn.transaction('ranking').objectStore('ranking').get('session');
-            req.onsuccess=()=>resolve(req.result);
-            req.onerror=()=>reject(req.error);
+            // Une migration atomique garde les mêmes identifiants si deux onglets s’ouvrent ensemble.
+            const tx=conn.transaction('ranking','readwrite');
+            const store=tx.objectStore('ranking');
+            const req=store.get('session');
+            tx.oncomplete=()=>resolve(req.result);
+            tx.onabort=()=>reject(tx.error || Error('Lecture de la session annulée'));
+            req.onsuccess=()=>{
+                const session=req.result;
+                if(!session?.pilots?.length || !Array.isArray(session.pilots) ||
+                    !session.pilots.every(p=>p && p.pilotId===undefined)) return;
+                for(const p of session.pilots) p.pilotId=crypto.randomUUID();
+                store.put(session);
+            };
         });
         if (revision) return;
         if(!data) {
@@ -121,6 +140,7 @@ window.RallyEvents = (() => {
                 if(typeof e.settings?.mode!=='string' || !Array.isArray(e.rows) || !Array.isArray(e.review) ||
                     e.rows.some(r=>typeof r.name!=='string' || !Number.isFinite(r.score)) ||
                     e.review.some(r=>typeof r.name!=='string' || !Array.isArray(r.reasons))) invalid();
+                validateIdentities([...e.rows,...e.review]);
             } else invalid();
         }
     }

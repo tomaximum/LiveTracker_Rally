@@ -137,6 +137,22 @@ with sync_playwright() as pw:
     invalid=next(r for r in comparison if 'SIM 005' in r['Concurrent'])
     assert invalid['Statut B']=='Hors classement' and not invalid['Score (s) B']
     assert not invalid['Écart score B − A (s)']
+    row=find('#ranking-tbody tr').filter(has_text='SIM 004')
+    row.locator('[title="Renommer le concurrent"]').click()
+    edit=page.locator('#ranking-tbody .td-name input[type=text]')
+    edit.fill('Équipe 04')
+    edit.press('Enter')
+    expect(find('#sport-diff')).to_contain_text('→ Équipe 04')
+    expect(find('#sport-diff article')).to_have_count(1)
+    expect(find('#sport-list > details')).to_have_count(3)
+    with page.expect_download() as dl:
+        find('#sport-csv').click()
+    with dl.value.path().open(encoding='utf-8-sig',newline='') as f:
+        names=list(csv.DictReader(f,delimiter=';'))
+    assert len(names)==6
+    renamed=next(r for r in names if r['Nom B']=='Équipe 04')
+    assert 'SIM 004' in renamed['Nom A'] and renamed['Identifiant pilote A']==renamed['Identifiant pilote B']
+    assert renamed['Identifiant pilote A'] and renamed['Écart score B − A (s)']=='0'
     find('#event-open').click()
     with page.expect_download() as archive:
         find('#event-backup').click()

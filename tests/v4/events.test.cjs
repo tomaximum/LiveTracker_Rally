@@ -215,3 +215,22 @@ test('Copie du PC course : le lieu annoncé et la dernière position restent dis
     archive.incidents[0].position.lat='48N';
     assert.throws(()=>a.RallyEvents.check(archive),/Journal invalide/);
 });
+test('Migration des anciennes traces et restauration des identifiants de classement',async t=>{
+    const a=page(t);
+    const old=a.RallySimulator.generate(a.RallySimulator.demo(),2);
+    const id=await a.RallyEvents.create('Ancienne session',old);
+    const b=page(t,a,id),parallel=page(t,a,id);
+    await Promise.all([b.RallyEvents.restore(),parallel.RallyEvents.restore()]);
+    const ids=b.rrState.pilots.map(p=>p.gpx.pilotId);
+    assert.equal(parallel.rrState.pilots.map(p=>p.gpx.pilotId).join(),ids.join());
+    assert.equal(new Set(ids).size,2);
+    assert.ok(ids.every(Boolean));
+    const c=page(t,b,id);
+    await c.RallyEvents.restore();
+    assert.deepEqual(c.rrState.pilots.map(p=>p.gpx.pilotId).join(),ids.join());
+    const archive=await c.RallyEvents.archive();
+    archive.ranking.pilots[1].pilotId=ids[0];
+    assert.throws(()=>c.RallyEvents.check(archive),/en double/);
+    delete archive.ranking.pilots[1].pilotId;
+    assert.throws(()=>c.RallyEvents.check(archive),/invalides/);
+});

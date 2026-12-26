@@ -334,7 +334,11 @@ async function importPilotBatch(files) {
     let added=0;
     for (const [name,pilot] of ready) {
         if (!existing.has(name)) { pilots.push(pilot); added++; }
-        else if (replace.has(name)) pilots[existing.get(name)]=pilot;
+        else if (replace.has(name)) {
+            const index=existing.get(name);
+            pilot.gpx.pilotId=pilots[index].gpx.pilotId;
+            pilots[index]=pilot;
+        }
         else skip(pilot.raw,'Trace précédente conservée');
     }
     const ignored=list.childElementCount;
@@ -428,10 +432,11 @@ function calculateRRScoring() {
         if (res.review.length) {
             const last=res.wpLog.findLastIndex(e=>e.status==='VALID');
             const observed=last<0?null:{number:last+1,name:res.wpLog[last].waypoint.name,time:res.wpLog[last].time};
-            review.push({name:p.gpx.name,reasons:res.review,gap:res.firstGap,gaps:res.gaps,observed,
+            review.push({pilotId:p.gpx.pilotId,name:p.gpx.name,reasons:res.review,gap:res.firstGap,gaps:res.gaps,observed,
                 end:ptTracks.at(-1).time});
             return;
         }
+        res.pilotId = p.gpx.pilotId;
         res.name = p.gpx.name;
         // Inject tracks into result for PDF export & mapping
         res.tracks = ptTracks;
@@ -837,7 +842,10 @@ function renderRRTable() {
             input.focus();
             input.select();
 
+            let finished=false;
             const commit = () => {
+                if(finished) return;
+                finished=true;
                 if (window.RallyEvents?.pending.size) return renderRRTable();
                 const newName = input.value.trim() || oldName;
                 if(newName!==oldName && window.rrState.pilots.some(p=>p.gpx.name===newName)) {

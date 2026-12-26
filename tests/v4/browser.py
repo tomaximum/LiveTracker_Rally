@@ -95,6 +95,10 @@ def exercise(browser,folder,width,count,ranked):
     archive=json.loads(dl.value.path().read_text())
     assert len(archive["sportLog"])==2 and len(archive["ranking"]["pilots"])==count
     assert archive["simulation"]
+    identities={p['name']:p['pilotId'] for p in archive['ranking']['pilots']}
+    assert len(set(identities.values()))==count
+    for r in archive['sportLog'][0]['rows']+archive['sportLog'][0]['review']:
+        assert r['pilotId']==identities[r['name']]
     names=[(r["name"],r["score"]) for r in archive["sportLog"][0]["rows"]]
     backup=folder/"rally.json"
     dl.value.save_as(backup)
@@ -130,6 +134,7 @@ def exercise(browser,folder,width,count,ranked):
     expect(select("#sport-diff article")).to_have_count(count)
     assert select("#sport-compare").evaluate("el=>el.scrollWidth<=el.clientWidth+1")
     select("#sport-compare > summary").click()
+    assert page.evaluate("Object.fromEntries(rrState.pilots.map(({gpx})=>[gpx.name,gpx.pilotId]))")==identities
     recovered=page.evaluate("rrState.results.map(r=>[r.name,r.score])")
     assert [tuple(row) for row in recovered]==names
     assert page.evaluate("!rrState.map._checks")
@@ -285,6 +290,8 @@ def exercise(browser,folder,width,count,ranked):
     page.evaluate("updateParticipant({id:'local-7',name:'Essai',lat:49,lng:4.02,lastUpdate:Date.now(),updateId:3})")
     select("#li-apply").click()
     assert page.evaluate("rrState.pilots.at(-1).gpx.trackPoints.length")==2
+    live_identity=page.evaluate("rrState.pilots.at(-1).gpx.pilotId")
+    assert live_identity and live_identity!='local-7'
     assert page.evaluate("state.participants.get('local-7').data.history.length")==3
     assert page.evaluate("rrState.results.length")==0
     expect(select("#rr-audit")).to_be_hidden()
@@ -300,6 +307,7 @@ def exercise(browser,folder,width,count,ranked):
     select("#li-apply").click()
     assert page.evaluate("rrState.pilots.length")==count+1
     assert page.evaluate("rrState.pilots.at(-1).gpx.trackPoints.length")==3
+    assert page.evaluate("rrState.pilots.at(-1).gpx.pilotId")==live_identity
     # Lot mixte, collisions, protection du direct et persistance.
     def gpx(name,x):
         raw=f'<gpx><trk><trkseg><trkpt lat="48" lon="{x}"><time>2026-01-01T10:00:00Z</time></trkpt><trkpt lat="48" lon="4"><time>2026-01-01T10:00:10Z</time></trkpt></trkseg></trk></gpx>'
@@ -319,6 +327,8 @@ def exercise(browser,folder,width,count,ranked):
     with page.expect_download() as report:
         select('#gpx-report').click()
     assert 'Copie' in report.value.path().read_text()
+    lot=page.evaluate("rrState.pilots.find(p=>p.gpx.name==='Lot0').gpx.pilotId")
+    assert lot
     send([gpx('Lot0',4),gpx('Lot1',5)])
     select('#gpx-choices input').first.check()
     select('#gpx-conflicts [value=apply]').click()
@@ -332,6 +342,7 @@ def exercise(browser,folder,width,count,ranked):
     page.wait_for_function('()=>rrState.pilots.length>0')
     assert page.evaluate("rrState.pilots.filter(p=>['Lot0','Lot1'].includes(p.gpx.name)).map(p=>p.gpx.trackPoints[0].lon)")==[4,.01]
     assert page.evaluate("rrState.pilots.filter(p=>p.gpx.liveId).length")==1
+    assert page.evaluate("rrState.pilots.find(p=>p.gpx.name==='Lot0').gpx.pilotId")==lot
     assert page.evaluate("document.body.scrollWidth <= innerWidth")
     sidebar()
     select('#traces-open').click()

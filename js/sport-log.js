@@ -15,14 +15,14 @@ window.SportLog=(()=>{
             kind:'calculation', version:APP_VERSION, roadbook:roadbook.name || 'Roadbook',
             settings:engine.config,
             liveSources:window.rrState.pilots.filter(p=>p.gpx.liveId).map(({gpx})=>({
-                name:gpx.name,capturedAt:gpx.capturedAt,points:gpx.trackPoints.length,
+                pilotId:gpx.pilotId,name:gpx.name,capturedAt:gpx.capturedAt,points:gpx.trackPoints.length,
                 start:gpx.trackPoints[0].time,end:gpx.trackPoints.at(-1).time
             })),
-            rows:results.map(({name,grossTime,neutralizedTime,netTime,timePenalty,totalPenalties,score},i)=>({
-                rank:i+1,name,grossTime,neutralizedTime,netTime,timePenalty,totalPenalties,score
+            rows:results.map(({pilotId,name,grossTime,neutralizedTime,netTime,timePenalty,totalPenalties,score},i)=>({
+                rank:i+1,pilotId,name,grossTime,neutralizedTime,netTime,timePenalty,totalPenalties,score
             })),
             // Le détail de toutes les coupures reste disponible dans le calcul courant.
-            review:review.map(({name,reasons,gap})=>({name,reasons,gap}))
+            review:review.map(({pilotId,name,reasons,gap})=>({pilotId,name,reasons,gap}))
         };
         latest=save(record);
     }
@@ -61,27 +61,31 @@ window.SportLog=(()=>{
             add('Pénalité '+(key==='default'?'par défaut':key.toUpperCase())+' (s)',x[key],y[key]);
         return changes;
     }
+    const hasIdentity=e=>e.rows.every(r=>r.pilotId) && e.review.every(r=>r.pilotId);
     function compare(a,b) {
-        const index=e=>new Map([...e.rows,...e.review].map(r=>[r.name,r]));
+        const legacy=!hasIdentity(a) || !hasIdentity(b);
+        const index=e=>new Map([...e.rows,...e.review].map(r=>[legacy?r.name:r.pilotId,r]));
         const before=index(a),after=index(b);
         if(before.size!==a.rows.length+a.review.length || after.size!==b.rows.length+b.review.length)
             throw Error('Plusieurs pilotes ont le même nom dans un calcul.');
         const compatible=modeOf(a)===modeOf(b) && a.roadbook===b.roadbook;
         const rows=[];
-        for(const name of new Set([...after.keys(),...before.keys()])) {
-            const x=before.get(name),y=after.get(name);
+        for(const id of new Set([...after.keys(),...before.keys()])) {
+            const x=before.get(id),y=after.get(id);
+            const renamed=!!x && !!y && x.name!==y.name;
+            const name=renamed?x.name+' → '+y.name:(y??x).name;
             const changes=fields.filter(([k])=>x?.[k]!==y?.[k]);
-            const changed=status(x)!==status(y) || changes.length>0 ||
+            const changed=renamed || status(x)!==status(y) || changes.length>0 ||
                 JSON.stringify(x?.reasons)!==JSON.stringify(y?.reasons);
             const delta=compatible && Number.isFinite(x?.score) && Number.isFinite(y?.score)?
                 Math.round((y.score-x.score)*1000)/1000:null;
             rows.push({name,x,y,changed,changes,delta});
         }
-        return {rows,compatible};
+        return {rows,compatible,legacy};
     }
     function download(a,b,rows) {
-        const labels=['Calcul','Date UTC','Mode','Roadbook','Statut','Rang',...fields.map(f=>f[1]+' (s)'),'Motifs'];
-        const columns=(e,r)=>[e.number,e.date,modeOf(e),e.roadbook,!r?'Absent':r.reasons?'Hors classement':'Classé',
+        const labels=['Identifiant pilote','Nom','Calcul','Date UTC','Mode','Roadbook','Statut','Rang',...fields.map(f=>f[1]+' (s)'),'Motifs'];
+        const columns=(e,r)=>[r?.pilotId,r?.name,e.number,e.date,modeOf(e),e.roadbook,!r?'Absent':r.reasons?'Hors classement':'Classé',
             r?.rank,...fields.map(([key])=>r?.[key]),r?.reasons?.join(' / ')];
         const csv=[['Concurrent',...labels.map(l=>l+' A'),...labels.map(l=>l+' B'),'Écart score B − A (s)'],
             ...rows.map(({name,x,y,delta})=>[name,...columns(a,x),...columns(b,y),delta])];
@@ -122,7 +126,10 @@ window.SportLog=(()=>{
             let diff;
             try { diff=compare(a,b); }
             catch(err) {summary.textContent=err.message;return;}
-            const {rows,compatible}=diff;
+            const {rows,compatible,legacy}=diff;
+            settings.append(node('p',legacy?
+                'Ancien calcul · Rapprochement par nom exact. Vérifiez les renommages et les noms réutilisés.':
+                'Rapprochement par identifiant pilote · Les renommages sont suivis.'));
             if(!compatible) settings.append(node('p','Mode ou roadbook différent. Les scores sont présentés sans calcul d’écart.'));
             for(const change of settingsDiff(a,b)) settings.append(node('p',change));
             const total=rows.filter(r=>r.changed).length;
@@ -155,7 +162,9 @@ window.SportLog=(()=>{
         const list=byId('sport-list');
         const target=byId('sport-target');
         const selected=target.value;
-        const names=new Set(window.rrState.pilots.map(p=>p.gpx.name));
+        const selectedId=target.selectedOptions[0]?.dataset.pilotId;
+        const pilots=window.rrState.pilots.map(p=>p.gpx);
+        const currentNames=new Map(pilots.map(p=>[p.pilotId,p.name]));
         list.replaceChildren();
         const numbered=new Map();
         for(const entry of records) if(entry.kind==='calculation') numbered.set(entry.id,numbered.size+1);
@@ -165,7 +174,9 @@ window.SportLog=(()=>{
             if(entry.kind==='note') {
                 const row=node('article','');
                 const ref=numbered.get(entry.calculation);
-                row.append(node('small',stamp+(ref?' · Calcul '+ref:'')),
+                const current=entry.pilotId && currentNames.get(entry.pilotId);
+                const alias=current && current!==entry.pilot?' · Maintenant '+current:'';
+                row.append(node('small',stamp+(ref?' · Calcul '+ref:'')+alias),
                     node('p',entry.author+' · '+(entry.pilot || 'Épreuve')+' — '+entry.reason));
                 list.prepend(row);
                 continue;
@@ -190,9 +201,10 @@ window.SportLog=(()=>{
                             ' · copie du '+source.capturedAt));
                     item.append(sources);
                 }
-                const scores=new Map(prior?.rows.map(r=>[r.name,r]) || []);
+                const key=prior && hasIdentity(prior) && hasIdentity(entry)?'pilotId':'name';
+                const scores=new Map(prior?.rows.map(r=>[r[key],r]) || []);
                 for(const r of entry.rows) {
-                    const before=scores.get(r.name);
+                    const before=scores.get(r[key]);
                     const change=before && before.score!==r.score?' · score précédent '+format(before.score):'';
                     item.append(node('p','#'+r.rank+' '+r.name+' · net '+format(r.netTime)+' · dépassement '+format(r.timePenalty)+
                         ' · autres pénalités '+format(r.totalPenalties)+' · score '+format(r.score)+change));
@@ -206,8 +218,12 @@ window.SportLog=(()=>{
         }
         if(!records.length) list.append(node('p','Aucun calcul enregistré.'));
         target.replaceChildren(new Option('Épreuve entière',''));
-        for(const name of names) target.add(new Option(name,name));
-        if(names.has(selected)) target.value=selected;
+        for(const {name,pilotId} of pilots) {
+            const option=new Option(name,name);
+            if(pilotId) option.dataset.pilotId=pilotId;
+            target.add(option);
+            if(selectedId?pilotId===selectedId:name===selected) option.selected=true;
+        }
     }
     async function refresh() {
         try {render(await RallyEvents.sportRecords());}
@@ -224,6 +240,7 @@ window.SportLog=(()=>{
             try {
                 await RallyEvents.appendSport({kind:'note',id:'sport-'+crypto.randomUUID(),
                     date:new Date().toISOString(),author,reason,pilot:byId('sport-target').value,
+                    pilotId:byId('sport-target').selectedOptions[0]?.dataset.pilotId,
                     calculation:latest});
                 byId('sport-reason').value='';
                 byId('sport-error').textContent='';
