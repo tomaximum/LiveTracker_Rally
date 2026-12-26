@@ -5,7 +5,7 @@ w.document.addEventListener=()=>{};
 w.SVGSVGElement.prototype.createSVGRect=()=>({});
 w.alert=msg=>{throw Error(msg)};
 w.fetch=()=>{throw Error('Network disabled')};
-for(const f of [require.resolve('leaflet/dist/leaflet.js'),...['geo','gpx','scoring','parser','map','rallyranking_bridge','race-control'].map(n=>'js/'+n+'.js')]){
+for(const f of [require.resolve('leaflet/dist/leaflet.js'),...['geo','gpx','scoring','parser','map','export','rallyranking_bridge','race-control'].map(n=>'js/'+n+'.js')]){
 new vm.Script(fs.readFileSync(f,'utf8'),{filename:f}).runInContext(dom.getInternalVMContext());
 }
 const run=code=>vm.runInContext(code,dom.getInternalVMContext());

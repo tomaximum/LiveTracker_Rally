@@ -434,7 +434,7 @@ function calculateRRScoring() {
     const modeLabel = document.getElementById('current-mode-label');
     if (modeLabel) {
         let label = 'Temps Scratch';
-        if (window.rrState.mode === 'regularity') label = 'Régularité · '+window.rrState.engine.formatTime(config.maxTimeSeconds)+(config.referenceSource==='track'?' (roadbook)':' (saisie)');
+        if (window.rrState.mode === 'regularity') label = 'Régularité · '+ExportTools.rankingDuration(config.maxTimeSeconds,window.rrState.engine,false)+(config.referenceSource==='track'?' (roadbook)':' (saisie)');
         if (window.rrState.mode === 'precision') label = 'Précision Rally';
         modeLabel.textContent = `(Mode: ${label})`;
     }
@@ -529,16 +529,6 @@ function filterRanking() {
         visible+' / '+results.length+' · exports complets' : '';
 }
 
-function rankingDuration(seconds,engine,regularity) {
-    if(!Number.isFinite(seconds)) return '—';
-    if(seconds<0) return '−'+rankingDuration(-seconds,engine,regularity);
-    const ms=Math.round(seconds*1000);
-    const whole=Math.floor(ms/1000);
-    const digits=ms%1000;
-    const fraction=digits?','+String(digits).padStart(3,'0').replace(/0+$/,''):'';
-    return regularity ? whole+fraction+' s' : engine.formatTime(whole)+fraction;
-}
-
 function renderRRTable() {
     const tbody = document.getElementById('ranking-tbody');
     if (!tbody) return;
@@ -554,18 +544,13 @@ function renderRRTable() {
     }
     tbody.innerHTML = '';
 
-    const formatT = (s) => window.rrState.engine.formatTime(s);
+    const formatT = (s) => ExportTools.rankingDuration(s,window.rrState.engine,false);
     const isRegul = window.rrState.mode === 'regularity';
-    const duration=s=>rankingDuration(s,window.rrState.engine,isRegul);
+    const duration=s=>ExportTools.rankingDuration(s,window.rrState.engine,isRegul);
     const leader=window.rrState.results[0].score;
 
     window.rrState.results.forEach((r, i) => {
-        const delta=r.score-leader;
-        let gap='1er';
-        if(i>0) {
-            if(delta===0) gap='Même score';
-            else gap=delta<0.0005 ? '&lt; 0,001 s' : '+'+duration(delta);
-        }
+        const gap=ExportTools.rankingGap(r.score,leader,i===0,window.rrState.engine);
         const tr = document.createElement('tr');
         tr.style.borderBottom = '1px solid #1a2234';
         tr.style.cursor = 'pointer';
@@ -589,12 +574,13 @@ function renderRRTable() {
             </td>
             <td style="padding:12px; font-weight:bold; color:var(--text-bright);">
                 <span class="rr-score">${duration(r.score)}</span>
-                <small class="rr-gap" title="Écart au premier du classement général">${gap}</small>
+                <small class="rr-gap" title="Écart au premier du classement général"></small>
             </td>
             <td style="padding:12px; display:flex; gap:5px;" class="td-actions">
             </td>
         `;
         tr.querySelector('.comp-name').textContent = r.name;
+        tr.querySelector('.rr-gap').textContent = gap;
 
         // Interaction Map highlight & Penalty Selection Toggle
         tr.addEventListener('click', () => {
@@ -638,7 +624,7 @@ function renderRRTable() {
         btnPdf.onclick = (e) => {
             e.stopPropagation();
             const canvas = document.getElementById('hidden-map-canvas');
-            ExportTools.generatePDF(r, window.rrState.engine, window.rrState.roadbook, canvas, window.rrState.settings.eventInfo);
+            ExportTools.generatePDF(r, window.rrState.engine, window.rrState.roadbook, canvas, window.rrState.settings.eventInfo, leader);
         };
 
         // Rename Button
@@ -755,19 +741,25 @@ function renderPenaltyDetailsUI() {
         title.style.paddingLeft='8px';
         title.textContent=r.name+' · Pénalités de parcours '+Math.round(r.totalPenalties)+' s';
         box.append(title);
-        const fmt=t=>window.rrState.engine.formatTime(t);
-        const clock=t=>new Date(t).toISOString().slice(11,23);
+        const fmt=t=>ExportTools.rankingDuration(t,window.rrState.engine,false);
+        const clock=t=>Number.isFinite(t)?new Date(t).toISOString().slice(11,23):'--';
+        const interval=(start,end)=>{
+            if(!Number.isFinite(end)) return clock(start);
+            const dated=Math.floor(start/86400000)!==Math.floor(end/86400000);
+            const stamp=dated?ExportTools.pdfStamp:clock;
+            return stamp(start)+' → '+stamp(end);
+        };
         for (const [index,stage] of r.stages.entries()) {
             const row=document.createElement('p');
             row.className='rr-stage';
-            row.textContent='ES '+(index+1)+' · '+clock(stage.start)+' → '+clock(stage.end)+
+            row.textContent='ES '+(index+1)+' · '+interval(stage.start,stage.end)+
                 ' UTC · Brut '+fmt(stage.gross)+' · Neutralisé '+fmt(stage.neutral)+' · Net '+fmt(stage.net);
             box.append(row);
         }
         if(window.rrState.mode==='regularity') {
             const ref=document.createElement('p');
             ref.textContent='Référence '+fmt(window.rrState.engine.config.maxTimeSeconds)+
-                ' · Dépassement '+Math.round(r.timePenalty)+' s';
+                ' · Dépassement '+ExportTools.rankingDuration(r.timePenalty,window.rrState.engine,true);
             box.append(ref);
         }
         for(const pen of r.penaltiesBox) {
@@ -778,7 +770,7 @@ function renderPenaltyDetailsUI() {
             desc.textContent=pen.desc;
             const timing=document.createElement('small');
             if(Number.isFinite(pen.startTime))
-                timing.textContent=clock(pen.startTime)+' → '+clock(pen.lastTime)+' UTC';
+                timing.textContent=interval(pen.startTime,pen.lastTime)+' UTC';
             else if(Number.isFinite(pen.time)) timing.textContent=clock(pen.time)+' UTC';
             else timing.textContent='Localiser le contrôle sur la carte';
             const cost=document.createElement('b');

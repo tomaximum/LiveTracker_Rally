@@ -42,7 +42,7 @@ def exercise(browser,folder):
         window.paper=document.createElement('canvas');
         window.single={...pilot,name:'Uniquement temps',grossTime:130,neutralizedTime:10,netTime:120,
             totalPenalties:0,timePenalty:60,score:60,penaltiesBox:[],stages:[{
-            start:Date.UTC(2026,11,26,23,59,0),end:Date.UTC(2026,11,27,0,1,10),gross:130,neutral:10,net:120}]};
+            start:Date.UTC(2026,11,26,23,59,0),end:Date.UTC(2026,11,27,0,1,10,123),gross:130.123,neutral:10,net:120.123}]};
         window.long={...single,name:'Équipe longue',wpLog:Array.from({length:94},(_,i)=>({
             waypoint:{name:'Balise '+i+' '+('secteur '.repeat(5))+'FIN'+i,roles:['DZ','DN']},
             time:Date.UTC(2026,11,27,1,0,i),status:'VALID',dist:9
@@ -58,7 +58,7 @@ def exercise(browser,folder):
     assert '0 classé' in empty[0] and 'Trace incomplète' in empty[0]
     pages=check(p,folder,'fiches',"ExportTools.generateAllFichesPDF([pilot,long],engine,demo,paper,info)")
     assert 'Carte du parcours' in pages[0] and 'Page 1 / 1' in pages[0]
-    assert 'Équipe longue' in pages[1] and '2026-12-27 00:01:10' in pages[1]
+    assert 'Équipe longue' in pages[1] and '2026-12-27 00:01:10.123' in pages[1] and '00:02:00,123' in pages[1]
     assert '188 s' in pages[1] and 'DZ / DN' in pages[1]
     for text in pages[1:]:
         assert 'Équipe longue' in text
@@ -70,12 +70,30 @@ def exercise(browser,folder):
         Array.from({length:70},(_,i)=>({...single,rank:i+1,name:'Équipage '+i+' '+('nom composé '.repeat(4)),
         timePenalty:0,score:0})),engine,info)""")
     assert len(many)>=2 and all('Concurrent' in text for text in many)
+    p.evaluate("""()=>{
+        window.closeRace=[59.999,59.999,60.001].map((score,i)=>({...single,
+            rank:i+1,name:'Concurrent '+(i+1),grossTime:70+score,netTime:60+score,
+            timePenalty:score,score,stages:[]}));
+    }""")
+    tight=check(p,folder,'ecarts',"ExportTools.generateRankingPDF(closeRace,engine,info)")
+    assert 'Même score' in tight[0] and '+0,002 s' in tight[0]
+    assert '+60,001 s' in tight[0] and '59,999 s' in tight[0]
+    assert '00:01:59,999' in tight[0] and '00:02:00,001' in tight[0]
+    grouped=check(p,folder,'fiches-ecarts',"ExportTools.generateAllFichesPDF(closeRace,engine,demo,paper,info)")
+    assert 'Même score' in grouped[1] and 'Écart au 1er +0,002 s' in grouped[2]
     for mode in ('time','precision'):
         p.evaluate("(mode)=>{engine.config.mode=mode}",mode)
         text=check(p,folder,mode,"ExportTools.generatePDF({...single,score:120,timePenalty:0},engine,demo,paper,info)")
         assert 'WP manqués' in text[0] and 'Temps corrigé' in text[0]
         assert '00:02:00' in text[0] and 'Dépassement' not in text[0]
         assert ('Scratch' if mode=='time' else 'Précision') in text[0]
+    p.evaluate("engine.config.mode='time'")
+    scratch=check(p,folder,'scratch-ecarts',"""ExportTools.generateRankingPDF(
+        closeRace.map(r=>({...r,score:r.netTime,timePenalty:0})),engine,info)""")
+    assert '+00:00:00,002' in scratch[0] and 'Même score' in scratch[0]
+    detail=check(p,folder,'detail-ecarts',"""ExportTools.generatePDF({...closeRace[2],
+        score:120.001,timePenalty:0},engine,demo,paper,info,119.999)""")
+    assert 'Écart au 1er +00:00:00,002' in detail[0]
     assert not errors,errors
 
 if __name__=='__main__':

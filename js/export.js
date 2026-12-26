@@ -216,7 +216,8 @@ class ExportTools {
             for(const [index,row] of rows.entries()) {
                 const cells=row.values.map((value,i)=>{
                     style(8,i===widths.length-1);
-                    return doc.splitTextToSize(String(value ?? '').replace(/\s+/g,' '),widths[i]-3.6);
+                    const parts=Array.isArray(value)?value:[value];
+                    return parts.flatMap(part=>doc.splitTextToSize(String(part ?? '').replace(/\s+/g,' '),widths[i]-3.6));
                 });
                 let lines=Math.max(1,...cells.map(c=>c.length));
                 while(lines>0) {
@@ -269,8 +270,27 @@ class ExportTools {
         return {table,finish,map,section};
     }
 
+    static rankingDuration(seconds,engine,regularity) {
+        if(!Number.isFinite(seconds)) return '—';
+        if(seconds<0) return '-'+this.rankingDuration(-seconds,engine,regularity);
+        const ms=Math.round(seconds*1000);
+        const whole=Math.floor(ms/1000);
+        const digits=ms%1000;
+        const fraction=digits?','+String(digits).padStart(3,'0').replace(/0+$/,''):'';
+        return regularity ? whole+fraction+' s' : engine.formatTime(whole)+fraction;
+    }
+
+    static rankingGap(score,leader,first,engine) {
+        if(first) return '1er';
+        if(!Number.isFinite(leader) || !Number.isFinite(score) || score<leader) return '--';
+        const delta=score-leader;
+        if(!delta) return 'Même score';
+        if(delta<0.0005) return '< 0,001 s';
+        return '+'+this.rankingDuration(delta,engine,engine.config.mode==='regularity');
+    }
+
     static pdfStamp(ms) {
-        return Number.isFinite(ms)?new Date(ms).toISOString().slice(0,19).replace('T',' '):'--';
+        return Number.isFinite(ms)?new Date(ms).toISOString().slice(0,23).replace(/\.000$/,'').replace('T',' '):'--';
     }
 
     static pdfPenalties(layout,r,engine,heading) {
@@ -282,9 +302,9 @@ class ExportTools {
             '+'+Math.round(p.cost)+' s'
         ]}));
         if(engine.config.mode==='regularity' && r.timePenalty>0)
-            rows.unshift({warn:true,values:['Temps','Dépassement de la référence de '+engine.formatTime(engine.config.maxTimeSeconds),
-                '--','--','+'+Math.round(r.timePenalty)+' s']});
-        layout.table(heading,['Nature','Motif','Début UTC','Durée','Pénalité'],[24,79,34,23,26],rows);
+            rows.unshift({warn:true,values:['Temps','Dépassement de la référence de '+this.rankingDuration(engine.config.maxTimeSeconds,engine,false),
+                '--','--','+'+this.rankingDuration(r.timePenalty,engine,true)]});
+        layout.table(heading,['Nature','Motif','Début UTC','Durée','Pénalité'],[24,74,39,23,26],rows);
     }
 
     static generateRankingPDF(results, engine, eventInfo = {}, review=[]) {
@@ -293,15 +313,15 @@ class ExportTools {
         const layout=this.pdfLayout(doc,engine,eventInfo);
         const eventName=eventInfo.name || 'Rallye';
         const reg=engine.config.mode==='regularity';
-        const fmt=s=>engine.formatTime(s);
+        const fmt=s=>this.rankingDuration(s,engine,false);
         const summary=results.length+(results.length>1?' classés':' classé')+'   /   '+review.length+' hors classement'+
             (reg?'   /   Référence '+fmt(engine.config.maxTimeSeconds):'');
         if(!results.length) layout.section(summary);
-        layout.table(summary,['Rg','Concurrent','Brut','Neutralisé','Net',reg?'Dépassement':'WP manqués','Parcours','Score'],
-            [10,47,21,21,21,24,21,21],results.map((r,i)=>({values:[
+        layout.table(summary,['Rg','Concurrent','Brut','Neutralisé','Net',reg?'Dépassement':'WP manqués','Parcours','Score / écart au 1er'],
+            [9,33,22,22,22,23,21,34],results.map((r,i)=>({values:[
                 r.rank ?? i+1,r.name,fmt(r.grossTime),fmt(r.neutralizedTime),fmt(r.netTime),
-                reg?Math.round(r.timePenalty)+' s':r.wpLog.filter(e=>e.status!=='VALID').length,reg?Math.round(r.totalPenalties)+' s':fmt(r.totalPenalties),
-                reg?Math.round(r.score)+' s':fmt(r.score)
+                reg?this.rankingDuration(r.timePenalty,engine,true):r.wpLog.filter(e=>e.status!=='VALID').length,reg?Math.round(r.totalPenalties)+' s':fmt(r.totalPenalties),
+                [this.rankingDuration(r.score,engine,reg),this.rankingGap(r.score,results[0].score,i===0,engine)]
             ]})));
         layout.table('Hors classement · à vérifier',['Concurrent','Motifs'],[54,132],
             review.map(item=>({warn:true,values:[item.name,item.reasons.join(' / ')]})));
@@ -341,7 +361,7 @@ class ExportTools {
      * @param {HTMLCanvasElement} canvas — canvas caché pour le rendu carte
      * @param {object} eventInfo — { name, date }
      */
-    static async generatePDF(competitorResult, engine, roadbook, canvas, eventInfo = {}) {
+    static async generatePDF(competitorResult, engine, roadbook, canvas, eventInfo = {}, leader) {
         if (!window.jspdf) {
             console.error("jsPDF not loaded");
             return;
@@ -349,7 +369,7 @@ class ExportTools {
         const { jsPDF } = window.jspdf;
         const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4", compress:true });
 
-        ExportTools._renderFicheContent(doc, competitorResult, engine, roadbook, canvas, eventInfo);
+        ExportTools._renderFicheContent(doc, competitorResult, engine, roadbook, canvas, eventInfo, leader);
 
         doc.save(`Fiche_${competitorResult.name.replace(/\s+/g, '_')}.pdf`);
 
@@ -379,7 +399,7 @@ class ExportTools {
 
         for (let i = 0; i < results.length; i++) {
             if (i > 0) doc.addPage();
-            ExportTools._renderFicheContent(doc, results[i], engine, roadbook, canvas, eventInfo);
+            ExportTools._renderFicheContent(doc, results[i], engine, roadbook, canvas, eventInfo, results[0].score);
         }
 
         const eventName = eventInfo.name ? eventInfo.name.replace(/\s+/g, '_') : 'Rallye';
@@ -400,16 +420,19 @@ class ExportTools {
     /**
      * Helper pour dessiner le contenu de la fiche sur le document courant
      */
-    static _renderFicheContent(doc, r, engine, roadbook, canvas, eventInfo) {
+    static _renderFicheContent(doc, r, engine, roadbook, canvas, eventInfo, leader) {
         const layout=this.pdfLayout(doc,engine,eventInfo,r);
-        const fmt=s=>engine.formatTime(s);
+        const fmt=s=>this.rankingDuration(s,engine,false);
         const reg=engine.config.mode==='regularity';
-        const score=reg?Math.round(r.score)+' s':fmt(r.score);
-        layout.table(reg?'Bilan   /   Référence '+fmt(engine.config.maxTimeSeconds):'Bilan de course',
+        const score=this.rankingDuration(r.score,engine,reg);
+        let title=reg?'Bilan   /   Référence '+fmt(engine.config.maxTimeSeconds):'Bilan de course';
+        if(Number.isFinite(leader) && r.rank>1)
+            title+='   /   Écart au 1er   '+this.rankingGap(r.score,leader,false,engine);
+        layout.table(title,
             ['Temps brut','Neutralisé','Temps net',reg?'Dépassement':'WP manqués','Pén. parcours',reg?'Total pénalités':'Temps corrigé'],
             [30,30,30,31,31,34],[{values:[
                 fmt(r.grossTime),fmt(r.neutralizedTime),fmt(r.netTime),
-                reg?Math.round(r.timePenalty)+' s':r.wpLog.filter(e=>e.status!=='VALID').length,reg?Math.round(r.totalPenalties)+' s':fmt(r.totalPenalties),score
+                reg?this.rankingDuration(r.timePenalty,engine,true):r.wpLog.filter(e=>e.status!=='VALID').length,reg?Math.round(r.totalPenalties)+' s':fmt(r.totalPenalties),score
             ]}]);
         layout.table('Spéciales',['ES','DSS UTC','ASS UTC','Brut','Neutralisé','Net'],[11,48,48,25,27,27],
             (r.stages || []).map((s,i)=>({values:[i+1,this.pdfStamp(s.start),this.pdfStamp(s.end),

@@ -125,13 +125,26 @@ def exercise(browser,folder,width,count,ranked):
     gap=select("#ranking-tbody tr").filter(has_text="SIM 002").locator(".rr-gap")
     initial_gap=gap.inner_text()
     assert select(".rr-gap").first.inner_text()=="1er"
-    assert page.evaluate('''[59.999,60,3600.01].map(s=>rankingDuration(s,rrState.engine,false))''')==['00:00:59,999','00:01:00','01:00:00,01']
+    assert page.evaluate('''[59.999,60,3600.01].map(s=>ExportTools.rankingDuration(s,rrState.engine,false))''')==['00:00:59,999','00:01:00','01:00:00,01']
     select("#rr-find").fill("sim 002")
     select("#rr-filter").select_option("OVERSPEED")
     expect(select("#ranking-tbody tr:visible")).to_have_count(1)
     assert gap.inner_text()==initial_gap
     select("#ranking-tbody tr").filter(has_text="SIM 002").locator(".rr-details").click()
     expect(select(".rr-stage")).to_contain_text("ES 1")
+    if width==390:
+        overnight=page.evaluate("""()=>{
+            const r=rrState.results.find(r=>r.name===rrState.selectedCompetitors[0]);
+            const old=r.stages;
+            try {
+                r.stages=[{start:Date.UTC(2026,11,26,23,59,59),end:Date.UTC(2026,11,27,0,0,0,123),
+                    gross:1.123,neutral:0,net:1.123}];
+                renderPenaltyDetailsUI();
+                return document.querySelector('.rr-stage').textContent;
+            } finally { r.stages=old; renderPenaltyDetailsUI(); }
+        }""")
+        assert '2026-12-26 23:59:59 → 2026-12-27 00:00:00.123 UTC' in overnight
+        assert 'Net 00:00:01,123' in overnight
     assert page.evaluate("rrState.map._checks.getLayers().length") == 8
     select(".rr-penalty").filter(has_text="Survitesse").first.click()
     expect(select("#main-map .leaflet-popup-content")).to_contain_text("Survitesse")
