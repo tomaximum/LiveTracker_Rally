@@ -62,6 +62,7 @@ def exercise(browser,folder,width,count,ranked):
     assert select("#rr-config-modal .modal-box").evaluate("el=>el.scrollWidth<=el.clientWidth")
     select("#btn-save-rr-config").click()
     expect(select("#ranking-tbody tr")).to_have_count(ranked)
+    expect(select("#rr-job")).to_have_attribute("data-method","worker")
     expect(select("#rr-review button")).to_have_count(count-ranked)
     penalties=page.evaluate("rrState.engine.config.wptPenalties")
     assert penalties["dss"]==0 and penalties["ass"]==3600 and penalties["wpp"]==75
@@ -127,6 +128,7 @@ def exercise(browser,folder,width,count,ranked):
     expect(select("#rr-cfg-mode")).to_have_value("precision")
     select("#btn-save-rr-config").click()
     expect(select("#ranking-tbody tr")).to_have_count(ranked)
+    expect(select("#rr-job")).to_have_attribute("data-method","worker")
     select("#sport-compare > summary").click()
     expect(select("#sport-count")).to_contain_text("0 / "+str(count))
     expect(select("#sport-diff article")).to_have_count(0)

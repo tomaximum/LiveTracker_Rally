@@ -122,6 +122,7 @@ function initRRBridge() {
     document.getElementById('btn-reset-rr').onclick = () => {
         if (window.RallyEvents?.pending.size) return alert('Import en cours, attendez la fin de la lecture.');
         if (confirm("⚠️ Voulez-vous vraiment TOUT EFFACER (Roadbook, Traces, Config) ?\nCette action est irréversible et effacera votre session actuelle.")) {
+            window.ScoringRunner?.cancel();
             window.rrState.pilots=[];
             window.rrState.roadbook=null;
             document.getElementById('rr-config-form').reset();
@@ -354,7 +355,12 @@ async function importPilotBatch(files) {
 }
 
 function invalidateResults() {
+    window.ScoringRunner?.cancel();
     window.RallyEvents?.save();
+    clearRanking();
+}
+
+function clearRanking() {
     window.rrState.engine = null;
     renderReview([]);
     window.SportLog?.reset();
@@ -417,18 +423,25 @@ function calculateRRScoring() {
         maxTimeSeconds: baseConfig.maxTimeSeconds ?? 0
     };
 
-    window.rrState.engine = new ScoringEngine(window.rrState.roadbook, config);
-    window.rrState.results = [];
+    const engine=new ScoringEngine(window.rrState.roadbook,config);
+    const pilots=window.rrState.pilots.map(({gpx})=>({
+        gpx,name:gpx.name,tracks:gpx.trackPoints?.length?gpx.trackPoints:(gpx.route || gpx.routePoints || [])
+    }));
+    const finish=results=>publishRanking(engine,pilots,results);
+    if(!window.ScoringRunner) return finish(pilots.map(p=>engine.calculateCompetitor({tracks:p.tracks})));
+    clearRanking();
+    window.ScoringRunner.run(engine,pilots,finish);
+}
 
-    if(window.rrState.map) {
-        window.rrState.map.clearAllCompetitors();
-    }
-
-    const review = [];
-    window.rrState.pilots.forEach(p => {
-        // Evaluate
-        const ptTracks = (p.gpx.trackPoints && p.gpx.trackPoints.length > 0) ? p.gpx.trackPoints : (p.gpx.route || p.gpx.routePoints || []);
-        const res = window.rrState.engine.calculateCompetitor({ tracks: ptTracks });
+function publishRanking(engine,pilots,results) {
+    const config=engine.config;
+    window.rrState.engine=engine;
+    window.rrState.results=[];
+    window.rrState.map?.clearAllCompetitors();
+    const review=[];
+    pilots.forEach((p,index)=>{
+        const ptTracks=p.tracks;
+        const res=results[index];
         if (res.review.length) {
             const last=res.wpLog.findLastIndex(e=>e.status==='VALID');
             const observed=last<0?null:{number:last+1,name:res.wpLog[last].waypoint.name,time:res.wpLog[last].time};

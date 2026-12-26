@@ -325,3 +325,6 @@
 #sport-diff span{color:#b4c7db;font-size:13px}
 #sport-diff strong{display:block;color:#ffda83}
 #sport-log summary{overflow-wrap:anywhere}
+#rr-job[hidden],#rr-job [hidden]{display:none!important}
+#rr-job progress{flex:1;min-width:100px;max-width:100%;accent-color:#f59e0b}
+#rr-job output{overflow-wrap:anywhere;max-width:100%}

@@ -1,13 +1,13 @@
 'use strict';
 const SCOPE=self.registration.scope;
 const PREFIX='rally-control:'+SCOPE+':';
-const VERSION='4.0-alpha.36';
+const VERSION='4.0-alpha.37';
 const CACHE_NAME=PREFIX+VERSION;
 const ASSETS=[
   'index.html','manifest.json','css/style.css','css/race-control.css',
   'js/race-control.js','js/events.js','js/sport-log.js','js/simulator.js',
   'js/app.js','js/geo.js','js/gpx.js','js/alerts.js','js/wizard.js',
-  'js/scoring.js','js/parser.js','js/map.js','js/mapCanvas.js',
+  'js/scoring.js','js/scoring-worker.js','js/scoring-runner.js','js/parser.js','js/map.js','js/mapCanvas.js',
   'js/rallyranking_bridge.js','js/export.js','js/storage.js',
   'js/telegram-client.js','js/qrcode.min.js','js/offline.js','js/live-import.js','js/rules.js','js/checks.js',
   'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js',

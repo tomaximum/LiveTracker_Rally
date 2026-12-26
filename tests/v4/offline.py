@@ -76,9 +76,30 @@ with sync_playwright() as pw:
     expect(find('#dashboard-container')).to_be_visible()
     expect(find('#offline-status')).to_have_attribute('data-ready','true')
     page.wait_for_function('()=>!!window.rrState.map')
+    # Bloquer la réponse du Worker pour annuler à coup sûr avant le premier résultat.
+    page.evaluate('''()=>{
+        window.RealWorker=Worker;
+        window.Worker=class {
+            constructor(){window.pausedWorker=this;}
+            postMessage(){}
+            terminate(){this.stopped=true;}
+        };
+    }''')
+    find('#btn-calc-score').click()
+    find('#btn-save-rr-config').click()
+    expect(find('#rr-job-status')).to_contain_text('0 / 6')
+    find('#rr-cancel').click()
+    expect(find('#rr-job-status')).to_contain_text('annulé')
+    assert page.evaluate('''async()=>{
+        window.Worker=RealWorker;
+        pausedWorker.onmessage({data:{type:'ready'}});
+        return pausedWorker.stopped && !rrState.results.length && !rrState.engine &&
+            !(await RallyEvents.sportRecords()).length;
+    }''')
     find('#btn-calc-score').click()
     find('#btn-save-rr-config').click()
     expect(find('#ranking-tbody tr')).to_have_count(4)
+    expect(find('#rr-job')).to_have_attribute('data-method','worker')
     find('#rc-time').press('End')
     expect(find('#rc-readings')).to_contain_text('Fin de trace')
     for kind in ['csv','stages','pdf','fiches']:
