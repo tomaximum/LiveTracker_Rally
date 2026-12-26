@@ -4,10 +4,10 @@
  *
  * Légende :
  *  - Trace roadbook      : ligne bleu (#4A90D9), tiretée
- *  - Trace concurrent    : ligne rouge (#E74C3C)
+ *  - Trace concurrent    : ligne noire (#222222)
  *  - WP validé           : cercle vert (#00B894) + numéro blanc
- *  - WP raté             : cercle rouge (#D63031) + ×
- *  - Zone survitesse     : segment orange épais (#F39C12) sur la trace concurrent
+ *  - WP raté             : cercle rouge (#D63031) + numéro
+ *  - Zone survitesse     : segment rouge épais (#E74C3C) sur la trace concurrent
  *  - DSS                 : triangle vert
  *  - ASS                 : triangle rouge
  */
@@ -54,12 +54,12 @@ class MapCanvas {
         }
         if (!Number.isFinite(minLat)) return canvas.toDataURL('image/png');
 
-        const latRange = maxLat - minLat || 0.001;
-        const lonRange = maxLon - minLon || 0.001;
+        const latRange = maxLat - minLat;
+        const lonRange = maxLon - minLon;
 
         // Ajustement d'aspect : la carte doit garder les proportions
         const drawW = W - PAD * 2;
-        const drawH = H - PAD * 2;
+        const drawH = H - PAD * 2 - 68 * S;
 
         // Correction de distorsion Mercator approx.
         const latMidRad = (minLat + maxLat) / 2 * Math.PI / 180;
@@ -67,7 +67,7 @@ class MapCanvas {
 
         const scaleH = drawH / latRange;
         const scaleW = drawW / (lonRange * lonScale);
-        const scale = Math.min(scaleH, scaleW);
+        const scale = latRange || lonRange ? Math.min(scaleH, scaleW) : 1;
 
         const offsetX = PAD + (drawW - lonRange * lonScale * scale) / 2;
         const offsetY = PAD + (drawH - latRange * scale) / 2;
@@ -122,23 +122,19 @@ class MapCanvas {
         const wpLog = competitorResult.wpLog || [];
         const roadbookWpts = roadbook.waypoints || [];
 
-        // Construire un map name → status depuis wpLog
-        const wpStatus = {};
-        wpLog.forEach(entry => {
-            wpStatus[entry.waypoint.name] = entry.status;
-        });
-
+        // Le moteur produit une entrée par contrôle dans l’ordre du roadbook,
+        // y compris les contrôles manqués. Les noms peuvent se répéter.
         roadbookWpts.forEach((w, idx) => {
             const x = toX(w.lon);
             const y = toY(w.lat);
-            const status = wpStatus[w.name]; // 'VALID', 'MISSED', 'NOT_REACHED', undefined
+            const status = wpLog[idx]?.status; // 'VALID', 'MISSED', 'NOT_REACHED', undefined
             const type = (w.type || '').toLowerCase();
 
             if (type === 'dss' || type === 'ass') {
                 // Triangle DSS (vert) / ASS (rouge)
                 const color = type === 'dss' ? '#2ECC71' : '#E74C3C';
                 MapCanvas._drawTriangle(ctx, x, y, 12 * S, color);
-                MapCanvas._drawLabel(ctx, w.name || 'DSS', x, y - (18 * S), '#333', 12 * S);
+                MapCanvas._drawLabel(ctx, type.toUpperCase()+' '+(idx+1), x, y - (18 * S), '#333', 12 * S);
             } else {
                 // Cercle coloré selon statut
                 const fillColor = status === 'VALID' ? '#00B894'
@@ -146,7 +142,7 @@ class MapCanvas {
                     : status === 'NOT_REACHED' ? '#D63031'
                     : '#95A5A6'; // gris = non encore atteint dans le log
 
-                const r = 8 * S;
+                const r = (idx>=99?14:11) * S;
                 ctx.beginPath();
                 ctx.arc(x, y, r, 0, Math.PI * 2);
                 ctx.fillStyle = fillColor;
@@ -155,21 +151,7 @@ class MapCanvas {
                 ctx.lineWidth = 2 * S;
                 ctx.stroke();
 
-                // Label numéro
-                if (status === 'MISSED' || status === 'NOT_REACHED') {
-                    // Croix ×
-                    ctx.fillStyle = '#fff';
-                    ctx.font = `bold ${Math.round(11 * S)}px sans-serif`;
-                    ctx.textAlign = 'center';
-                    ctx.textBaseline = 'middle';
-                    ctx.fillText('×', x, y);
-                } else {
-                    ctx.fillStyle = '#fff';
-                    ctx.font = `bold ${Math.round(9 * S)}px sans-serif`;
-                    ctx.textAlign = 'center';
-                    ctx.textBaseline = 'middle';
-                    ctx.fillText(w.name || String(idx + 1), x, y);
-                }
+                MapCanvas._drawLabel(ctx,String(idx+1),x,y,'#fff',12*S);
             }
         });
 
@@ -212,26 +194,12 @@ class MapCanvas {
             { color: '#E74C3C', label: 'ASS', triangle: true },
         ];
 
-        const legW = 160 * S;
-        const legItemH = 22 * S;
-        const legPad = 12 * S;
-        const lx = W - legW - 20 * S;
-        let ly = H - (items.length * legItemH) - 20 * S;
-
-        // Ombre portée de la légende
-        ctx.shadowColor = 'rgba(0,0,0,0.1)';
-        ctx.shadowBlur = 10 * S;
-        ctx.fillStyle = 'rgba(255,255,255,0.95)';
-        ctx.fillRect(lx - legPad, ly - legPad, legW + legPad * 2, items.length * legItemH + legPad * 2);
-        
-        // Reset l'ombre pour le texte et les tracés
-        ctx.shadowBlur = 0;
-        ctx.strokeStyle = '#ddd';
-        ctx.lineWidth = 1;
-        ctx.setLineDash([]);
-        ctx.strokeRect(lx - legPad, ly - legPad, legW + legPad * 2, items.length * legItemH + legPad * 2);
-
-        items.forEach(item => {
+        // Une bande distincte évite de masquer le bas de la trace.
+        ctx.fillStyle='#f0f4f8';
+        ctx.fillRect(0,H-64*S,W,64*S);
+        items.forEach((item,i) => {
+            const lx=(i%4)*W/4+12*S;
+            const ly=H-(i<4?50:20)*S;
             ctx.save();
             if (item.circle) {
                 ctx.beginPath();
@@ -255,7 +223,7 @@ class MapCanvas {
             ctx.textAlign = 'left';
             ctx.textBaseline = 'middle';
             ctx.fillText(item.label, lx + 30 * S, ly + 2 * S);
-            ly += legItemH;
+
         });
     }
 }

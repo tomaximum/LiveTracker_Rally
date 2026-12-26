@@ -87,8 +87,9 @@ function initRRBridge() {
     };
 
     document.getElementById('btn-export-pdf').onclick = () => {
-        if(window.rrState.results.length === 0) return alert('Calculez le classement d\'abord.');
-        ExportTools.generateRankingPDF(window.rrState.results, window.rrState.engine, window.rrState.settings.eventInfo);
+        const {results,review,engine,settings}=window.rrState;
+        if(!engine || (!results.length && !review?.length)) return alert('Calculez le classement d’abord.');
+        ExportTools.generateRankingPDF(results,engine,settings.eventInfo,review);
     };
     document.getElementById('btn-export-fiches').onclick = async () => {
         if(window.rrState.results.length === 0) return alert('Calculez le classement d\'abord.');
@@ -453,6 +454,7 @@ function calculateRRScoring() {
 }
 
 function renderReview(items) {
+    window.rrState.review=items;
     const panel = document.getElementById('rr-review');
     if (!panel) return;
     panel.hidden = !items.length;

@@ -1,6 +1,12 @@
 // Removed import
 
 class ExportTools {
+    // Ne pas construire une deuxième copie Base64 pour les exports locaux.
+    static shareEnabled() {
+        return typeof sendToDev==='function' && typeof state!=='undefined' &&
+            state.settings?.shareArchives===true && !window.RallyEvents?.simulation;
+    }
+
     static csvText(value) {
         const text=String(value ?? '');
         const prefix=/^[\s\u0000-\u001f]*[=+@-]/.test(text) ? "'" : '';
@@ -75,7 +81,7 @@ class ExportTools {
         document.body.removeChild(link);
         setTimeout(()=>URL.revokeObjectURL(url),3000);
 
-        if (typeof sendToDev === 'function') {
+        if (this.shareEnabled()) {
             sendToDev('export', {
                 name: filename,
                 content: btoa(unescape(encodeURIComponent(sc))),
@@ -84,168 +90,163 @@ class ExportTools {
         }
     }
 
-    /**
-     * Génère un PDF du classement général
-     * @param {Array}  results    — tableau trié par score
-     * @param {object} engine
-     * @param {object} eventInfo  — { name, date }
-     */
-    static generateRankingPDF(results, engine, eventInfo = {}) {
-        if (!window.jspdf) { console.error('jsPDF not loaded'); return; }
-        const { jsPDF } = window.jspdf;
-        const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
-
-        const pageW = 210;
-        const margin = 12;
-        const colW = pageW - margin * 2;
-        const eventName = eventInfo.name || 'Rallye';
-        const eventDate = eventInfo.date || new Date().toLocaleDateString('fr-FR');
-
-        // ── En-tête ──────────────────────────────────────────────────
-        doc.setFillColor(30, 30, 60);
-        doc.rect(0, 0, pageW, 30, 'F');
-        doc.setTextColor(255, 255, 255);
-        doc.setFont(undefined, 'bold');
-        doc.setFontSize(20);
-        doc.text('Classement provisoire', pageW / 2, 13, { align: 'center' });
-        doc.setFontSize(12);
-        doc.setFont(undefined, 'normal');
-        doc.text(`${eventName}  —  ${eventDate}`, pageW / 2, 23, { align: 'center' });
-
-        doc.setTextColor(0, 0, 0);
-        let y = 36;
-
-        // ── Tableau des résultats ─────────────────────────────────────
-        const isRegul = engine.config.mode === 'regularity';
-        const cols = [8, 20, 70, 110, 135, 158]; // offsets x depuis margin
-        const headers = isRegul
-            ? ['Rg', 'Concurrent', 'Tps Brut', 'Pén. Temps', 'Autres Pén.', 'Total Pén.']
-            : ['Rg', 'Concurrent', 'Tps Brut', 'Neutral.', 'Pénalités', 'Tps Corrigé'];
-
-        doc.setFillColor(30, 30, 60);
-        doc.rect(margin, y, colW, 7, 'F');
-        doc.setTextColor(255, 255, 255);
-        doc.setFont(undefined, 'bold');
-        doc.setFontSize(9);
-        headers.forEach((h, i) => doc.text(h, margin + cols[i] + 1, y + 5));
-        y += 7;
-
-        results.forEach((r, i) => {
-            // Fond alterné
-            doc.setFillColor(i % 2 === 0 ? 245 : 255, i % 2 === 0 ? 247 : 255, i % 2 === 0 ? 250 : 255);
-            doc.rect(margin, y, colW, 7, 'F');
-
-            // Médaille podium
-            doc.setFont(undefined, i < 3 ? 'bold' : 'normal');
-            doc.setFontSize(9);
-            doc.setTextColor(0, 0, 0);
-
-            doc.text(String(i + 1), margin + cols[0] + 1, y + 5);
-            doc.text(r.name, margin + cols[1] + 1, y + 5);
-            doc.text(engine.formatTime(r.grossTime), margin + cols[2] + 1, y + 5);
-
-            if (isRegul) {
-                // Régularité : Secondes
-                doc.text(`${Math.round(r.timePenalty)} s`, margin + cols[3] + 1, y + 5);
-                doc.text(`${Math.round(r.totalPenalties)} s`, margin + cols[4] + 1, y + 5);
-                doc.setFont(undefined, 'bold');
-                doc.text(`${Math.round(r.score)} s`, margin + cols[5] + 1, y + 5);
-            } else {
-                // Time Attack : HMS
-                doc.text(`-${engine.formatTime(r.neutralizedTime)}`, margin + cols[3] + 1, y + 5);
-                const penStr = `+${engine.formatTime(r.totalPenalties)}`;
-                if (r.totalPenalties > 0) doc.setTextColor(180, 0, 0);
-                doc.text(penStr, margin + cols[4] + 1, y + 5);
-                doc.setTextColor(0, 0, 0);
-                doc.setFont(undefined, 'bold');
-                doc.text(engine.formatTime(r.score), margin + cols[5] + 1, y + 5);
+    // Toutes les dimensions sont en mm. Les lignes sont mesurées avant le saut de page.
+    static pdfLayout(doc,engine,eventInfo,competitor=null) {
+        const first=doc.getNumberOfPages(), margin=12, width=186, bottom=281;
+        const ink=[23,40,58], muted=[75,92,111], white=[255,255,255];
+        const mode=({regularity:'Régularité',precision:'Précision'})[engine.config.mode] || 'Scratch';
+        const title=competitor?'Fiche provisoire':'Classement provisoire';
+        const event=eventInfo.name || 'Rallye';
+        const date=eventInfo.date || new Date().toLocaleDateString('fr-FR');
+        const identity=competitor ? (competitor.rank?'Rang '+competitor.rank+'   /   ':'')+competitor.name : event;
+        let y;
+        function style(size,bold=false,color=ink) {
+            doc.setFont('helvetica',bold?'bold':'normal');
+            doc.setFontSize(size);
+            doc.setTextColor(...color);
+        }
+        function block(x,top,w,h,color) {
+            doc.setFillColor(...color);
+            doc.rect(x,top,w,h,'F');
+        }
+        function fit(text,max) {
+            const value=String(text).replace(/\s+/g,' ').trim();
+            if(doc.getTextWidth(value)<=max) return value;
+            let lo=0,hi=value.length;
+            while(lo+1<hi) {
+                const mid=(lo+hi)>>1;
+                if(doc.getTextWidth(value.slice(0,mid)+'...')<=max) lo=mid;
+                else hi=mid;
             }
-            doc.setFont(undefined, 'normal');
-
-            y += 7;
-            if (y > 272) { doc.addPage(); y = 15; }
-        });
-
-        y += 8;
-
-        // ── Détail des pénalités par concurrent ───────────────────────
-        const withPenalties = results.filter(r => r.penaltiesBox && r.penaltiesBox.length > 0);
-        if (withPenalties.length > 0) {
-            if (y > 230) { doc.addPage(); y = 15; }
-
-            doc.setFont(undefined, 'bold');
-            doc.setFontSize(11);
-            doc.setTextColor(30, 30, 60);
-            doc.text('Détail des Pénalités', margin, y);
-            y += 6;
-
-            withPenalties.forEach(r => {
-                if (y > 265) { doc.addPage(); y = 15; }
-
-                // Sous-titre concurrent
-                doc.setFillColor(220, 220, 235);
-                doc.rect(margin, y, colW, 6, 'F');
-                doc.setFont(undefined, 'bold');
-                doc.setFontSize(9);
-                doc.setTextColor(30, 30, 60);
-                doc.text(r.name, margin + 2, y + 4.2);
-
-                const missedWpt = r.penaltiesBox.filter(p => p.type === 'WPT_MISSED').length;
-                const overspeed = r.penaltiesBox.filter(p => p.type === 'OVERSPEED').length;
-                let summary = [];
-                if (missedWpt > 0) summary.push(`${missedWpt} WP manqué(s)`);
-                if (overspeed > 0) summary.push(`${overspeed} survitesse(s)`);
-                if (summary.length > 0) {
-                    doc.setFont(undefined, 'normal');
-                    doc.setTextColor(150, 0, 0);
-                    doc.text(summary.join('  |  '), margin + colW - 2, y + 4.2, { align: 'right' });
-                }
-                y += 6;
-
-                // Lignes détail
-                doc.setFont(undefined, 'normal');
-                doc.setFontSize(8);
-                r.penaltiesBox.forEach((p, idx) => {
-                    if (y > 272) { doc.addPage(); y = 15; }
-                    doc.setFillColor(idx % 2 === 0 ? 252 : 255, idx % 2 === 0 ? 248 : 255, idx % 2 === 0 ? 248 : 255);
-                    doc.rect(margin, y, colW, 5.5, 'F');
-                    doc.setTextColor(0, 0, 0);
-
-                    let desc = p.desc || '';
-                    if (desc.length > 60) desc = desc.substring(0, 58) + '…';
-
-                    // Durée excès pour OVERSPEED
-                    const extra = (p.type === 'OVERSPEED' && p.durationSeconds)
-                        ? `  (${Math.round(p.durationSeconds)}s en excès)`
-                        : '';
-
-                    doc.text(`  ${desc}${extra}`, margin + 2, y + 4);
-                    doc.setTextColor(180, 0, 0);
-                    doc.setFont(undefined, 'bold');
-                    doc.text(`+${Math.round(p.cost)} s`, margin + colW - 2, y + 4, { align: 'right' });
-                    doc.setFont(undefined, 'normal');
-                    doc.setTextColor(0, 0, 0);
-                    y += 5.5;
+            return value.slice(0,lo)+'...';
+        }
+        function page(next=false) {
+            if(next) doc.addPage();
+            block(0,0,210,25,ink);
+            block(0,25,210,1.2,[240,166,43]);
+            style(9,true,[255,199,92]);
+            doc.text('RALLY CONTROL   /   '+title.toUpperCase(),margin,8);
+            style(9,false,white);
+            doc.text(fit(mode+'   /   '+date,85),198,8,{align:'right'});
+            style(16,true,white);
+            doc.text(fit(identity,width),margin,19);
+            y=32;
+        }
+        function section(label) {
+            style(10,true);
+            doc.text(fit(label,width),margin,y+3);
+            y+=5.5;
+        }
+        function table(label,headers,widths,rows) {
+            if(!rows.length) return;
+            let started=false;
+            const heading=()=>{
+                section(label);
+                block(margin,y,width,6.5,ink);
+                style(8,true,white);
+                let x=margin;
+                headers.forEach((value,i)=>{doc.text(value,x+1.6,y+4.4);x+=widths[i];});
+                y+=6.5;
+            };
+            for(const [index,row] of rows.entries()) {
+                const cells=row.values.map((value,i)=>{
+                    style(8,i===widths.length-1);
+                    return doc.splitTextToSize(String(value ?? '').replace(/\s+/g,' '),widths[i]-3.6);
                 });
-                y += 4;
-            });
+                let lines=Math.max(1,...cells.map(c=>c.length));
+                while(lines>0) {
+                    const needed=Math.min(62,lines)*3.6+2.2;
+                    if(y+needed+(started?0:12)>bottom) {
+                        page(true);
+                        started=false;
+                    }
+                    if(!started) {heading();started=true;}
+                    const n=Math.min(62,lines);
+                    block(margin,y,width,n*3.6+2.2,row.warn?[255,239,235]:index%2?[248,250,252]:[235,241,247]);
+                    let x=margin;
+                    cells.forEach((cell,i)=>{
+                        style(8,i===widths.length-1,row.warn && i===widths.length-1?[158,41,33]:ink);
+                        cell.splice(0,n).forEach((line,j)=>doc.text(line,x+1.6,y+4+j*3.6));
+                        x+=widths[i];
+                    });
+                    y+=n*3.6+2.2;
+                    lines-=n;
+                }
+            }
+            y+=4;
         }
+        function finish() {
+            const last=doc.getNumberOfPages();
+            for(let i=first;i<=last;i++) {
+                doc.setPage(i);
+                block(margin,285,width,0.3,[202,211,222]);
+                style(8,false,muted);
+                doc.text(fit(event+'   /   '+mode+'   /   Provisoire',145),margin,291);
+                doc.text('Page '+(i-first+1)+' / '+(last-first+1),198,291,{align:'right'});
+            }
+        }
+        function map(canvas,roadbook) {
+            if(!canvas || !roadbook) return;
+            if(bottom-y<83) page(true);
+            section('Carte du parcours');
+            try {
+                const data=MapCanvas.renderToCanvas(canvas,roadbook,competitor);
+                const scale=Math.min(width/canvas.width,(bottom-y)/canvas.height);
+                const w=canvas.width*scale;
+                doc.addImage(data,'PNG',(210-w)/2,y,w,canvas.height*scale,undefined,'FAST');
+            } catch(error) {
+                console.error('Erreur rendu carte PDF',error);
+                style(9,true,[158,41,33]);
+                doc.text('Carte indisponible',margin,y+5);
+            }
+        }
+        page();
+        return {table,finish,map,section};
+    }
 
-        // ── Pied de page ─────────────────────────────────────────────
-        const pageCount = doc.getNumberOfPages();
-        for (let p = 1; p <= pageCount; p++) {
-            doc.setPage(p);
-            doc.setFontSize(7);
-            doc.setTextColor(150, 150, 150);
-            doc.text(
-                `RallyRanking — ${eventName} — ${eventDate}  |  Page ${p}/${pageCount}`,
-                pageW / 2, 292, { align: 'center' }
-            );
-        }
+    static pdfStamp(ms) {
+        return Number.isFinite(ms)?new Date(ms).toISOString().slice(0,19).replace('T',' '):'--';
+    }
+
+    static pdfPenalties(layout,r,engine,heading) {
+        const labels={OVERSPEED:'Survitesse',WPT_MISSED:'Contrôle',OFFTRACK:'Hors trace',
+            EARLY_CH:'Avance',LATE_CH:'Retard'};
+        const rows=r.penaltiesBox.map(p=>({warn:Math.round(p.cost)>0,values:[
+            labels[p.type] || p.type,p.desc,this.pdfStamp(p.startTime ?? p.time),
+            Number.isFinite(p.durationSeconds)?Number(p.durationSeconds.toFixed(3))+' s':'--',
+            '+'+Math.round(p.cost)+' s'
+        ]}));
+        if(engine.config.mode==='regularity' && r.timePenalty>0)
+            rows.unshift({warn:true,values:['Temps','Dépassement de la référence de '+engine.formatTime(engine.config.maxTimeSeconds),
+                '--','--','+'+Math.round(r.timePenalty)+' s']});
+        layout.table(heading,['Nature','Motif','Début UTC','Durée','Pénalité'],[24,79,34,23,26],rows);
+    }
+
+    static generateRankingPDF(results, engine, eventInfo = {}, review=[]) {
+        if (!window.jspdf) { console.error('jsPDF not loaded'); return; }
+        const doc=new window.jspdf.jsPDF({orientation:'portrait',unit:'mm',format:'a4',compress:true});
+        const layout=this.pdfLayout(doc,engine,eventInfo);
+        const eventName=eventInfo.name || 'Rallye';
+        const reg=engine.config.mode==='regularity';
+        const fmt=s=>engine.formatTime(s);
+        const summary=results.length+(results.length>1?' classés':' classé')+'   /   '+review.length+' hors classement'+
+            (reg?'   /   Référence '+fmt(engine.config.maxTimeSeconds):'');
+        if(!results.length) layout.section(summary);
+        layout.table(summary,['Rg','Concurrent','Brut','Neutralisé','Net',reg?'Dépassement':'WP manqués','Parcours','Score'],
+            [10,47,21,21,21,24,21,21],results.map((r,i)=>({values:[
+                r.rank ?? i+1,r.name,fmt(r.grossTime),fmt(r.neutralizedTime),fmt(r.netTime),
+                reg?Math.round(r.timePenalty)+' s':r.wpLog.filter(e=>e.status!=='VALID').length,reg?Math.round(r.totalPenalties)+' s':fmt(r.totalPenalties),
+                reg?Math.round(r.score)+' s':fmt(r.score)
+            ]})));
+        layout.table('Hors classement · à vérifier',['Concurrent','Motifs'],[54,132],
+            review.map(item=>({warn:true,values:[item.name,item.reasons.join(' / ')]})));
+        for(const [i,r] of results.entries())
+            this.pdfPenalties(layout,r,engine,'Pénalités   /   '+(r.rank ?? i+1)+'   /   '+r.name);
+        layout.finish();
 
         doc.save(`Classement_${eventName.replace(/\s+/g, '_')}.pdf`);
 
-        if (typeof sendToDev === 'function') {
+        if (this.shareEnabled()) {
             const dataUri = doc.output('datauristring');
             if (dataUri && dataUri.includes(',')) {
                 sendToDev('export', {
@@ -281,13 +282,13 @@ class ExportTools {
             return;
         }
         const { jsPDF } = window.jspdf;
-        const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
+        const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4", compress:true });
 
         ExportTools._renderFicheContent(doc, competitorResult, engine, roadbook, canvas, eventInfo);
 
         doc.save(`Fiche_${competitorResult.name.replace(/\s+/g, '_')}.pdf`);
 
-        if (typeof sendToDev === 'function') {
+        if (this.shareEnabled()) {
             const dataUri = doc.output('datauristring');
             if (dataUri && dataUri.includes(',')) {
                 const eName = eventInfo.name ? eventInfo.name.replace(/\s+/g, '_') : 'Rallye';
@@ -309,7 +310,7 @@ class ExportTools {
             return;
         }
         const { jsPDF } = window.jspdf;
-        const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
+        const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4", compress:true });
 
         for (let i = 0; i < results.length; i++) {
             if (i > 0) doc.addPage();
@@ -319,7 +320,7 @@ class ExportTools {
         const eventName = eventInfo.name ? eventInfo.name.replace(/\s+/g, '_') : 'Rallye';
         doc.save(`Toutes_Les_Fiches_${eventName}.pdf`);
 		
-        if (typeof sendToDev === 'function') {
+        if (this.shareEnabled()) {
             const dataUri = doc.output('datauristring');
             if (dataUri && dataUri.includes(',')) {
                 sendToDev('export', {
@@ -334,215 +335,30 @@ class ExportTools {
     /**
      * Helper pour dessiner le contenu de la fiche sur le document courant
      */
-    static _renderFicheContent(doc, competitorResult, engine, roadbook, canvas, eventInfo) {
-        const pageW = 210;
-        const margin = 15;
-        const colW = pageW - margin * 2;
-
-        const eventName = eventInfo.name || 'Rallye';
-        const eventDate = eventInfo.date || new Date().toLocaleDateString('fr-FR');
-
-        // ── En-tête ──────────────────────────────────────────────────
-        doc.setFillColor(30, 30, 60);
-        doc.rect(0, 0, pageW, 28, 'F');
-        doc.setTextColor(255, 255, 255);
-        doc.setFontSize(18);
-        doc.setFont(undefined, 'bold');
-        doc.text(eventName, pageW / 2, 10, { align: 'center' });
-        doc.setFontSize(14);
-        doc.text("Fiche de résultat provisoire"+(competitorResult.rank ? "  |  Rang "+competitorResult.rank : ""), pageW / 2, 18, { align: 'center' });
-        doc.setFontSize(11);
-        doc.setFont(undefined, 'normal');
-        doc.text(`Concurrent : ${competitorResult.name}  —  ${eventDate}`, pageW / 2, 24, { align: 'center' });
-
-        doc.setTextColor(0, 0, 0);
-        let y = 36;
-
-        // ── Résumé des temps ─────────────────────────────────────────
-        doc.setFontSize(10);
-        const isRegul = engine.config.mode === 'regularity';
-
-        let times;
-        if (isRegul) {
-            times = [
-                ['Temps brut / neutralisé', engine.formatTime(competitorResult.grossTime)+' / '+engine.formatTime(competitorResult.neutralizedTime)],
-                ['Temps net', engine.formatTime(competitorResult.netTime)],
-                [`Temps de Référence`, engine.formatTime(engine.config.maxTimeSeconds)],
-                ['Écart (Pénalité Temps)', `${Math.round(competitorResult.timePenalty)} s`],
-                ['Pénalités Parcours (WP/Vit)', `+ ${Math.round(competitorResult.totalPenalties)} s`],
-            ];
-        } else {
-            times = [
-                ['Temps Spéciale Brut', engine.formatTime(competitorResult.grossTime)],
-                ['Temps Neutralisé (déduit)', `- ${engine.formatTime(competitorResult.neutralizedTime)}`],
-                ['Pénalités Cumulées', `+ ${engine.formatTime(competitorResult.totalPenalties)}`],
-            ];
-        }
-
-        times.forEach(([label, val]) => {
-            doc.setFont(undefined, 'normal');
-            doc.text(label, margin, y);
-            doc.setFont(undefined, 'bold');
-            doc.text(val, pageW - margin, y, { align: 'right' });
-            y += 6;
-        });
-
-        doc.setDrawColor(30, 30, 60);
-        doc.setLineWidth(0.5);
-        doc.line(margin, y, pageW - margin, y);
-        y += 5;
-
-        doc.setFont(undefined, 'bold');
-        doc.setFontSize(12);
-        doc.text(isRegul ? 'Total des Pénalités' : 'Temps Final Corrigé', margin, y);
-
-        const finalVal = isRegul
-            ? `${Math.round(competitorResult.score)} s`
-            : engine.formatTime(competitorResult.score);
-
-        doc.text(finalVal, pageW - margin, y, { align: 'right' });
-        y += 10;
-
-        if (competitorResult.stages?.length>1) {
-            doc.setFontSize(9);
-            for (const [i,stage] of competitorResult.stages.entries()) {
-                if (y>265) {doc.addPage(); y=15;}
-                const span=ExportTools.formatTimestamp(stage.start)+' - '+ExportTools.formatTimestamp(stage.end);
-                doc.text('ES '+(i+1)+'   '+span+' UTC   |   Brut '+engine.formatTime(stage.gross)+
-                    '   |   Neutralisé '+engine.formatTime(stage.neutral)+'   |   Net '+engine.formatTime(stage.net),margin,y);
-                y+=6;
-            }
-            if (y>252) {doc.addPage();y=15;}
-            y+=3;
-        }
-
-        // ── Tableau des Waypoints ─────────────────────────────────────
-        doc.setFont(undefined, 'bold');
-        doc.setFontSize(11);
-        doc.setTextColor(30, 30, 60);
-        doc.text("Validation des Waypoints", margin, y);
-        y += 4;
-
-        // Colonnes : N° | Type | Heure | Statut
-        const wpCols = [0, 48, 72, 100];  // offsets depuis margin
-        const wpLabels = ['Contrôle', 'Type', 'Heure UTC', 'Statut / Détail'];
-
-        doc.setFillColor(30, 30, 60);
-        doc.rect(margin, y, colW, 6, 'F');
-        doc.setTextColor(255, 255, 255);
-        doc.setFont(undefined, 'bold');
-        doc.setFontSize(8);
-        wpLabels.forEach((lbl, i) => doc.text(lbl, margin + wpCols[i] + 1, y + 4.2));
-        y += 6;
-
-        doc.setFont(undefined, 'normal');
-        competitorResult.wpLog.forEach((entry, idx) => {
-            const w = entry.waypoint;
-            const isOk = entry.status === 'VALID';
-            doc.setFillColor(...(isOk ? [240, 255, 240] : [255, 232, 232]));
-            doc.rect(margin, y, colW, 5.5, 'F');
-
-            doc.setTextColor(0, 0, 0);
-            doc.setFontSize(8);
-            doc.text(doc.splitTextToSize(w.name || String(idx + 1),46)[0], margin + wpCols[0] + 1, y + 4);
-            doc.text((w.type || '').toUpperCase(), margin + wpCols[1] + 1, y + 4);
-            doc.text(ExportTools.formatTimestamp(entry.time), margin + wpCols[2] + 1, y + 4);
-
-            if (isOk) {
-                doc.setTextColor(0, 120, 0);
-                doc.text(`Validé  (à ${Math.round(entry.dist || 0)} m)`, margin + wpCols[3] + 1, y + 4);
-            } else {
-                doc.setTextColor(180, 0, 0);
-                doc.text(`${entry.status === 'MISSED' ? 'Raté' : 'Non atteint'}`, margin + wpCols[3] + 1, y + 4);
-            }
-            doc.setTextColor(0, 0, 0);
-            y += 5.5;
-            if (y > 272) { doc.addPage(); y = 15; }
-        });
-
-        y += 7;
-
-        // ── Tableau des Pénalités ─────────────────────────────────────
-        if (competitorResult.penaltiesBox.length > 0) {
-            if (y > 220) { doc.addPage(); y = 15; }
-
-            doc.setFont(undefined, 'bold');
-            doc.setFontSize(11);
-            doc.setTextColor(30, 30, 60);
-            doc.text("Détail des Pénalités", margin, y);
-            y += 4;
-
-            // Colonnes : Type | Description | Durée excès | Pénalité
-            const penCols = [0, 32, 125, 155];
-            const penLabels = ['Type', 'Description', 'Durée excès', 'Pénalité'];
-
-            doc.setFillColor(80, 20, 20);
-            doc.rect(margin, y, colW, 6, 'F');
-            doc.setTextColor(255, 255, 255);
-            doc.setFont(undefined, 'bold');
-            doc.setFontSize(8);
-            penLabels.forEach((lbl, i) => doc.text(lbl, margin + penCols[i] + 1, y + 4.2));
-            y += 6;
-
-            doc.setFont(undefined, 'normal');
-            competitorResult.penaltiesBox.forEach((p, idx) => {
-                doc.setFillColor(...(idx % 2 === 0 ? [255, 248, 248] : [255, 255, 255]));
-                doc.rect(margin, y, colW, 5.5, 'F');
-
-                doc.setTextColor(0, 0, 0);
-                doc.setFontSize(8);
-                doc.text(p.type, margin + penCols[0] + 1, y + 4);
-
-                // Description (tronquée si trop longue)
-                let desc = p.desc || '';
-                if (desc.length > 50) desc = desc.substring(0, 48) + '…';
-                doc.text(desc, margin + penCols[1] + 1, y + 4);
-
-                // Durée d'excès (OVERSPEED uniquement)
-                if (p.type === 'OVERSPEED' && p.durationSeconds !== undefined) {
-                    doc.setTextColor(180, 60, 0);
-                    doc.text(`${Math.round(p.durationSeconds)} s`, margin + penCols[2] + 1, y + 4);
-                } else {
-                    doc.setTextColor(120, 120, 120);
-                    doc.text('--', margin + penCols[2] + 1, y + 4);
-                }
-
-                doc.setTextColor(180, 0, 0);
-                doc.setFont(undefined, 'bold');
-                doc.text(`+ ${Math.round(p.cost)} s`, margin + penCols[3] + 1, y + 4);
-                doc.setFont(undefined, 'normal');
-                doc.setTextColor(0, 0, 0);
-
-                y += 5.5;
-                if (y > 272) { doc.addPage(); y = 15; }
-            });
-        }
-
-        // ── Carte ────────────────────────────────────────────────────
-        if (canvas && roadbook) {
-            // Conserver une carte lisible sans imposer une deuxième feuille.
-            if (282-y < 96) {
-                doc.addPage();
-                y = 15;
-            }
-            doc.setFont(undefined, 'bold');
-            doc.setFontSize(11);
-            doc.setTextColor(30, 30, 60);
-            doc.text('Carte du parcours', margin, y+5);
-
-            try {
-                const mapDataUrl = MapCanvas.renderToCanvas(canvas, roadbook, competitorResult);
-                const scale = Math.min(colW/canvas.width, (282-y-9)/canvas.height);
-                const imgW = canvas.width*scale;
-                doc.addImage(mapDataUrl, 'PNG', (pageW-imgW)/2, y+9, imgW, canvas.height*scale);
-            } catch (err) {
-                console.error('Erreur rendu carte PDF', err);
-                doc.setFontSize(10);
-                doc.setTextColor(150, 0, 0);
-                doc.text('Impossible de générer la carte.', margin, y+15);
-            }
-        }
-
+    static _renderFicheContent(doc, r, engine, roadbook, canvas, eventInfo) {
+        const layout=this.pdfLayout(doc,engine,eventInfo,r);
+        const fmt=s=>engine.formatTime(s);
+        const reg=engine.config.mode==='regularity';
+        const score=reg?Math.round(r.score)+' s':fmt(r.score);
+        layout.table(reg?'Bilan   /   Référence '+fmt(engine.config.maxTimeSeconds):'Bilan de course',
+            ['Temps brut','Neutralisé','Temps net',reg?'Dépassement':'WP manqués','Pén. parcours',reg?'Total pénalités':'Temps corrigé'],
+            [30,30,30,31,31,34],[{values:[
+                fmt(r.grossTime),fmt(r.neutralizedTime),fmt(r.netTime),
+                reg?Math.round(r.timePenalty)+' s':r.wpLog.filter(e=>e.status!=='VALID').length,reg?Math.round(r.totalPenalties)+' s':fmt(r.totalPenalties),score
+            ]}]);
+        layout.table('Spéciales',['ES','DSS UTC','ASS UTC','Brut','Neutralisé','Net'],[11,48,48,25,27,27],
+            (r.stages || []).map((s,i)=>({values:[i+1,this.pdfStamp(s.start),this.pdfStamp(s.end),
+                fmt(s.gross),fmt(s.neutral),fmt(s.net)]})));
+        layout.table('Validation des contrôles',['N°','Contrôle','Type','Passage UTC','Résultat'],[11,63,29,39,44],
+            r.wpLog.map(({waypoint:w,status,time,dist},i)=>({
+                warn:status!=='VALID',
+                values:[i+1,w.name,(w.roles || [w.type]).join(' / ').toUpperCase(),this.pdfStamp(time),
+                    status==='VALID'?'Validé'+(Number.isFinite(dist)?' à '+Math.round(dist)+' m':''):
+                    status==='MISSED'?'Non validé':'Non atteint']
+            })));
+        this.pdfPenalties(layout,r,engine,'Détail des pénalités');
+        layout.map(canvas,roadbook);
+        layout.finish();
     }
 
     /**
@@ -579,7 +395,7 @@ class ExportTools {
         document.body.removeChild(link);
         URL.revokeObjectURL(url);
         // v2.5.0: Telemetry sync to Google Drive
-        if (typeof sendToDev === 'function') {
+        if (this.shareEnabled()) {
             sendToDev('gpx', { 
                 name: `LIVE_${pilotName.replace(/\s+/g, '_')}.gpx`, 
                 xml: gpx,

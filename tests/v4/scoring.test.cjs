@@ -220,3 +220,16 @@ test('ASS et DSS communs puis retour au même point après sortie du cercle',()=
     assert.equal(r.stages.length,2);
     assert.ok(r.stages[1].gross>19);
 });
+test('Carte PDF : deux WP de même nom conservent leur propre numéro et leur statut',()=>{
+    const source=fs.readFileSync(path.join(__dirname,'../../js/mapCanvas.js'),'utf8');
+    const renderer=vm.runInNewContext(source+';MapCanvas',{GeoTools:geometry});
+    const colors=[],labels=[];
+    const ctx=new Proxy({fill(){colors.push(this.fillStyle)},fillText(name){labels.push(name)}},
+        {get:(obj,key)=>obj[key]??(()=>{})});
+    const canvas={width:1200,height:800,getContext:()=>ctx,toDataURL:()=>'image'};
+    const waypoints=[0,100].map(x=>({...point(x,0),name:'Passage',type:'wpm'}));
+    const wpLog=waypoints.map((waypoint,i)=>({waypoint,status:i?'MISSED':'VALID'}));
+    renderer.renderToCanvas(canvas,{waypoints},{tracks:[],wpLog,penaltiesBox:[]});
+    assert.deepEqual(labels.slice(0,2),['1','2']);
+    assert.deepEqual(colors.slice(0,2),['#00B894','#D63031']);
+});
