@@ -234,3 +234,32 @@ test('Migration des anciennes traces et restauration des identifiants de classem
     delete archive.ranking.pilots[1].pilotId;
     assert.throws(()=>c.RallyEvents.check(archive),/invalides/);
 });
+
+test('Calcul interrompu : reprise unique, ancien onglet et journal atomique',async t=>{
+    const a=page(t);
+    const id=await a.RallyEvents.create('Reprise',a.RallySimulator.generate(a.RallySimulator.demo(),2));
+    const b=page(t,a,id);
+    await b.RallyEvents.restore();
+    const settings={mode:'time',speedLimit:71};
+    const run=b.RallyEvents.startCalculation(settings);
+    await run.ready;
+    const c=page(t,a,id),d=page(t,a,id);
+    await Promise.all([c.RallyEvents.restore(),d.RallyEvents.restore()]);
+    assert.equal(c.document.getElementById('rr-recovery').hidden,false);
+    const claim=c.RallyEvents.startCalculation(settings,run.token);
+    assert.equal(await claim.ready,true);
+    assert.equal(await d.RallyEvents.startCalculation(settings,run.token).ready,false);
+    await d.RallyEvents.dismissRun(run.token);
+    const record={kind:'calculation',id:'sport-'+a.crypto.randomUUID(),date:new Date().toISOString(),
+        settings,rows:[],review:[]};
+    await b.RallyEvents.appendSport(record,run.token);
+    await assert.rejects(c.RallyEvents.appendSport(record,claim.token));
+    const e=page(t,a,id);
+    await e.RallyEvents.restore();
+    assert.equal(e.document.getElementById('rr-recovery').hidden,false);
+    await c.RallyEvents.appendSport({...record,id:'sport-'+a.crypto.randomUUID()},claim.token);
+    const f=page(t,a,id);
+    await f.RallyEvents.restore();
+    assert.equal(f.document.getElementById('rr-recovery').hidden,true);
+    assert.equal((await f.RallyEvents.sportRecords()).length,2);
+});

@@ -25,7 +25,7 @@ window.ScoringRunner=(()=>{
         }
         status(message);
     }
-    function run(engine,pilots,finish) {
+    function run(engine,pilots,finish,checkpoint) {
         cancel();
         const job={worker:null,timer:null,local:false};
         active=job;
@@ -33,7 +33,11 @@ window.ScoringRunner=(()=>{
         const panel=get('rr-job');
         const results=[];
         progress.max=pilots.length;
-        get('rr-cancel').onclick=()=>cancel('Calcul annulé. Relancez le calcul pour obtenir un classement.');
+        get('rr-cancel').onclick=()=>{
+            if(active!==job) return;
+            cancel('Calcul annulé. Relancez le calcul pour obtenir un classement.');
+            if(checkpoint) window.RallyEvents.dismissRun(checkpoint.token);
+        };
         function report() {
             const placeholder=document.querySelector('#ranking-tbody td[colspan]');
             if(placeholder) placeholder.textContent='Calcul en cours…';
@@ -76,27 +80,43 @@ window.ScoringRunner=(()=>{
             catch { fallback(); }
         }
         // Sans Worker, conserver le comportement synchrone des environnements embarqués.
-        if(typeof Worker==='undefined') {
+        if(typeof Worker==='undefined' && !checkpoint?.recovery) {
             panel.dataset.method='local';
             return local(true);
         }
-        panel.dataset.method='worker';
-        try { job.worker=new Worker(source); }
-        catch { fallback();return; }
-        report();
-        job.worker.onerror=event=>{event.preventDefault();fallback();};
-        job.worker.onmessageerror=fallback;
-        job.worker.onmessage=({data})=>{
-            if(job!==active || !job.worker) return;
-            if(data.type==='result' && data.index===results.length) results.push(data.result);
-            else if(data.type!=='ready' || results.length) return fallback();
-            if(results.length===pilots.length) return publish();
+        function launch() {
+            if(job!==active) return;
+            panel.dataset.method='worker';
+            try { job.worker=new Worker(source); }
+            catch { fallback();return; }
             report();
-            const index=results.length;
-            send({type:'pilot',index,tracks:pilots[index].tracks},90000);
-        };
-        const {waypoints,route}=engine.roadbook;
-        send({type:'init',roadbook:{waypoints,route:engine.config.mode==='precision'?route:[]},config:engine.config},15000);
+            job.worker.onerror=event=>{event.preventDefault();fallback();};
+            job.worker.onmessageerror=fallback;
+            job.worker.onmessage=({data})=>{
+                if(job!==active || !job.worker) return;
+                if(data.type==='result' && data.index===results.length) results.push(data.result);
+                else if(data.type!=='ready' || results.length) return fallback();
+                if(results.length===pilots.length) return publish();
+                report();
+                const index=results.length;
+                send({type:'pilot',index,tracks:pilots[index].tracks},90000);
+            };
+            const {waypoints,route}=engine.roadbook;
+            send({type:'init',roadbook:{waypoints,route:engine.config.mode==='precision'?route:[]},config:engine.config},15000);
+        }
+        if(checkpoint) {
+            progress.value=0;
+            status('Sauvegarde des traces…',true);
+            checkpoint.ready.then(ready=>{
+                if(job!==active) return;
+                if(ready===false) return cancel('Cette session a changé. Rechargez la page pour retrouver le dernier calcul.');
+                launch();
+            },()=>{
+                if(job!==active) return;
+                if(checkpoint.recovery) return cancel('Reprise indisponible. Rechargez la page pour réessayer.');
+                launch();
+            });
+        } else launch();
     }
-    return {run,cancel};
+    return {run,cancel,busy:()=>active!==null};
 })();

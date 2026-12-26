@@ -96,9 +96,44 @@ with sync_playwright() as pw:
         return pausedWorker.stopped && !rrState.results.length && !rrState.engine &&
             !(await RallyEvents.sportRecords()).length;
     }''')
+    page.reload()
+    page.wait_for_function('()=>!!window.rrState.map')
+    expect(find('#rr-recovery')).to_be_hidden()
+    # Arrêt après le premier résultat réel, avant tout enregistrement sportif.
+    page.evaluate('''()=>{
+        const Original=Worker;
+        window.Worker=class extends Original {
+            postMessage(data){
+                if(data.type!=='pilot' || data.index===0) super.postMessage(data);
+            }
+        };
+    }''')
     find('#btn-calc-score').click()
+    find('#rr-cfg-wp-wpm').fill('432')
     find('#btn-save-rr-config').click()
+    expect(find('#rr-job-status')).to_contain_text('1 / 6')
+    assert page.evaluate('async()=>!(await RallyEvents.sportRecords()).length && !rrState.results.length')
+    current=page.url
+    ids=page.evaluate('rrState.pilots.map(p=>p.gpx.pilotId)')
+    page.close()
+    page=ctx.new_page()
+    page.set_default_timeout(12000)
+    page.on('pageerror',lambda e: errors.append(str(e)))
+    page.on('dialog',lambda d:(errors.append(d.message),d.dismiss()))
+    page.goto(current)
+    find=page.locator
+    expect(find('#rr-recovery')).to_be_visible()
+    expect(find('#rr-recovery-info')).to_contain_text('6 traces')
+    assert page.evaluate('rrState.pilots.map(p=>p.gpx.pilotId)')==ids
+    assert page.evaluate('async()=>!(await RallyEvents.sportRecords()).length')
+    page.wait_for_function('()=>!!window.rrState.map')
+    page.evaluate('()=>{window.savedSender=window.sendToDev;window.sendToDev=()=>{throw Error("Envoi inattendu")}}')
+    find('#rr-resume').click()
     expect(find('#ranking-tbody tr')).to_have_count(4)
+    expect(find('#rr-recovery')).to_be_hidden()
+    assert page.evaluate('rrState.engine.config.wptPenalties.wpm')==432
+    assert page.evaluate('async()=>(await RallyEvents.sportRecords()).length')==1
+    page.evaluate('()=>{window.sendToDev=window.savedSender}')
     expect(find('#rr-job')).to_have_attribute('data-method','worker')
     find('#rc-time').press('End')
     expect(find('#rc-readings')).to_contain_text('Fin de trace')

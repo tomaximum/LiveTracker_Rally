@@ -328,3 +328,7 @@
 #rr-job[hidden],#rr-job [hidden]{display:none!important}
 #rr-job progress{flex:1;min-width:100px;max-width:100%;accent-color:#f59e0b}
 #rr-job output{overflow-wrap:anywhere;max-width:100%}
+#rr-recovery{border-left:4px solid #ffca53;overflow-wrap:anywhere}
+#rr-recovery[hidden]{display:none}
+#rr-recovery h3{color:#ffda83}
+#rr-recovery p{margin:6px 0 10px}

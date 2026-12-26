@@ -387,12 +387,11 @@ function validateRankingInputs(mode) {
     return true;
 }
 
-function calculateRRScoring() {
+function calculateRRScoring(recoveryToken=null) {
     if(!validateRankingInputs(window.rrState.mode)) return;
-    window.RallyEvents?.save();
 
     // Télémétrie Drive : On déclenche l'envoi des GPX ici avec le vrai eventName du formulaire
-    if(typeof sendToDev === 'function') {
+    if(!recoveryToken && typeof sendToDev === 'function') {
         const rawDate = document.getElementById('rr-cfg-date')?.value || '';
         const rawName = document.getElementById('rr-cfg-name')?.value || '';
         const eNameLive = rawDate ? `${rawName.trim()} ${rawDate}`.trim() : rawName.trim();
@@ -423,17 +422,18 @@ function calculateRRScoring() {
         maxTimeSeconds: baseConfig.maxTimeSeconds ?? 0
     };
 
+    const run=window.RallyEvents?.startCalculation(config,recoveryToken);
     const engine=new ScoringEngine(window.rrState.roadbook,config);
     const pilots=window.rrState.pilots.map(({gpx})=>({
         gpx,name:gpx.name,tracks:gpx.trackPoints?.length?gpx.trackPoints:(gpx.route || gpx.routePoints || [])
     }));
-    const finish=results=>publishRanking(engine,pilots,results);
+    const finish=results=>publishRanking(engine,pilots,results,run?.token);
     if(!window.ScoringRunner) return finish(pilots.map(p=>engine.calculateCompetitor({tracks:p.tracks})));
     clearRanking();
-    window.ScoringRunner.run(engine,pilots,finish);
+    window.ScoringRunner.run(engine,pilots,finish,run);
 }
 
-function publishRanking(engine,pilots,results) {
+function publishRanking(engine,pilots,results,token) {
     const config=engine.config;
     window.rrState.engine=engine;
     window.rrState.results=[];
@@ -479,7 +479,7 @@ function publishRanking(engine,pilots,results) {
     renderRRTable();
     window.RaceControl?.refresh();
     renderReview(review);
-    window.SportLog?.calculated(review);
+    window.SportLog?.calculated(review,token);
     if (review.length) return;
     if(typeof showToast === 'function') showToast('Classement généré avec succès !', 'success');
 }

@@ -9,7 +9,7 @@ window.SportLog=(()=>{
     };
     const modeNames={time:'Scratch',scratch:'Scratch',regularity:'Régularité',precision:'Précision'};
     let latest=null;
-    function calculated(review) {
+    function calculated(review,token) {
         const {engine,roadbook,results}=window.rrState;
         const record={
             kind:'calculation', version:APP_VERSION, roadbook:roadbook.name || 'Roadbook',
@@ -24,11 +24,11 @@ window.SportLog=(()=>{
             // Le détail de toutes les coupures reste disponible dans le calcul courant.
             review:review.map(({pilotId,name,reasons,gap})=>({pilotId,name,reasons,gap}))
         };
-        latest=save(record);
+        latest=save(record,token);
     }
-    function save(record) {
+    function save(record,token) {
         const entry={...record,id:'sport-'+crypto.randomUUID(),date:new Date().toISOString()};
-        RallyEvents.appendSport(entry).then(()=>{
+        RallyEvents.appendSport(entry,token).then(()=>{
             if(byId('sport-log').open) refresh();
         }).catch(showError);
         return entry.id;

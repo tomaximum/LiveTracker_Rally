@@ -46,12 +46,38 @@ window.RallyEvents = (() => {
         return {id:'session',roadbook:pack(rrState.roadbook),pilots:rrState.pilots.map(({gpx})=>({...pack(gpx),pilotId:gpx.pilotId})),config:config()};
     }
     let queue=Promise.resolve(), revision=0;
-    function save() {
+    const runKey='scoring-run';
+    function save() {return persist(null);}
+    function startCalculation(settings,expectedToken) {
+        const run={token:crypto.randomUUID(),date:new Date().toISOString(),settings};
+        if(!expectedToken) return {token:run.token,ready:persist(run)};
+        get('rr-recovery').hidden=true;
+        // Réserver cette reprise sans réécrire les GPX ni les réglages depuis un ancien onglet.
+        queue=queue.catch(()=>{}).then(async()=>{
+            const conn=await initDB();
+            return new Promise((resolve,reject)=>{
+                const tx=conn.transaction('ranking','readwrite');
+                const store=tx.objectStore('ranking');
+                const req=store.get(runKey);
+                let claimed=false;
+                req.onsuccess=()=>{
+                    if(req.result?.token!==expectedToken) return;
+                    store.put({id:runKey,...run});
+                    claimed=true;
+                };
+                tx.oncomplete=()=>resolve(claimed);
+                tx.onabort=()=>reject(tx.error || Error('Reprise non enregistrée'));
+            });
+        });
+        return {token:run.token,ready:queue,recovery:true};
+    }
+    function persist(run) {
+        get('rr-recovery').hidden=true;
         revision++;
         const value=snapshot();
         queue=queue.catch(()=>{}).then(async()=>{
             const conn=await initDB();
-            await write(conn,{ranking:[value]});
+            await write(conn,{ranking:[value,{id:runKey,...run}]});
         });
         queue.catch(()=>report("Échec de la sauvegarde locale. Exportez avant de quitter."));
         return queue;
@@ -85,14 +111,48 @@ window.RallyEvents = (() => {
         if(new Set(ids).size!==ids.length) throw Error('Pilote du direct en double');
         return {roadbook,pilots};
     }
+    // Un ancien onglet ne doit pas effacer l’indicateur d’un calcul plus récent.
+    function clearRun(store,token) {
+        const req=store.get(runKey);
+        req.onsuccess=()=>{if(req.result?.token===token) store.delete(runKey);};
+    }
+    function dismissRun(token) {
+        get('rr-recovery').hidden=true;
+        queue=queue.catch(()=>{}).then(async()=>{
+            const conn=await initDB();
+            await new Promise((resolve,reject)=>{
+                const tx=conn.transaction('ranking','readwrite');
+                tx.oncomplete=resolve;
+                tx.onabort=()=>reject(tx.error || Error('Annulation non enregistrée'));
+                clearRun(tx.objectStore('ranking'),token);
+            });
+        });
+        queue.catch(()=>report('Impossible d’enregistrer l’annulation du calcul.'));
+        return queue;
+    }
+    function offerRecovery(run) {
+        const mode={time:'Scratch',precision:'Précision',regularity:'Régularité'}[run.settings.mode];
+        if(!mode) return;
+        get('rr-recovery-info').textContent=run.date.slice(0,19).replace('T',' ')+' UTC · '+
+            mode+' · '+rrState.roadbook.name+' · '+rrState.pilots.length+' traces';
+        get('rr-dismiss').onclick=()=>dismissRun(run.token);
+        get('rr-resume').onclick=()=>{
+            if(!validateRankingInputs(run.settings.mode)) return;
+            rrState.mode=run.settings.mode;
+            rrState.settings=run.settings;
+            calculateRRScoring(run.token);
+        };
+        get('rr-recovery').hidden=false;
+    }
     async function restore() {
         const conn=await initDB();
-        const data=await new Promise((resolve,reject)=>{
+        const {data,run}=await new Promise((resolve,reject)=>{
             // Une migration atomique garde les mêmes identifiants si deux onglets s’ouvrent ensemble.
             const tx=conn.transaction('ranking','readwrite');
             const store=tx.objectStore('ranking');
             const req=store.get('session');
-            tx.oncomplete=()=>resolve(req.result);
+            const marker=store.get(runKey);
+            tx.oncomplete=()=>resolve({data:req.result,run:marker.result});
             tx.onabort=()=>reject(tx.error || Error('Lecture de la session annulée'));
             req.onsuccess=()=>{
                 const session=req.result;
@@ -120,6 +180,7 @@ window.RallyEvents = (() => {
             rrState.map?.renderRoadbook(roadbook.waypoints,roadbook.route);
         }
         get('status-pilots').textContent=pilots.length+' trace(s) restaurée(s) · Recalculer pour classer';
+        if(roadbook && pilots.length && run?.token && run.settings) offerRecovery(run);
         window.RaceControl?.refresh();
     }
     function validateSport(records) {
@@ -145,15 +206,19 @@ window.RallyEvents = (() => {
         }
     }
     let journalQueue=Promise.resolve();
-    function appendSport(entry) {
+    function appendSport(entry,token) {
         validateSport([entry]);
+        const saved=queue;
         journalQueue=journalQueue.catch(()=>{}).then(async()=>{
+            if(token) await saved.catch(()=>{});
             const conn=await initDB();
             await new Promise((resolve,reject)=>{
                 const tx=conn.transaction('ranking','readwrite');
                 tx.oncomplete=resolve;
                 tx.onabort=()=>reject(tx.error || Error('Écriture annulée'));
-                tx.objectStore('ranking').add(entry);
+                const store=tx.objectStore('ranking');
+                store.add(entry);
+                if(token) clearRun(store,token);
             });
         });
         return journalQueue;
@@ -283,8 +348,10 @@ window.RallyEvents = (() => {
             const id=await create((get('event-name').value.trim()||data.name)+' · copie',data);
             await switchTo(id);
         });
-        get('rr-config-form').addEventListener('change',save);
+        get('rr-config-form').addEventListener('change',()=>{
+            if(!window.ScoringRunner?.busy()) save();
+        });
     }
     document.addEventListener('DOMContentLoaded',init);
-    return {missing,appendSport,sportRecords,current,simulation,entries,scoped,database,settingsKey,incidentKey,save,archive,create,check,restore,pending,init};
+    return {missing,startCalculation,dismissRun,appendSport,sportRecords,current,simulation,entries,scoped,database,settingsKey,incidentKey,save,archive,create,check,restore,pending,init};
 })();
