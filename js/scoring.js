@@ -6,6 +6,14 @@ class ScoringEngine {
         this.config = config;
     }
 
+    static rankResults(results) {
+        results.sort((a,b)=>a.score-b.score);
+        results.forEach((result,index)=>{
+            const previous=results[index-1];
+            result.rank=previous && previous.score===result.score ? previous.rank : index+1;
+        });
+    }
+
     getMissedWptPenalty(type) {
         let t = type ? type.toLowerCase() : '';
         if (t === 'checkpoint' && this.config.wptPenalties.cp !== undefined) t = 'cp';
@@ -147,7 +155,7 @@ class ScoringEngine {
         
         // Status vars
         let inSpecial = false;
-        let zoneLimit = null;
+        let zoneLimit = null, zoneIndex = null;
         let neutralLimit = null;
         
         let inNeutral = false;
@@ -174,6 +182,9 @@ class ScoringEngine {
             if (end <= start) return;
             const limit = zoneLimit ?? neutralLimit ?? this.config.speedLimit;
             if (limit && v > limit) {
+                const source = zoneLimit != null ? 'DZ · WP '+(zoneIndex+1)
+                    : neutralLimit != null ? (neutralStartPt.end==='fn'?'DN':'DT')+' · WP '+(neutralStartPt.index+1)
+                    : 'Générale';
                 let over = v - limit;
                 let dtSeconds = (end - start) / 1000;
                 let pen = over * dtSeconds * (this.config.speedCoef ?? 1);
@@ -181,13 +192,13 @@ class ScoringEngine {
                      lastPen.cost += pen;
                      lastPen.maxOver = Math.max(lastPen.maxOver, over);
                      lastPen.maxSpeed = Math.max(lastPen.maxSpeed || 0, Math.round(v));
-                     lastPen.desc = `Survitesse (max. ${lastPen.maxSpeed} km/h > ${limit})`;
+
                      lastPen.durationSeconds += dtSeconds;
                      lastPen.lastTime = end;
                 } else {
                      lastPen = {
                         type: 'OVERSPEED',
-                        desc: `Survitesse (${Math.round(v)} km/h > ${limit})`,
+                        sources: [],
                         cost: pen,
                         limit: limit,
                         maxOver: over,
@@ -198,6 +209,10 @@ class ScoringEngine {
                     };
                     result.penaltiesBox.push(lastPen);
                 }
+                // Une limitation inchangée garde un seul arrondi, même à la frontière DZ/FZ.
+                const active=lastPen.sources.at(-1);
+                if (active?.label===source) active.end=end;
+                else lastPen.sources.push({label:source,start,end});
             }
 
         };
@@ -250,6 +265,19 @@ class ScoringEngine {
                 // Les WPT précédents sont ratés
                 for (let k = nextWptIdx; k < j; k++) {
                     let missed = wpts[k];
+                    // Un contrôle manqué ne fournit aucun instant de franchissement.
+                    // Invalider les paires incomplètes avant de traiter le contrôle suivant.
+                    const missingRoles=missed.roles || [missed.type];
+                    if (missingRoles.some(role=>role==='dss' || role==='ass')) {
+                        inSpecial=false;
+                        inNeutral=false;
+                        neutralLimit=null;
+                    }
+                    if (missingRoles.some(role=>['dn','fn','dt','ft'].includes(role))) {
+                        inNeutral=false;
+                        neutralLimit=null;
+                    }
+                    if (missingRoles.some(role=>role==='dz' || role==='fz')) zoneLimit=null;
                     result.penaltiesBox.push({
                         type: 'WPT_MISSED', waypoint:missed,
                         desc: `Waypoint non validé: ${missed.name} (${missed.type.toUpperCase()})`,
@@ -295,11 +323,11 @@ class ScoringEngine {
                     dssTime = time;
                 }
                 if (roles.has('fz')) zoneLimit = null;
-                if (roles.has('dz')) zoneLimit = w.speedLimit || null;
+                if (roles.has('dz')) { zoneLimit = w.speedLimit || null; zoneIndex = j; }
                 if (roles.has('dn') || roles.has('dt')) {
                     if (inNeutral) result.review.push('Zone horaire déjà ouverte');
                     inNeutral = true;
-                    neutralStartPt = {time, wp:w, end:roles.has('dn') ? 'fn' : 'ft'};
+                    neutralStartPt = {time, index:j, wp:w, end:roles.has('dn') ? 'fn' : 'ft'};
                     neutralLimit = w.speedLimit || null;
                 }
 
@@ -325,6 +353,12 @@ class ScoringEngine {
                 cost: this.getMissedWptPenalty(missed.type)
             });
             result.wpLog.push({ waypoint: missed, status: 'NOT_REACHED' });
+        }
+
+        for (const p of result.penaltiesBox) {
+            if (p.type!=='OVERSPEED') continue;
+            const origin=p.sources.map(s=>s.label+' ('+(s.end-s.start)/1000+' s)').join(' → ');
+            p.desc='Survitesse (max. '+p.maxSpeed+' km/h > '+p.limit+') · '+origin;
         }
 
         // Calculs temps

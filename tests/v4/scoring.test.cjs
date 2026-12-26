@@ -295,3 +295,39 @@ test('Le temps neutralisé est déduit sans résidu décimal',()=>{
     assert.equal(r.netTime,20);
     assert.equal(r.neutralizedTime,605.123);
 });
+
+test('Une seule pénalité et trois origines si la vitesse limite reste identique',()=>{
+    const r=simulate('dss dz fz ass',[[-10,0],[310,16]],{speedLimit:30});
+    assert.equal(r.penaltiesBox.length,1);
+    const p=r.penaltiesBox[0];
+    assert.equal(p.sources.map(s=>s.label).join('/'),'Générale/DZ · WP 2/Générale');
+    assert.equal(p.sources[1].end-p.sources[1].start,5000);
+    assert.equal(r.totalPenalties,672);
+    assert.match(p.desc,/DZ · WP 2/);
+});
+test('Une DZ plus restrictive remplace la limite générale, puis la FZ la rétablit',()=>{
+    const r=simulate('dss dz fz ass',[[-10,0],[310,16]],{speedLimit:60});
+    assert.equal(r.penaltiesBox.map(p=>p.limit).join(','),'60,30,60');
+    assert.equal(r.totalPenalties,342);
+});
+for (const types of ['dss ass dss ass','dss dn fn dn fn ass','dss dt ft dt ft ass']) {
+    test('Paires disjointes après deux contrôles manqués · '+types,()=>{
+        const waypoints=types.split(' ').map((type,i,all)=>({
+            ...point(i*100,0),name:type,type,clear:5,timecontrol:1,
+            lat:Math.abs(i-(all.length-1)/2)<1?1:0
+        }));
+        const tracks=[point(-10,0),point(510,52)];
+        const r=new ScoringEngine({waypoints},{wptPenalties:{default:0}}).calculateCompetitor({tracks});
+        assert.ok(r.review.length);
+        if(waypoints.length===4) assert.equal(r.stages.length,0);
+        assert.equal(r.neutralizedTime,0);
+        assert.equal(r.penaltiesBox.filter(p=>p.type.endsWith('_CH')).length,0);
+    });
+}
+test('Égalité au millième et rang partagé, indépendamment de l’ordre des pilotes',()=>{
+    const results=[20,10,20,10,20.001].map(score=>({score}));
+    for(const rows of [results,[...results].reverse()]) {
+        ScoringEngine.rankResults(rows);
+        assert.deepEqual(rows.map(r=>r.rank),[1,1,3,3,5]);
+    }
+});

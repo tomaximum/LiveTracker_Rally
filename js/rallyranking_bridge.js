@@ -475,8 +475,7 @@ function publishRanking(engine,pilots,results,token) {
     window.rrState.selectedCompetitors = [];
     renderPenaltyDetailsUI();
 
-    window.rrState.results.sort((a,b) => a.score - b.score);
-    window.rrState.results.forEach((result,index)=>{result.rank=index+1;});
+    ScoringEngine.rankResults(window.rrState.results);
     renderRRTable();
     window.RaceControl?.refresh();
     renderReview(review);
@@ -769,7 +768,7 @@ function renderRRTable() {
         let color = window.rrState.map ? window.rrState.map.getColor(r.name) : '#3498db';
 
         tr.innerHTML = `
-            <td style="padding:12px;"><strong>${i+1}</strong></td>
+            <td style="padding:12px;"><strong>${r.rank}</strong></td>
             <td style="padding:12px;" class="td-name">
                 <input type="color" class="comp-color-picker" value="${color}" style="vertical-align:middle; cursor:pointer;">
                 <strong class="comp-name" style="margin-left:5px;"></strong>

@@ -49,7 +49,7 @@ class ExportTools {
             const fields = [r.grossTime,r.neutralizedTime,r.netTime,
                 regularity ? engine.config.maxTimeSeconds : null,
                 regularity ? r.timePenalty : null,r.totalPenalties,r.score];
-            sc += [i+1, name, ...fields.map(v=>v==null?'':engine.formatTime(v))].join(',')+'\n';
+            sc += [r.rank ?? i+1, name, ...fields.map(v=>v==null?'':engine.formatTime(v))].join(',')+'\n';
         });
 
         return sc;
@@ -60,7 +60,7 @@ class ExportTools {
         for(const [index,result] of results.entries()) {
             const name=this.csvText(result.name);
             for(const [i,s] of result.stages.entries()) {
-                rows.push([index+1,name,i+1,new Date(s.start).toISOString(),
+                rows.push([result.rank ?? index+1,name,i+1,new Date(s.start).toISOString(),
                     new Date(s.end).toISOString(),s.gross,s.neutral,s.net].join(','));
             }
         }

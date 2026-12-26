@@ -18,8 +18,8 @@ window.SportLog=(()=>{
                 pilotId:gpx.pilotId,name:gpx.name,capturedAt:gpx.capturedAt,points:gpx.trackPoints.length,
                 start:gpx.trackPoints[0].time,end:gpx.trackPoints.at(-1).time
             })),
-            rows:results.map(({pilotId,name,grossTime,neutralizedTime,netTime,timePenalty,totalPenalties,score},i)=>({
-                rank:i+1,pilotId,name,grossTime,neutralizedTime,netTime,timePenalty,totalPenalties,score
+            rows:results.map(({rank,pilotId,name,grossTime,neutralizedTime,netTime,timePenalty,totalPenalties,score},i)=>({
+                rank:rank ?? i+1,pilotId,name,grossTime,neutralizedTime,netTime,timePenalty,totalPenalties,score
             })),
             // Le détail de toutes les coupures reste disponible dans le calcul courant.
             review:review.map(({pilotId,name,reasons,gap})=>({pilotId,name,reasons,gap}))
