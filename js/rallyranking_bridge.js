@@ -44,12 +44,21 @@ function initRRBridge() {
 
     if (!dzRoadbook || !dzPilots) return;
 
-    document.getElementById('rr-view').onchange=renderStageComparison;
+    document.getElementById('rr-view').onchange=renderComparison;
+    const wp=document.getElementById('rr-wp');
+    wp.onchange=renderComparison;
+    for(const [id,delta] of [['rr-wp-prev',-1],['rr-wp-next',1]])
+        document.getElementById(id).onclick=()=>{
+            wp.selectedIndex+=delta;
+            renderComparison();
+        };
+    document.getElementById('rr-wp-missing').onchange=filterRanking;
     document.getElementById('rr-find').oninput=filterRanking;
     document.getElementById('rr-filter').onchange=filterRanking;
     document.getElementById('rr-reset-filter').onclick=()=>{
         document.getElementById('rr-find').value='';
         document.getElementById('rr-filter').value='all';
+        document.getElementById('rr-wp-missing').checked=false;
         filterRanking();
     };
 
@@ -518,29 +527,98 @@ function filterRanking() {
     const kind=document.getElementById('rr-filter').value;
     const results=window.rrState.results;
     const rows=document.getElementById('ranking-tbody').rows;
+    const check=document.getElementById('rr-view').value==='wp';
+    const missing=check && document.getElementById('rr-wp-missing').checked;
+    const index=document.getElementById('rr-wp').selectedIndex;
     let visible=0;
     for(const [i,result] of results.entries()) {
         const matches=kind==='all' ||
             (kind==='penalty' && (result.totalPenalties>0 || result.timePenalty>0)) ||
             (kind==='time' && result.timePenalty>0) ||
             result.penaltiesBox.some(p=>kind==='neutral' ? ['EARLY_CH','LATE_CH'].includes(p.type) : p.type===kind);
-        rows[i].hidden=!matches || !normalize(result.name).includes(search);
+        rows[i].hidden=!matches || !normalize(result.name).includes(search) ||
+            (missing && result.wpLog[index].status==='VALID');
         if(!rows[i].hidden) visible++;
     }
     for(const entry of document.getElementById('rr-es-list').children)
         entry.hidden=rows[entry.dataset.row].hidden;
+    document.getElementById('rr-no-match').hidden=visible>0;
     document.getElementById('rr-count').textContent=results.length ?
         visible+' / '+results.length+' · exports complets' : '';
 }
 
-function renderStageComparison() {
+function comparisonRow(result,row) {
+    const item=document.createElement('article');
+    item.dataset.row=row;
+    const field=(title,value)=>{
+        const cell=document.createElement('div');
+        const caption=document.createElement('span');
+        caption.textContent=title;
+        cell.append(caption,document.createTextNode(value));
+        item.append(cell);
+    };
+    field('Général #'+result.rank,result.name);
+    return {item,field};
+}
+
+function showWaypoint(list) {
+    const rr=window.rrState;
+    const selector=document.getElementById('rr-wp');
+    const index=selector.selectedIndex;
+    const label=selector.selectedOptions[0].textContent;
+    document.getElementById('rr-wp-prev').disabled=index===0;
+    document.getElementById('rr-wp-next').disabled=index===selector.length-1;
+    const entries=rr.results.map((result,row)=>({result,row,entry:result.wpLog[index]}));
+    const valid=entries.filter(e=>e.entry.status==='VALID').length;
+    const w=entries[0].entry.waypoint;
+    const radius=Number.isFinite(w.clear)?' · Rayon '+w.clear+' m':'';
+    document.getElementById('rr-es-title').textContent=valid+' / '+entries.length+' validés'+radius;
+    entries.sort((a,b)=>(a.entry.time ?? -1)-(b.entry.time ?? -1));
+    for(const {result,row,entry} of entries) {
+        const {item,field}=comparisonRow(result,row);
+        const ok=entry.status==='VALID';
+        const penalty=ok?null:result.penaltiesBox.find(p=>p.type==='WPT_MISSED' && p.waypoint===entry.waypoint);
+        item.classList.toggle('rr-missed',!ok);
+        field('Passage UTC',ok?ExportTools.pdfStamp(entry.time):'—');
+        field('Min. segment',Number.isFinite(entry.dist)?entry.dist.toLocaleString('fr-FR',{maximumFractionDigits:2})+' m':'—');
+        field('Contrôle',ok?'Validé':entry.status==='MISSED'?'Manqué':'Non atteint');
+        field('Pénalité WP',penalty?'+'+Math.round(penalty.cost)+' s':'—');
+        const actions=document.createElement('div');
+        const button=document.createElement('button');
+        button.type='button';
+        button.textContent=ok?'Replay':'Localiser';
+        button.setAttribute('aria-label',button.textContent+' · '+result.name+' · '+label);
+        button.onclick=()=>{
+            const previous=ok?index:result.wpLog.slice(0,index).findLastIndex(e=>e.status==='VALID');
+            const instant=result.wpLog[previous]?.time;
+            const reason=ok?ExportTools.pdfStamp(instant)+' UTC':
+                'Non validé · Replay depuis '+(previous<0?'le début de trace':'le WP '+(previous+1));
+            window.RaceControl?.inspect(result.name,instant,label+' · '+reason,button);
+            rr.map?.highlightCompetitor(result.name,false,index);
+        };
+        actions.append(button);
+        item.append(actions);
+        list.append(item);
+    }
+}
+
+function renderComparison() {
     const view=document.getElementById('rr-view');
     const list=document.getElementById('rr-es-list');
     const active=view.value!=='';
+    const wp=view.value==='wp';
+    document.getElementById('rr-wp-tools').hidden=!wp;
+    document.getElementById('rr-wp-note').hidden=!wp;
+    document.getElementById('rr-es-note').hidden=wp;
+    list.classList.toggle('rr-wp-list',wp);
     document.getElementById('ranking-table-wrapper').hidden=active;
     document.getElementById('rr-comparison').hidden=!active;
     list.replaceChildren();
-    if(!active) return;
+    if(!active) return filterRanking();
+    if(wp) {
+        showWaypoint(list);
+        return filterRanking();
+    }
     const rr=window.rrState;
     const index=Number(view.value);
     const entries=ExportTools.stageComparison(rr.results,index);
@@ -548,16 +626,7 @@ function renderStageComparison() {
     const label='ES '+(index+1);
     document.getElementById('rr-es-title').textContent=label+' · Meilleur net '+fmt(entries[0].stage.net);
     for(const {result,stage,gap,row} of entries) {
-        const item=document.createElement('article');
-        item.dataset.row=row;
-        const field=(title,value)=>{
-            const cell=document.createElement('div');
-            const caption=document.createElement('span');
-            caption.textContent=title;
-            cell.append(caption,document.createTextNode(value));
-            item.append(cell);
-        };
-        field('Général #'+result.rank,result.name);
+        const {item,field}=comparisonRow(result,row);
         field('Brut',fmt(stage.gross));
         field('Neutralisé',fmt(stage.neutral));
         field('Net',fmt(stage.net));
@@ -587,17 +656,26 @@ function renderRRTable() {
     const count=window.rrState.results[0]?.stages.length ?? 0;
     view.replaceChildren(new Option('Classement général',''));
     for(let i=0;i<count;i++) view.add(new Option('Temps ES '+(i+1),String(i)));
-    view.hidden=!count;
-    if(previous!=='' && Number(previous)<count) view.value=previous;
+    const wp=document.getElementById('rr-wp');
+    const selected=wp.selectedIndex;
+    wp.replaceChildren();
+    for(const [i,{waypoint:w}] of (window.rrState.results[0]?.wpLog || []).entries()) {
+        const roles=(w.roles || [w.type]).join('/').toUpperCase();
+        wp.add(new Option('WP '+(i+1)+' · '+w.name+' · '+roles,String(i)));
+    }
+    if(wp.length) view.add(new Option('Passages aux WP','wp'));
+    if(selected>=0 && selected<wp.length) wp.selectedIndex=selected;
+    if(!wp.length) document.getElementById('rr-wp-missing').checked=false;
+    view.hidden=!count && !wp.length;
+    if(previous==='wp' && wp.length || previous!=='' && Number(previous)<count) view.value=previous;
     if (!window.rrState.results.length) {
-        renderStageComparison();
+        renderComparison();
         const cell = document.createElement('td');
         cell.colSpan = 9;
         cell.textContent = 'Aucun résultat classé. Vérifiez les traces et relancez le calcul.';
         cell.style.padding = '18px';
         tbody.replaceChildren(document.createElement('tr'));
         tbody.firstChild.append(cell);
-        filterRanking();
         return;
     }
     tbody.innerHTML = '';
@@ -768,8 +846,8 @@ function renderRRTable() {
         actions.appendChild(btnDel);
         tbody.appendChild(tr);
     });
-    renderStageComparison();
-    if(!view.value) filterRanking();
+    renderComparison();
+
 }
 
 function renderPenaltyDetailsUI() {

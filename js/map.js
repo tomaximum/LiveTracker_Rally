@@ -245,7 +245,7 @@ class RallyMap {
 
     // ── Mise en évidence ─────────────────────────────────────────────
 
-    highlightCompetitor(name,fit=true) {
+    highlightCompetitor(name,fit=true,controlIndex=null) {
         this._clearFocusLayers();
         const entry=this.competitorLayers[name];
         if(!entry) return this.clearHighlight();
@@ -256,12 +256,19 @@ class RallyMap {
 
         // Seul le concurrent actif porte ses validations sur la carte.
         this._checks=L.layerGroup().addTo(this.map);
-        for(const item of entry.wpLog || []) {
+        for(const [index,item] of (entry.wpLog || []).entries()) {
+            if(controlIndex!==null && index!==controlIndex) continue;
             const w=item.waypoint;
             const valid=item.status==='VALID';
             const label=document.createElement('span');
-            label.textContent=name+' · '+w.name+' · '+(valid ?
-                'Validé à '+new Date(item.time).toISOString().slice(11,19)+' UTC' : 'Non validé');
+            label.textContent=name+' · WP '+(index+1)+' · '+w.name+' · '+(valid ?
+                'Validé à '+new Date(item.time).toISOString().slice(0,23).replace('T',' ')+' UTC' : 'Non validé');
+            if(controlIndex!==null && Number.isFinite(w.clear) && w.clear>0) {
+                const zone=L.circle([w.lat,w.lon ?? w.lng],{
+                    radius:w.clear,color:valid?'#00b894':'#f87171',weight:2,fillOpacity:0.1
+                }).addTo(this._checks);
+                this.map.fitBounds(zone.getBounds(),{padding:[35,35],maxZoom:17,animate:false});
+            } else if(controlIndex!==null) this.map.setView([w.lat,w.lon ?? w.lng],16,{animate:false});
             L.circleMarker([w.lat,w.lon ?? w.lng],{
                 radius:7,fillColor:valid?'#00b894':'#d63031',color:'#fff',weight:2,fillOpacity:1
             }).bindTooltip(label,{direction:'top',offset:[0,-8]}).addTo(this._checks);

@@ -28,6 +28,27 @@ assert.ok(!map._checks);
 assert.equal(r.rank,1);
 map.highlightCompetitor(r.name);
 assert.equal(map._checks.getLayers().length,r.wpLog.length);
+// Deux visites au même contrôle doivent conserver leurs propres heures et numéros.
+const first=r.wpLog[0],second=r.wpLog[1];
+const original=second.waypoint;
+second.waypoint={...first.waypoint};
+run('renderRRTable()');
+const selector=w.document.getElementById('rr-wp');
+assert.ok(selector.options[0].textContent.startsWith('WP 1 · '+first.waypoint.name));
+assert.ok(selector.options[1].textContent.startsWith('WP 2 · '+first.waypoint.name));
+w.document.getElementById('rr-view').value='wp';
+selector.selectedIndex=1;
+run('renderComparison()');
+const action=w.document.querySelector('#rr-es-list button');
+action.click();
+assert.match(el('reason').textContent,/WP 2 ·/);
+assert.equal(Number(el('time').value),second.time-r.tracks[0].time);
+assert.notEqual(first.time,second.time);
+assert.equal(map._checks.getLayers().length,2);
+assert.match(map._checks.getLayers()[1].getTooltip().getContent().textContent,/WP 2 ·/);
+el('return').click();
+assert.equal(el('sync').checked,true);
+second.waypoint=original;
 const tracks=[{lat:48,lon:4,time:0},{lat:48,lon:5,time:1000}];
 for (const type of ['OFFTRACK','OVERSPEED']) {
     map.focusOnPenalty(r.name,{type,desc:type,cost:1,startTime:200,lastTime:400},tracks);

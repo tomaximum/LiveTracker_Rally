@@ -93,9 +93,9 @@ window.RaceControl = (() => {
             item.onclick=()=>{if(row.marker) rr.map.map.panTo(row.marker.getLatLng())};
             box.append(item);
             rows.push(row);
-            for (const entry of result?.wpLog || []) {
+            for (const [index,entry] of (result?.wpLog || []).entries()) {
                 if (entry.status==='VALID' && entry.time>=offset)
-                    jumps.add(new Option(gpx.name+' · '+entry.waypoint.name+' · '+time(entry.time),entry.time-offset));
+                    jumps.add(new Option(gpx.name+' · WP '+(index+1)+' · '+entry.waypoint.name+' · '+time(entry.time),entry.time-offset));
             }
         }
         const enabled=rows.length>0;

@@ -151,6 +151,52 @@ def exercise(browser,folder,width,count,ranked):
         select("#rc-return").click()
         expect(button).to_be_focused()
         expect(select("#rr-view")).to_have_value("0")
+    select("#rr-view").select_option("wp")
+    expect(select("#rr-wp option")).to_have_count(8)
+    expect(select("#rr-wp-prev")).to_be_disabled()
+    select("#rr-wp-next").click()
+    expect(select("#rr-wp")).to_have_value("1")
+    expect(select("#rr-es-list article:visible")).to_have_count(1)
+    replay=select("#rr-es-list article:visible button")
+    replay.click()
+    expect(select("#rc-reason")).to_contain_text("WP 2 · WPM 50")
+    assert page.evaluate("""()=>{
+        const r=rrState.results.find(r=>r.name.includes('SIM 002'));
+        return Math.abs(+document.querySelector('#rc-time').value-(r.wpLog[1].time-r.tracks[0].time))<=1 &&
+            rrState.map._checks.getLayers()[0].getRadius()===45;
+    }""")
+    select("#rc-return").click()
+    expect(replay).to_be_focused()
+    select("#rr-wp-missing").check()
+    expect(select("#rr-no-match")).to_be_visible()
+    select("#rr-reset-filter").click()
+    expect(select("#rr-wp-missing")).not_to_be_checked()
+    select("#rr-wp").select_option("4")
+    select("#rr-wp-missing").check()
+    missed=select("#rr-es-list article:visible")
+    total=page.evaluate("rrState.results.filter(r=>r.wpLog[4].status!=='VALID').length")
+    assert total>0
+    expect(missed).to_have_count(total)
+    expect(missed.first).to_contain_text('Manqué')
+    missed.first.locator('button').click()
+    expect(select("#rc-reason")).to_contain_text('WP 5 · WPE 200')
+    expect(select("#rc-reason")).to_contain_text('Replay depuis le WP 4')
+    assert page.evaluate("""()=>{
+        const r=rrState.results.find(r=>r.name===document.querySelector('#rc-pilot').value);
+        const wp=r.wpLog[4].waypoint;
+        return Math.abs(+document.querySelector('#rc-time').value-(r.wpLog[3].time-r.tracks[0].time))<=1 &&
+            rrState.map.map.getBounds().contains([wp.lat,wp.lon]);
+    }""")
+    select("#rc-return").click()
+    expect(select("#rr-wp")).to_have_value("4")
+    expect(missed).to_have_count(total)
+    select("#rr-wp").select_option("7")
+    expect(select("#rr-wp-next")).to_be_disabled()
+    select("#rr-wp-prev").click()
+    expect(select("#rr-wp")).to_have_value("6")
+    select("#rr-reset-filter").click()
+    select("#rr-find").fill("sim 002")
+    select("#rr-filter").select_option("OVERSPEED")
     select("#rr-view").select_option("")
     expect(select("#ranking-tbody tr:visible")).to_have_count(1)
     select("#ranking-tbody tr").filter(has_text="SIM 002").locator(".rr-details").click()
