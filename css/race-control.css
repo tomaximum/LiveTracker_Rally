@@ -196,3 +196,8 @@
 #traces-list small{display:block}
 #traces-list .rc-row{margin-top:8px}
 #traces-list button:last-child{color:#fda4af}
+#race-summary [data-status=unverified] b{color:#ffca53}
+#race-summary button[hidden]{display:none}
+#race-summary #feed-retry{border-color:#f6bf55;color:#ffca53}
+.participant-card[data-status=unverified]{--signal:#ffca53}
+#leaflet-map .p-marker-dot.status-unverified{background:#53421f;border:2px dashed #ffca53;animation:none}

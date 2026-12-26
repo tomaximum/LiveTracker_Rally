@@ -257,3 +257,14 @@ test('La perte réseau pendant une écriture ne coupe pas le traitement local',a
     assert.equal(client.retryAt,0);
     assert.equal(client.offline,true);
 });
+test('Un lot plein garde la collecte en rattrapage jusqu’à la fin des messages en attente',async()=>{
+    const full=Array.from({length:100},(_,i)=>observation(i));
+    const replies=[telegramResponse(full),telegramResponse([observation(100)])];
+    const h=harness(async()=>replies.shift());
+    const client=new h.TelegramClient('mock',()=>true);
+    await client.start();
+    assert.equal(client.catchingUp,true);
+    await client.poll();
+    assert.equal(client.catchingUp,false);
+    assert.equal(client.offset,101);
+});

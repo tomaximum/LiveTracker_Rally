@@ -1,7 +1,7 @@
 'use strict';
 const SCOPE=self.registration.scope;
 const PREFIX='rally-control:'+SCOPE+':';
-const VERSION='4.0-alpha.20';
+const VERSION='4.0-alpha.21';
 const CACHE_NAME=PREFIX+VERSION;
 const ASSETS=[
   'index.html','manifest.json','css/style.css','css/race-control.css',

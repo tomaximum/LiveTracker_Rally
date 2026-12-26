@@ -36,6 +36,7 @@ class TelegramClient {
         if(this.isRunning) return;
         this.isRunning=true;
         this.generation++;
+        this.catchingUp=false;
         this.lastPollOk=null;
         this.errorMessage='';
         this.failures=0;
@@ -110,7 +111,7 @@ class TelegramClient {
             }
             this.requestStarted=Date.now();
             timeout=setTimeout(()=>controller.abort(),45000);
-            const params=new URLSearchParams({offset:this.offset,timeout:30});
+            const params=new URLSearchParams({offset:this.offset,timeout:this.catchingUp?0:30,limit:100});
             const response=await fetch(this.api+'/getUpdates?'+params,{signal:controller.signal});
             const data=await response.json();
             if(generation!==this.generation) return;
@@ -130,6 +131,7 @@ class TelegramClient {
                 }
                 throw Error('Réponse Telegram indisponible');
             }
+            this.catchingUp=data.result.length>=100;
             let nextOffset=this.offset;
             const processed=new Set();
             const failed=new Set();

@@ -54,7 +54,7 @@ const getSecrets = () => {
 };
 
 const getTelemetryUrl = () => getSecrets().GDRIVE_WEBHOOK_URL || '';
-const APP_VERSION = '4.0-alpha.20';
+const APP_VERSION = '4.0-alpha.21';
 
 /**
  * v3.1.5: Helper to ensure consistent folder naming on Google Drive (No spaces)
@@ -418,6 +418,22 @@ function unloadGPX(id) {
     rebuildGlobalRoute();
 }
 
+function collectionUncertain(data) {
+    if (data.source!=='telegram') return false;
+    const bot=state.telegramClient;
+    return !bot?.isRunning || bot.offline || !bot.lastPollOk || bot.catchingUp ||
+        Date.now()-bot.lastPollAt>60000;
+}
+
+function visibleStatus(data) {
+    return data.status==='ok' && collectionUncertain(data) ? 'unverified' : data.status;
+}
+
+function statusLabel(data) {
+    const status=visibleStatus(data);
+    return pilotStatus[status]+(status!=='unverified' && collectionUncertain(data)?' · Dernier état connu':'');
+}
+
 function updateParticipant(data, restore = false) {
     let saved;
     const existingP = state.participants.get(data.id);
@@ -431,7 +447,9 @@ function updateParticipant(data, restore = false) {
     const trailPoints = !hidden && state.settings.showPilotTraces ? displayTrail(history, state.settings.logInterval || 10) : [];
     if (state.alertEngine && !restore) {
         const offline = Date.now() - participantData.lastUpdate > (state.settings.offlineThresh || 2)*60000;
-        state.alertEngine.setOffline(id, name, offline);
+        // Un lot de rattrapage peut inclure plusieurs anciennes positions avant la plus récente.
+        if (!offline || participantData.source!=='telegram')
+            state.alertEngine.setOffline(id, name, offline);
         if (!offline) state.alertEngine.check(participantData, state.routePoints);
     }
 
@@ -522,14 +540,21 @@ function updateMarkerStyle(participant, status) {
     if (!el) return;
     const dot = el.querySelector('.p-marker-dot') || el;
     const data=participant.data;
+    participant.lastMarkerStatus=visibleStatus(data);
     const label=data.bib || data.name.trim().split(/\s+/).slice(0,2).map(s=>s[0]).join('').toUpperCase();
     dot.textContent=label || '–';
     dot.style.removeProperty('border-color');
     dot.style.color='#fff';
     el.title=data.name;
     // Remove all status classes then add the current one
-    dot.classList.remove('status-ok', 'status-immobile', 'status-off_route', 'status-offline');
-    dot.classList.add(`status-${status || 'ok'}`);
+    dot.classList.remove('status-ok', 'status-immobile', 'status-off_route', 'status-offline', 'status-unverified');
+    dot.classList.add(`status-${visibleStatus(data) || status || 'ok'}`);
+}
+
+function textForMarkup(value) {
+    const el=document.createElement('span');
+    el.textContent=String(value ?? '');
+    return el.innerHTML;
 }
 
 function buildPopup(data) {
@@ -538,7 +563,8 @@ function buildPopup(data) {
     const lastUpdate = data.lastUpdate || lastMoved;
     const timeSince = formatTimeSince(lastUpdate);
     
-    const statusInfo = status === 'offline'   ? { label: 'Hors Ligne', dot: '#6b7280' }
+    const statusInfo = collectionUncertain(data) ? {label:statusLabel(data),dot:'#ffca53'}
+        : status === 'offline'   ? { label: 'Hors Ligne', dot: '#6b7280' }
         : status === 'immobile'               ? { label: 'Immobile',   dot: '#ef4444' }
         : status === 'off_route'              ? { label: 'Hors trace', dot: '#f59e0b' }
         : { label: 'OK', dot: '#10b981' };
@@ -549,9 +575,9 @@ function buildPopup(data) {
     return `
         <div style="min-width:190px; font-family:'Inter',sans-serif; color:#e2e8f0; ${accentBar} border-radius:10px; overflow:hidden;">
             <div style="display:flex; align-items:center; gap:10px; padding:12px 14px; background:rgba(255,255,255,0.05); ${sep}">
-                <span style="font-size:22px; line-height:1;">${avatar || '\ud83c\udfcd\ufe0f'}</span>
+                <span style="font-size:22px; line-height:1;">${textForMarkup(avatar || '🏍️')}</span>
                 <div>
-                    <div style="font-size:13px; font-weight:700; color:#f8fafc;">${name}</div>
+                    <div style="font-size:13px; font-weight:700; color:#f8fafc;">${textForMarkup(name)}</div>
                     <div style="display:flex; align-items:center; gap:5px; margin-top:2px;">
                         <span style="width:7px;height:7px;border-radius:50%;background:${statusInfo.dot};display:inline-block;"></span>
                         <span style="font-size:10px; color:${statusInfo.dot}; font-weight:600; text-transform:uppercase; letter-spacing:.06em;">${statusInfo.label}</span>
@@ -565,7 +591,7 @@ function buildPopup(data) {
                 </div>
                 <div style="display:flex; justify-content:space-between; align-items:center;">
                     <span style="font-size:11px; color:#94a3b8;">Vitesse</span>
-                    <span style="font-size:14px; font-weight:700; color:#f59e0b;">${displaySpeed || 0} <span style="font-size:10px;color:#94a3b8;">km/h</span></span>
+                    <span style="font-size:14px; font-weight:700; color:#f59e0b;">${collectionUncertain(data) || status==='offline' || !Number.isFinite(displaySpeed) ? '—' : displaySpeed+' km/h'}</span>
                 </div>
             </div>
             <div style="padding:4px 14px 8px; font-size:9px; color:#475569; font-family:'JetBrains Mono',monospace; text-align:right;">
@@ -596,16 +622,20 @@ function checkPilotHealth() {
         const offlineMs = (state.settings.offlineThresh || 2) * 60 * 1000;
         const isOffline = diff > offlineMs;
         
-        if (state.alertEngine) {
+        if (state.alertEngine && !collectionUncertain(p.data)) {
             const statusChanged = state.alertEngine.setOffline(id, p.data.name, isOffline);
             if (!isOffline) state.alertEngine.check(p.data, []);
             if (statusChanged || p.data.status !== state.alertEngine.getWorstStatus(id)) {
                 p.data.status = state.alertEngine.getWorstStatus(id);
-                updateMarkerStyle(p, p.data.status);
                 hasChanges = true;
             }
         }
         
+        const current=visibleStatus(p.data);
+        if (current!==p.lastMarkerStatus) {
+            updateMarkerStyle(p,current);
+            p.lastMarkerStatus=current;
+        }
         // Refresh popup if open
         if (p.marker.getPopup() && p.marker.isPopupOpen()) {
             p.marker.setPopupContent(buildPopup(p.data));
@@ -643,11 +673,13 @@ function focusParticipant(id) {
 
 /* ── Participant List UI ────────────────────────────────────────────────────── */
 let deskStatus='all';
-const pilotStatus={offline:'Hors ligne',immobile:'Immobile',off_route:'Hors trace',ok:'Sans alerte'};
+const pilotStatus={unverified:'À confirmer',offline:'Hors ligne',immobile:'Immobile',off_route:'Hors trace',ok:'Sans alerte'};
 function updateSummary(parts) {
     for(const btn of document.querySelectorAll('#race-summary button[data-status]')) {
         const status=btn.dataset.status;
-        btn.querySelector('b').textContent=parts.filter(p=>status==='all'||p.data.status===status).length;
+        const count=parts.filter(p=>status==='all'||visibleStatus(p.data)===status).length;
+        btn.querySelector('b').textContent=count;
+        if(status==='unverified') btn.hidden=!count && deskStatus!==status;
         btn.setAttribute('aria-pressed',String(status===deskStatus));
     }
     const feed=document.getElementById('feed-status');
@@ -664,7 +696,7 @@ function updateSummary(parts) {
         bot?.isRunning && bot.offline?'Hors réseau · reprise automatique':
         bot?.errorMessage ? bot.errorMessage+(wait?' · reprise dans '+wait+' s':bot.controller?' · reprise en cours':'') :
         !bot?.isRunning?'Suivi non connecté':failed?'Collecte interrompue':
-        bot.lastPollOk?'Telegram · '+formatTimeSince(bot.lastPollAt):'Connexion Telegram…';
+        bot.catchingUp?'Telegram · rattrapage en cours':bot.lastPollOk?'Telegram · '+formatTimeSince(bot.lastPollAt):'Connexion Telegram…';
     feed.title=bot?.lastPollAt ? 'Dernier échange réussi · '+new Date(bot.lastPollAt).toLocaleString('fr-FR') : '';
     const panel=document.getElementById('pilot-profile');
     if(panel.open) fillTelemetry(state.participants.get(panel.dataset.pid)?.data);
@@ -678,25 +710,25 @@ function renderParticipantList() {
     const only=get('pilot-alerts-only').checked;
     const order=get('pilot-order').value;
     const visible=[...state.participants.values()].map(p=>p.data).filter(d=>
-        (deskStatus==='all'||deskStatus===d.status) && (!only||d.status!=='ok') &&
+        (deskStatus==='all'||deskStatus===visibleStatus(d)) && (!only||visibleStatus(d)!=='ok') &&
         normal([d.name,d.id,d.bib,d.category].join(' ')).includes(search));
     visible.sort((a,b)=>{
         if(order==='name') return a.name.localeCompare(b.name,'fr');
         if(order==='age') return a.lastUpdate-b.lastUpdate;
         if(order==='bib') return Number(a.bib||Infinity)-Number(b.bib||Infinity);
-        return Number(a.status==='ok')-Number(b.status==='ok');
+        return Number(visibleStatus(a)==='ok')-Number(visibleStatus(b)==='ok');
     });
     container.replaceChildren();
     if(!visible.length) container.textContent=state.participants.size?'Aucun pilote pour ce filtre.':'En attente de pilotes.';
     for(const d of visible) {
         const row=document.createElement('div');
         row.className='participant-card'+(state.focusedId===d.id?' focused':'');
-        row.dataset.status=d.status;
+        row.dataset.status=visibleStatus(d);
         row.innerHTML='<button class="pilot-summary"><b class="pilot-bib"></b><span class="p-info"><span class="p-name"></span><span class="p-meta"></span></span><span class="p-speed"></span></button><button class="pilot-more">•••</button>';
         row.querySelector('.pilot-bib').textContent=d.bib||'—';
         row.querySelector('.p-name').textContent=d.name;
-        row.querySelector('.p-meta').textContent=[pilotStatus[d.status],formatTimeSince(d.lastUpdate||d.lastMoved),d.hidden?'Masqué':''].filter(Boolean).join(' · ');
-        row.querySelector('.p-speed').textContent=d.status==='offline'||d.displaySpeed==null?'—':d.displaySpeed+' km/h';
+        row.querySelector('.p-meta').textContent=[statusLabel(d),formatTimeSince(d.lastUpdate||d.lastMoved),d.hidden?'Masqué':''].filter(Boolean).join(' · ');
+        row.querySelector('.p-speed').textContent=collectionUncertain(d)||d.status==='offline'||d.displaySpeed==null?'—':d.displaySpeed+' km/h';
         row.querySelector('.pilot-summary').onclick=()=>focusParticipant(d.id);
         const more=row.querySelector('.pilot-more');
         more.setAttribute('aria-label','Fiche de '+d.name);
@@ -709,7 +741,7 @@ function renderParticipantList() {
 function fillTelemetry(data) {
     const out=document.getElementById('profile-telemetry');
     if(!data) {out.textContent='Pilote indisponible';return;}
-    out.textContent=[pilotStatus[data.status], 'Position : '+data.lat.toFixed(5)+', '+data.lng.toFixed(5),
+    out.textContent=[statusLabel(data), 'Position : '+data.lat.toFixed(5)+', '+data.lng.toFixed(5),
         'Dernier signal : '+new Date(data.lastUpdate).toLocaleString('fr-FR'),
         'Dernier mouvement : '+(data.lastMoved?new Date(data.lastMoved).toLocaleTimeString('fr-FR'):'—'),
         (data.history?.length||0)+' relevés enregistrés'].join('\n');
@@ -882,19 +914,23 @@ function renderAlertList() {
             </div>`;
         return;
     }
-    list.innerHTML = state.alertLog.slice(0, 15).map(a => {
-        const t = new Date(a.ts);
-        const ts = t.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-        const pidAttr = a.participantId ? `data-pid="${a.participantId}"` : '';
-        return `<div class="alert-item type-${a.type}" ${pidAttr} style="cursor:${a.participantId ? 'pointer' : 'default'}">
-      <div class="alert-ts">${ts}</div>
-      <div>${a.message}${a.delivery ? " · " + a.delivery : ""}</div>
-    </div>`;
-    }).join('');
-    // Add click handlers to focus the participant on the map when clicking an alert
-    list.querySelectorAll('.alert-item[data-pid]').forEach(el => {
-        el.addEventListener('click', () => focusParticipant(el.dataset.pid));
-    });
+    list.replaceChildren();
+    for (const alert of state.alertLog.slice(0,15)) {
+        const item=document.createElement('div');
+        item.className='alert-item type-'+alert.type;
+        const stamp=document.createElement('div');
+        stamp.className='alert-ts';
+        stamp.textContent=new Date(alert.ts).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
+        const message=document.createElement('div');
+        message.textContent=alert.message+(alert.delivery?' · '+alert.delivery:'');
+        item.append(stamp,message);
+        if (alert.participantId) {
+            item.dataset.pid=alert.participantId;
+            item.style.cursor='pointer';
+            item.onclick=()=>focusParticipant(alert.participantId);
+        }
+        list.append(item);
+    }
 }
 
 
@@ -969,11 +1005,16 @@ function initTelegramClient(token) {
     if (liveRestoreFailed || window.RallyEvents?.simulation) return;
     if (state.telegramClient) state.telegramClient.stop();
     
-    state.telegramClient = new TelegramClient(token,participant=>updateParticipant(participant),
-        ()=>updateSummary([...state.participants.values()]),retryPilotWrites);
+    let uncertain=true;
+    state.telegramClient = new TelegramClient(token,participant=>updateParticipant(participant),()=>{
+        const next=collectionUncertain({source:'telegram'});
+        if (next!==uncertain) checkPilotHealth();
+        else updateSummary([...state.participants.values()]);
+        uncertain=next;
+    },retryPilotWrites);
     
     state.telegramClient.start();
-    updateSummary([...state.participants.values()]);
+    checkPilotHealth();
 }
 
 
@@ -982,7 +1023,13 @@ function showToast(msg, type = 'success', subMsg = '') {
     const container = document.getElementById('toast-container');
     const el = document.createElement('div');
     el.className = `toast ${type === 'error' ? 'error' : type === 'warn' ? 'warn' : ''}`;
-    el.innerHTML = `<div class="toast-msg">${msg}</div>${subMsg ? `<div class="toast-sub">${subMsg}</div>` : ''}`;
+    for (const [cls,text] of [['toast-msg',msg],['toast-sub',subMsg]]) {
+        if (!text) continue;
+        const line=document.createElement('div');
+        line.className=cls;
+        line.textContent=text;
+        el.append(line);
+    }
     container.appendChild(el);
     setTimeout(() => { el.style.opacity = '0'; el.style.transition = 'opacity .3s'; setTimeout(() => el.remove(), 300); }, 4000);
 }
