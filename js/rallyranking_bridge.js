@@ -44,6 +44,7 @@ function initRRBridge() {
 
     if (!dzRoadbook || !dzPilots) return;
 
+    document.getElementById('rr-view').onchange=renderStageComparison;
     document.getElementById('rr-find').oninput=filterRanking;
     document.getElementById('rr-filter').onchange=filterRanking;
     document.getElementById('rr-reset-filter').onclick=()=>{
@@ -459,12 +460,13 @@ function refreshDetailExports() {
     const rr=window.rrState;
     section.hidden=!rr.engine;
     if(section.hidden) return;
-    let passages=0,penalties=0;
+    let passages=0,penalties=0,splits=0;
     for(const result of rr.results) {
+        splits+=result.stages.length;
         passages+=result.wpLog.length;
         penalties+=result.penaltiesBox.length+Number(result.timePenalty>0);
     }
-    for(const [kind,label,count] of [['scores','Scores et écarts',rr.results.length],['passages','Passages aux WP',passages],['penalties','Pénalités',penalties],
+    for(const [kind,label,count] of [['scores','Scores et écarts',rr.results.length],['splits','Écarts par spéciale',splits],['passages','Passages aux WP',passages],['penalties','Pénalités',penalties],
         ['review','Hors classement',rr.review.length]]) {
         const button=document.getElementById('btn-export-'+kind);
         button.textContent=label+' · '+count;
@@ -525,14 +527,70 @@ function filterRanking() {
         rows[i].hidden=!matches || !normalize(result.name).includes(search);
         if(!rows[i].hidden) visible++;
     }
+    for(const entry of document.getElementById('rr-es-list').children)
+        entry.hidden=rows[entry.dataset.row].hidden;
     document.getElementById('rr-count').textContent=results.length ?
         visible+' / '+results.length+' · exports complets' : '';
+}
+
+function renderStageComparison() {
+    const view=document.getElementById('rr-view');
+    const list=document.getElementById('rr-es-list');
+    const active=view.value!=='';
+    document.getElementById('ranking-table-wrapper').hidden=active;
+    document.getElementById('rr-comparison').hidden=!active;
+    list.replaceChildren();
+    if(!active) return;
+    const rr=window.rrState;
+    const index=Number(view.value);
+    const entries=ExportTools.stageComparison(rr.results,index);
+    const fmt=t=>ExportTools.rankingDuration(t,rr.engine,false);
+    const label='ES '+(index+1);
+    document.getElementById('rr-es-title').textContent=label+' · Meilleur net '+fmt(entries[0].stage.net);
+    for(const {result,stage,gap,row} of entries) {
+        const item=document.createElement('article');
+        item.dataset.row=row;
+        const field=(title,value)=>{
+            const cell=document.createElement('div');
+            const caption=document.createElement('span');
+            caption.textContent=title;
+            cell.append(caption,document.createTextNode(value));
+            item.append(cell);
+        };
+        field('Général #'+result.rank,result.name);
+        field('Brut',fmt(stage.gross));
+        field('Neutralisé',fmt(stage.neutral));
+        field('Net',fmt(stage.net));
+        field('Écart',gap===0?'Meilleur':gap<0.0005?'< 0,001 s':'+'+fmt(gap));
+        const actions=document.createElement('div');
+        for(const [title,instant] of [['DSS',stage.start],['ASS',stage.end]]) {
+            const button=document.createElement('button');
+            button.type='button';
+            button.textContent=title;
+            const reason=label+' · '+title+' · '+ExportTools.pdfStamp(instant)+' UTC';
+            button.title='Replay · '+reason;
+            button.setAttribute('aria-label','Replay '+result.name+' · '+reason);
+            button.onclick=()=>window.RaceControl?.inspect(result.name,instant,reason,button);
+            actions.append(button);
+        }
+        item.append(actions);
+        list.append(item);
+    }
+    filterRanking();
 }
 
 function renderRRTable() {
     const tbody = document.getElementById('ranking-tbody');
     if (!tbody) return;
+    const view=document.getElementById('rr-view');
+    const previous=view.value;
+    const count=window.rrState.results[0]?.stages.length ?? 0;
+    view.replaceChildren(new Option('Classement général',''));
+    for(let i=0;i<count;i++) view.add(new Option('Temps ES '+(i+1),String(i)));
+    view.hidden=!count;
+    if(previous!=='' && Number(previous)<count) view.value=previous;
     if (!window.rrState.results.length) {
+        renderStageComparison();
         const cell = document.createElement('td');
         cell.colSpan = 9;
         cell.textContent = 'Aucun résultat classé. Vérifiez les traces et relancez le calcul.';
@@ -710,7 +768,8 @@ function renderRRTable() {
         actions.appendChild(btnDel);
         tbody.appendChild(tr);
     });
-    filterRanking();
+    renderStageComparison();
+    if(!view.value) filterRanking();
 }
 
 function renderPenaltyDetailsUI() {

@@ -130,6 +130,29 @@ def exercise(browser,folder,width,count,ranked):
     select("#rr-filter").select_option("OVERSPEED")
     expect(select("#ranking-tbody tr:visible")).to_have_count(1)
     assert gap.inner_text()==initial_gap
+    select("#rr-view").select_option("0")
+    expect(select("#ranking-table-wrapper")).to_be_hidden()
+    expect(select("#rr-es-list article")).to_have_count(ranked)
+    expect(select("#rr-es-list article:visible")).to_have_count(1)
+    expect(select("#rr-es-list article:visible")).to_contain_text("SIM 002")
+    assert page.evaluate("""()=>{
+        const list=document.querySelector('#rr-es-list');
+        const stages=[...list.children].map(c=>rrState.results[c.dataset.row].stages[0]);
+        return list.scrollWidth<=list.clientWidth+1 && stages.every((s,i)=>!i||s.net>=stages[i-1].net);
+    }""")
+    for title,key in [('DSS','start'),('ASS','end')]:
+        button=select("#rr-es-list article:visible button").filter(has_text=title)
+        button.click()
+        expect(select("#rc-reason")).to_contain_text("ES 1 · "+title)
+        assert page.evaluate("""key=>{
+            const r=rrState.results.find(r=>r.name.includes("SIM 002"));
+            return Math.abs(+document.querySelector('#rc-time').value-(r.stages[0][key]-r.tracks[0].time))<=1;
+        }""",key)
+        select("#rc-return").click()
+        expect(button).to_be_focused()
+        expect(select("#rr-view")).to_have_value("0")
+    select("#rr-view").select_option("")
+    expect(select("#ranking-tbody tr:visible")).to_have_count(1)
     select("#ranking-tbody tr").filter(has_text="SIM 002").locator(".rr-details").click()
     expect(select(".rr-stage")).to_contain_text("ES 1")
     if width==390:
@@ -191,6 +214,8 @@ def exercise(browser,folder,width,count,ranked):
     assert page.evaluate("state.participants.get('local-7').data.history.length")==3
     assert page.evaluate("rrState.results.length")==0
     expect(select("#rr-audit")).to_be_hidden()
+    expect(select("#rr-view")).to_be_hidden()
+    expect(select("#rr-es-list article")).to_have_count(0)
     page.evaluate("RallyEvents.save()")
     page.reload()
     page.wait_for_function("()=>state.participants.has('local-7') && rrState.pilots.length>0")

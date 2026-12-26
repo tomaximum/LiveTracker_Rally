@@ -91,12 +91,17 @@ with sync_playwright() as pw:
             assert data.startswith(b'%PDF')
     find('#rr-audit summary').click()
     reports={}
-    for kind in ['scores','passages','penalties','review']:
+    for kind in ['scores','splits','passages','penalties','review']:
         with page.expect_download() as dl:
             find('#btn-export-'+kind).click()
         with dl.value.path().open(encoding='utf-8-sig',newline='') as f:
             reports[kind]=list(csv.DictReader(f,delimiter=';'))
     expected=page.evaluate("rrState.results.map(r=>[r.name,r.wpLog.length,r.totalPenalties+r.timePenalty])")
+    nets=page.evaluate('rrState.results.map(r=>r.stages[0].net).sort((a,b)=>a-b)')
+    assert len(reports['splits'])==len(nets)
+    for row,net in zip(reports['splits'],nets):
+        assert abs(float(row['Net (s)'].replace(',','.'))-net)<0.00051
+        assert abs(float(row['Écart au meilleur net (s)'].replace(',','.'))-(net-nets[0]))<0.00051
     scores=page.evaluate('rrState.results.map(r=>r.score)')
     assert len(reports['scores'])==len(scores)
     for i,row in enumerate(reports['scores']):

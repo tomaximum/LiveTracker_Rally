@@ -391,3 +391,21 @@ test('Écarts au premier et au précédent, égalité et passage de minute',()=>
     assert.match(rows[3],/;60,001;0,002;0$/);
     assert.match(rows[4],/;61,25;1,251;1,249$/);
 });
+test('Comparaison par ES indépendante du général, neutralisation, égalités et export',()=>{
+    const tools=require('node:vm').runInNewContext(read('js/export.js')+';ExportTools');
+    const stage=(gross,neutral=0)=>({gross,neutral,net:gross-neutral,start:0,end:gross*1000});
+    const results=[{rank:1,name:'A',stages:[stage(60.002),stage(30)]},
+        {rank:2,name:'B',stages:[stage(75,15),stage(31)]},
+        {rank:3,name:'C',stages:[stage(60),stage(32)]}];
+    const rows=tools.stageComparison(results,0);
+    assert.equal(rows.map(e=>e.result.name).join(''),'BCA');
+    assert.equal(rows[1].gap,0);
+    assert.equal(Math.round(rows[2].gap*1000),2);
+    assert.equal(tools.stageComparison(results,1)[0].result.name,'A');
+    const csv=tools.detailCSV('splits',{results,engine:{config:{mode:'regularity'}}}).trim().split('\r\n');
+    assert.equal(csv.length,7);
+    assert.match(csv[1],/;2;"B";1;.*;75;15;60;0$/);
+    assert.match(csv[3],/;1;"A";1;.*;60,002;0,002$/);
+    assert.match(csv[6],/;3;"C";2;.*;32;2$/);
+    assert.equal(results.map(r=>r.name).join(''),'ABC');
+});

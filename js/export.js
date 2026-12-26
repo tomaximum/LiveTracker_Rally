@@ -67,9 +67,18 @@ class ExportTools {
         return rows.join('\n')+'\n';
     }
 
+    // Les résultats classés ont validé tous les DSS et ASS dans l’ordre du roadbook.
+    static stageComparison(results,index) {
+        const entries=results.map((result,row)=>({result,row,stage:result.stages[index]}))
+            .filter(e=>Number.isFinite(e.stage?.net))
+            .sort((a,b)=>a.stage.net-b.stage.net);
+        return entries.map(e=>({...e,gap:e.stage.net-entries[0].stage.net}));
+    }
+
     // Les exports de vérification restent locaux. Tous utilisent le même calcul.
     static detailCSV(kind,{results,review=[],engine}) {
         const headers={
+            splits:['Spéciale','DSS UTC','ASS UTC','Brut (s)','Neutralisé (s)','Net (s)','Écart au meilleur net (s)'],
             scores:['Brut (s)','Neutralisé (s)','Net (s)','Référence (s)','Dépassement (s)',
                 'Pénalités de parcours (s)','Score (s)','Écart au premier (s)','Écart au précédent (s)'],
             passages:['N° WP','Contrôle','Types','Rayon de validation (m)','Statut','Passage UTC',
@@ -81,7 +90,7 @@ class ExportTools {
         if(!engine || !Object.hasOwn(headers,kind)) throw Error('Calcul ou export indisponible');
         const {eventName,mode,maxTimeSeconds}=engine.config;
         const modeName={regularity:'Régularité',precision:'Précision'}[mode] || 'Scratch';
-        const rows=[['Rallye','Mode','Rang','Concurrent',...headers[kind]].join(';')];
+        const rows=[['Rallye','Mode',kind==='splits'?'Rang général':'Rang','Concurrent',...headers[kind]].join(';')];
         const stamp=ms=>Number.isFinite(ms)?new Date(ms).toISOString():'';
         const field=v=>typeof v==='number' ? (Number.isFinite(v)?String(v).replace('.',','):'') : this.csvText(v);
         const add=(r,values)=>rows.push([eventName,modeName,r.rank,r.name,...values].map(field).join(';'));
@@ -89,7 +98,12 @@ class ExportTools {
             EARLY_CH:'Avance',LATE_CH:'Retard'};
         const states={VALID:'Validé',MISSED:'Non validé',NOT_REACHED:'Non atteint'};
         const seconds=v=>Number.isFinite(v)?Math.round(v*1000)/1000:null;
-        if(kind==='scores') {
+        if(kind==='splits') {
+            for(let i=0;i<(results[0]?.stages.length ?? 0);i++) {
+                for(const {result,stage,gap} of this.stageComparison(results,i))
+                    add(result,[i+1,stamp(stage.start),stamp(stage.end),...[stage.gross,stage.neutral,stage.net,gap].map(seconds)]);
+            }
+        } else if(kind==='scores') {
             const regular=mode==='regularity';
             results.forEach((r,i)=>add(r,[
                 r.grossTime,r.neutralizedTime,r.netTime,regular?maxTimeSeconds:null,regular?r.timePenalty:null,
@@ -126,7 +140,7 @@ class ExportTools {
     static downloadDetails(kind,rr) {
         const text=this.detailCSV(kind,rr);
         const link=document.createElement('a');
-        link.download={scores:'Scores_ecarts.csv',passages:'Passages_WP.csv',penalties:'Penalites.csv',review:'Hors_classement.csv'}[kind];
+        link.download={splits:'Ecarts_speciales.csv',scores:'Scores_ecarts.csv',passages:'Passages_WP.csv',penalties:'Penalites.csv',review:'Hors_classement.csv'}[kind];
         link.href=URL.createObjectURL(new Blob([text],{type:'text/csv;charset=utf-8'}));
         link.click();
         setTimeout(()=>URL.revokeObjectURL(link.href),30000);

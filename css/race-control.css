@@ -277,3 +277,15 @@
 .rr-score,.rr-gap{display:block;font-variant-numeric:tabular-nums}
 .rr-gap{margin-top:3px;color:#b1c6da;font-size:11px;font-weight:500}
 @media(max-width:480px){.rr-score{font-size:12px;letter-spacing:-.25px}}
+#rr-view[hidden],#rr-comparison[hidden],#ranking-table-wrapper[hidden],#rr-es-list article[hidden]{display:none!important}
+#rr-comparison p{color:#b1c6da;font-size:13px;margin:6px 0 12px}
+#rr-es-list article{display:grid;grid-template-columns:minmax(120px,1fr) repeat(4,minmax(98px,auto)) auto;gap:8px;align-items:center;border-top:1px solid #303d50;padding:12px 0;font:600 13px/1.5 system-ui;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+#rr-es-list span{display:block;color:#b1c6da;font-size:11px;font-weight:500}
+#rr-es-list article>div:nth-child(4){color:#ffca53}
+#rr-es-list article>div:last-child{display:flex;gap:6px}
+#rr-es-list button{min-height:40px}
+@media(max-width:1100px){
+  #rr-es-list article{grid-template-columns:repeat(2,minmax(0,1fr))}
+  #rr-es-list article>div:first-child{grid-column:1/-1;padding-right:125px;grid-row:1}
+  #rr-es-list article>div:last-child{grid-column:1/-1;grid-row:1;justify-self:end}
+}
