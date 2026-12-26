@@ -196,7 +196,7 @@ window.RaceControl = (() => {
     function restoreSignals(pid) {
         return cases.filter(c=>c.pid===pid && activeSignal(c)).map(c=>c.type);
     }
-    function record(alert, resolved=false) {
+    function record(alert, resolved=false, pilot=null) {
         const type=resolved?returns[alert.type]:alert.type;
         const active=cases.find(c=>c.pid===alert.participantId && c.type===type && activeSignal(c));
         if (resolved) {
@@ -210,6 +210,11 @@ window.RaceControl = (() => {
         if(active) return;
         const c={pid:alert.participantId,type,step:0,message:alert.message,signalActive:true,
             log:[{ts:alert.ts,text:'Détection'}]};
+        if (pilot) {
+            c.bib=pilot.bib;
+            c.name=pilot.name;
+            if(hasPosition(pilot)) c.position={lat:pilot.lat,lng:pilot.lng,ts:pilot.lastUpdate};
+        }
         cases.unshift(c);
         save();
         return c;
@@ -233,17 +238,72 @@ window.RaceControl = (() => {
             conflict:'Une autre session a modifié le journal. Cette fenêtre ne remplace pas ses données.',
             write:'Échec de sauvegarde. Les dernières actions restent en mémoire.'
         }[storageError] || '')+' Exportez le journal JSON avant de quitter.';
+        if(byId('rc-dialog').open) renderCases();
+    }
+    const categories={offline:'Hors ligne',immobile:'Immobile',off_route:'Hors trace'};
+    const normalize=s=>String(s).normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase();
+    const hasPosition=p=>p && Number.isFinite(p.lat) && Math.abs(p.lat)<=90 &&
+        Number.isFinite(p.lng) && Math.abs(p.lng)<=180;
+    function describePosition(point) {
+        const date=new Date(point.ts);
+        const stamp=Number.isFinite(point.ts) && Number.isFinite(date.getTime()) ?
+            date.toLocaleString('fr-FR') : 'heure inconnue';
+        return 'Relevé du '+stamp+' · '+point.lat.toFixed(5)+', '+point.lng.toFixed(5);
+    }
+    function showDetection(c) {
+        byId('rc-dialog').close();
+        document.body.classList.remove('sidebar-open');
+        window.Wizard.switchTab('tab-live');
+        const point=[c.position.lat,c.position.lng];
+        const map=state.map;
+        map.invalidateSize();
+        map.setView(point,15,{animate:false});
+        const text=element('div','','rc-location');
+        text.append(element('strong','Position connue à la détection'),element('p',c.message),
+            element('p',describePosition(c.position)));
+        const back=element('button','Revenir au dossier');
+        back.onclick=()=>{
+            map.closePopup();
+            byId('rc-open').click();
+            const item=Array.from(byId('rc-cases').children).find(row=>row.incident===c);
+            item?.scrollIntoView?.({block:'center'});
+        };
+        text.append(back);
+        L.popup({maxWidth:245}).setLatLng(point).setContent(text).openOn(map);
+    }
+    function renderCases() {
         const box=byId('rc-cases');
-        if(!byId('rc-dialog').open) return;
-        box.replaceChildren();
-        for(const c of cases) {
+        const query=normalize(byId('rc-search').value);
+        const stage=byId('rc-stage').value;
+        const kind=byId('rc-kind').value;
+        const field=document.activeElement;
+        const editing=box.contains(field) && field.tagName==='INPUT' ? field.closest('article').incident : null;
+        const start=field?.selectionStart,end=field?.selectionEnd;
+        const top=editing?field.getBoundingClientRect().top:0;
+        const fragment=document.createDocumentFragment();
+        let replacement,shown=0;
+        for (const c of cases) {
             if (c.step===3 && !byId('rc-closed').checked) continue;
+            if (stage && String(c.step)!==stage) continue;
+            if (kind && c.type!==kind) continue;
+            const live=state.participants.get(c.pid)?.data;
+            if (query && !normalize([c.pid,c.bib,c.name,c.message,live?.bib,live?.name,
+                ...c.log.map(l=>[l.operator,l.text].join(' '))].join(' ')).includes(query)) continue;
             const item=element('article','');
-            item.append(element('small',steps[c.step]+(c.returned?' · Signal revenu à la normale':'')),element('h3',c.message));
-            const list=element('ol','');
-            for(const l of c.log) list.append(element('li',new Date(l.ts).toLocaleString('fr-FR')+' — '+l.text));
-            item.append(list);
-            const locate=element('button','Localiser');
+            item.incident=c;
+            item.dataset.step=c.step;
+            const bib=c.bib || live?.bib;
+            const heading=[bib?'N° '+bib:'',categories[c.type],steps[c.step]].filter(Boolean).join(' · ');
+            item.append(element('small',heading),element('h3',c.message || 'Incident'));
+            if(c.returned!=null) item.append(element('div','Retour à la normale enregistré','rc-normal'));
+            else if(c.signalActive && c.step===3) item.append(element('div','Retour à la normale non confirmé','rc-pending'));
+            if(hasPosition(c.position)) {
+                item.append(element('p',describePosition(c.position),'rc-point'));
+                const initial=element('button','Position à la détection');
+                initial.onclick=()=>showDetection(c);
+                item.append(initial);
+            }
+            const locate=element('button','Dernière position');
             locate.disabled=!state.participants.has(c.pid);
             locate.onclick=()=>{
                 byId('rc-dialog').close();
@@ -251,12 +311,17 @@ window.RaceControl = (() => {
                 setTimeout(()=>focusParticipant(c.pid),100);
             };
             item.append(locate);
+            const list=element('ol','');
+            for(const l of c.log) list.append(element('li',[new Date(l.ts).toLocaleString('fr-FR'),l.operator,l.text].filter(Boolean).join(' — ')));
+            item.append(list);
             if (c.step<3) {
                 const note=element('input','');
                 note.placeholder='Note du PC course';
+                note.setAttribute('aria-label','Note · '+(c.name || c.message));
                 note.maxLength=500;
                 note.value=drafts.get(c)||'';
                 note.oninput=()=>drafts.set(c,note.value);
+                if(c===editing) replacement=note;
                 item.append(note);
                 for(const [title,step] of [['Ajouter une note',c.step],['Acquitter',1],['Intervenir',2],['Résoudre',3]]) {
                     if (step<=c.step && title!=='Ajouter une note') continue;
@@ -269,16 +334,25 @@ window.RaceControl = (() => {
                             return;
                         }
                         c.step=step;
-                        c.log.push({ts:Date.now(),text:title+(value?' — '+value:'')});
+                        const operator=byId('rc-operator').value.trim() || undefined;
+                        c.log.push({ts:Date.now(),operator,text:title+(value?' — '+value:'')});
                         drafts.delete(c);
                         save();
                     };
                     item.append(btn);
                 }
             }
-            box.append(item);
+            fragment.append(item);
+            shown++;
         }
-        if (!box.childElementCount) box.append(element('p','Aucun incident à traiter.'));
+        byId('rc-total').textContent=shown+' dossier(s) affiché(s) sur '+cases.length;
+        if(!shown) fragment.append(element('p',cases.length?'Aucun dossier pour ces filtres.':'Aucun incident enregistré.'));
+        box.replaceChildren(fragment);
+        if (replacement) {
+            replacement.focus({preventScroll:true});
+            replacement.setSelectionRange(start,end);
+            byId('rc-dialog').scrollTop+=replacement.getBoundingClientRect().top-top;
+        }
     }
     function init() {
         if (window.RallyEvents?.missing) return;
@@ -292,7 +366,21 @@ window.RaceControl = (() => {
         } catch { storageError='invalid'; }
         byId('rc-retry').onclick=save;
         byId('rc-open').onclick=()=>{byId('rc-dialog').showModal(); render()};
-        byId('rc-closed').onchange=render;
+        byId('rc-search').oninput=renderCases;
+        byId('rc-kind').onchange=renderCases;
+        byId('rc-stage').onchange=()=>{
+            if(byId('rc-stage').value==='3') byId('rc-closed').checked=true;
+            renderCases();
+        };
+        byId('rc-closed').onchange=()=>{
+            if(!byId('rc-closed').checked && byId('rc-stage').value==='3') byId('rc-stage').value='';
+            renderCases();
+        };
+        byId('rc-clear').onclick=()=>{
+            for(const id of ['rc-search','rc-kind','rc-stage']) byId(id).value='';
+            byId('rc-closed').checked=false;
+            renderCases();
+        };
         byId('rc-export').onclick=()=>{
             const a=element('a','');
             a.href=URL.createObjectURL(new Blob([JSON.stringify(cases,null,2)],{type:'application/json'}));

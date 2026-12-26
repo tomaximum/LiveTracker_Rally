@@ -52,7 +52,7 @@ class AlertEngine {
                     color: '#f59e0b'
                 };
                 alerts.push(alert);
-                this.onAlert && this.onAlert(alert);
+                this.onAlert && this.onAlert(alert,participant);
             } else if (dist <= thresh && active.has(AlertType.OFF_ROUTE)) {
                 active.delete(AlertType.OFF_ROUTE);
                 const alert = {
@@ -86,7 +86,7 @@ class AlertEngine {
                 color: '#ef4444'
             };
             alerts.push(alert);
-            this.onAlert && this.onAlert(alert);
+            this.onAlert && this.onAlert(alert,participant);
         } else if (stationaryDuration <= immobileMs && active.has(AlertType.IMMOBILE)) {
             active.delete(AlertType.IMMOBILE);
             const alert = {
@@ -107,7 +107,7 @@ class AlertEngine {
     /**
      * Manages offline/online status as an alert.
      */
-    setOffline(pid, name, isOffline) {
+    setOffline(pid, name, isOffline, participant=null) {
         if (!this.activeAlerts.has(pid)) this.activeAlerts.set(pid, new Set());
         const active = this.activeAlerts.get(pid);
         const now = Date.now();
@@ -122,7 +122,7 @@ class AlertEngine {
                 ts: now,
                 color: '#94a3b8'
             };
-            this.onAlert && this.onAlert(alert);
+            this.onAlert && this.onAlert(alert,participant);
             return alert;
         } else if (!isOffline && active.has(AlertType.OFFLINE)) {
             active.delete(AlertType.OFFLINE);

@@ -54,7 +54,7 @@ const getSecrets = () => {
 };
 
 const getTelemetryUrl = () => getSecrets().GDRIVE_WEBHOOK_URL || '';
-const APP_VERSION = '4.0-alpha.23';
+const APP_VERSION = '4.0-alpha.24';
 
 /**
  * v3.1.5: Helper to ensure consistent folder naming on Google Drive (No spaces)
@@ -491,7 +491,7 @@ function updateParticipant(data, restore = false) {
         const offline = Date.now() - participantData.lastUpdate > (state.settings.offlineThresh || 2)*60000;
         // Un lot de rattrapage peut inclure plusieurs anciennes positions avant la plus récente.
         if (!offline || participantData.source!=='telegram')
-            state.alertEngine.setOffline(id, name, offline);
+            state.alertEngine.setOffline(id, name, offline, participantData);
         if (!offline) state.alertEngine.check(participantData, state.routePoints);
     }
 
@@ -665,7 +665,7 @@ function checkPilotHealth() {
         const isOffline = diff > offlineMs;
         
         if (state.alertEngine && !collectionUncertain(p.data)) {
-            const statusChanged = state.alertEngine.setOffline(id, p.data.name, isOffline);
+            const statusChanged = state.alertEngine.setOffline(id, p.data.name, isOffline, p.data);
             if (!isOffline) state.alertEngine.check(p.data, []);
             if (statusChanged || p.data.status !== state.alertEngine.getWorstStatus(id)) {
                 p.data.status = state.alertEngine.getWorstStatus(id);
@@ -915,8 +915,8 @@ function initAlertEngine() {
         immobileThresh: state.settings.immobileThresh
     });
 
-    state.alertEngine.onAlert = (alert) => {
-        const incident=window.RaceControl?.record(alert);
+    state.alertEngine.onAlert = (alert,participant) => {
+        const incident=window.RaceControl?.record(alert,false,participant);
         addAlertToLog(alert);
         showToast(alert.message, alert.type === AlertType.IMMOBILE ? 'error' : 'warn');
         if (state.settings.soundAlert) playAlertSound();

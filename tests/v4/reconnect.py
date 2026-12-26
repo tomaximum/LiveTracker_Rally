@@ -57,7 +57,12 @@ def exercise(browser, width):
     assert calls[0]==0 and 3 in calls
     page.evaluate("savePilotToLocal('tg_22',state.participants.get('tg_22').data)")
     page.locator('#rc-open').click()
+    page.locator('#rc-search').fill('equipe 22')
+    page.locator('#rc-kind').select_option('offline')
+    page.locator('#rc-operator').fill('PC 1')
     page.locator('#rc-cases').get_by_text('Acquitter',exact=True).click()
+    expect(page.locator('#rc-cases')).to_contain_text('PC 1')
+    assert page.locator('#rc-dialog').evaluate('el=>el.scrollWidth<=el.clientWidth')
     page.reload()
     page.wait_for_function('()=>state.telegramClient?.offset===5')
     assert page.evaluate('state.alertLog.length')==0
@@ -71,6 +76,12 @@ def exercise(browser, width):
     page.evaluate("""()=>{window.originalWrite=Storage.prototype.setItem;
         Storage.prototype.setItem=()=>{throw Error('Quota')};}""")
     page.locator('#rc-open').click()
+    assert page.evaluate('RaceControl.snapshot()[0].position.lng')==4.002
+    assert page.evaluate("state.participants.get('tg_22').data.lng")==4.005
+    page.locator('#rc-cases').get_by_text('Position à la détection',exact=True).click()
+    expect(page.locator('.rc-location')).to_contain_text('4.00200')
+    page.locator('.rc-location button').click()
+    expect(page.locator('#rc-dialog')).to_be_visible()
     page.locator('#rc-cases input').fill('Contact radio')
     page.locator('#rc-cases').get_by_text('Résoudre',exact=True).click()
     expect(page.locator('#rc-warning')).to_be_visible()
