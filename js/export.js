@@ -517,7 +517,7 @@ class ExportTools {
     /**
      * Génère un fichier GPX à partir de l'historique d'un pilote
      */
-    static generateGPXFromHistory(pilotName, history, eventName = 'Rallye') {
+    static historyXML(pilotName, history) {
         if (!history || history.length === 0) return null;
 
         const xmlName=String(pilotName).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
@@ -532,6 +532,12 @@ class ExportTools {
 
         gpx += '    </trkseg>\n  </trk>\n</gpx>';
 
+        return gpx;
+    }
+
+    static generateGPXFromHistory(pilotName, history, eventName = 'Rallye') {
+        const gpx=this.historyXML(pilotName,history);
+        if(!gpx) return null;
         const blob = new Blob([gpx], { type: 'application/gpx+xml' });
         const url = URL.createObjectURL(blob);
         const link = document.createElement("a");

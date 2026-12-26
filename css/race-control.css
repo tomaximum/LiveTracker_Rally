@@ -147,3 +147,15 @@
 .rr-penalty:hover,.rr-penalty:focus-visible{border-color:#ffca53}
 #ranking-tbody .td-actions{flex-wrap:wrap}
 #feed-status.feed-error{white-space:normal;overflow-wrap:anywhere;max-width:min(100%,290px)}
+#li-open {width:100%;margin-bottom:10px;justify-content:center;color:#ffca53}
+#li-dialog {width:min(610px,94vw);margin:auto;max-height:92dvh;overflow:auto}
+#li-dialog::backdrop {background:#020811ce}
+#li-dialog form {margin-left:auto}
+#li-dialog p {margin:10px 0;color:#c0ccda}
+#li-dialog label,#li-dialog select,#li-dialog input {min-width:0}
+#li-rows {margin-top:12px;max-height:34vh;overflow:auto}
+#li-rows label {border-top:1px solid #2b3849;padding:9px 0;overflow-wrap:anywhere;gap:12px}
+#li-rows input {width:18px;height:18px;flex-shrink:0;accent-color:#ffca53}
+#li-rows small {display:block;color:#a6bad2}
+#li-rows input:disabled+span small,#li-dialog #li-error {color:#ff9797}
+#li-apply {background:#ffca53;color:#171923;width:100%}

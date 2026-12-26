@@ -34,7 +34,7 @@ window.RallyEvents = (() => {
             .filter(el=>el.matches('input,select')).map(el=>[el.id,el.value]));
     }
     function snapshot() {
-        const pack = p=>p ? {name:p.name,xml:p._xml} : null;
+        const pack = p=>p ? {name:p.name,xml:p._xml,liveId:p.liveId,capturedAt:p.capturedAt,fromLive:p.fromLive} : null;
         return {id:'session',roadbook:pack(rrState.roadbook),pilots:rrState.pilots.map(p=>pack(p.gpx)),config:config()};
     }
     let queue=Promise.resolve(), revision=0;
@@ -65,11 +65,15 @@ window.RallyEvents = (() => {
                 throw Error('GPX absent ou illisible');
             const parsed=GPXParser.parse(record.xml,{pilot});
             if(pilot) ScoringEngine.validateTracks(parsed.trackPoints);
-            return {...parsed,name:record.name,_xml:record.xml};
+            return {...parsed,name:record.name,_xml:record.xml,
+                liveId:pilot && typeof record.liveId==='string' ? record.liveId : undefined,
+                capturedAt:record.capturedAt,fromLive:record.fromLive===true};
         }
         const roadbook=data.roadbook ? parse(data.roadbook,false) : null;
         const pilots=data.pilots.map(p=>({gpx:parse(p,true)}));
         if(new Set(pilots.map(p=>p.gpx.name)).size!==pilots.length) throw Error('Noms pilotes en double');
+        const ids=pilots.map(p=>p.gpx.liveId).filter(Boolean);
+        if(new Set(ids).size!==ids.length) throw Error('Pilote du direct en double');
         return {roadbook,pilots};
     }
     async function restore() {
@@ -111,6 +115,9 @@ window.RallyEvents = (() => {
                 if(![e.author,e.reason,e.pilot].every(v=>typeof v==='string') ||
                     !e.author.trim() || !e.reason.trim()) invalid();
             } else if(e.kind==='calculation') {
+                if(e.liveSources!==undefined && (!Array.isArray(e.liveSources) ||
+                    e.liveSources.some(r=>!r || !Number.isFinite(new Date(r.start).getTime()) ||
+                    !Number.isFinite(new Date(r.end).getTime())))) invalid();
                 if(typeof e.settings?.mode!=='string' || !Array.isArray(e.rows) || !Array.isArray(e.review) ||
                     e.rows.some(r=>typeof r.name!=='string' || !Number.isFinite(r.score)) ||
                     e.review.some(r=>typeof r.name!=='string' || !Array.isArray(r.reasons))) invalid();

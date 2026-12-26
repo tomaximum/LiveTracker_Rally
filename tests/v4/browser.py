@@ -116,6 +116,31 @@ def exercise(browser,folder,width,count,ranked):
                 assert len(file.read_text().splitlines())==ranked+1
             else:
                 assert file.read_bytes().startswith(b"%PDF")
+    # Position reçue pendant la sélection, puis contrôle de la copie et de sa restauration.
+    await_points="""async()=>{
+        const t=Date.now()-20000;
+        await updateParticipant({id:'local-7',name:'Essai',lat:49,lng:4,lastUpdate:t,updateId:1});
+        await updateParticipant({id:'local-7',name:'Essai',lat:49,lng:4.01,lastUpdate:t+10000,updateId:2});
+    }"""
+    page.evaluate(await_points)
+    sidebar()
+    select("#li-open").click()
+    expect(select("#li-rows input")).to_be_checked()
+    page.evaluate("updateParticipant({id:'local-7',name:'Essai',lat:49,lng:4.02,lastUpdate:Date.now(),updateId:3})")
+    select("#li-apply").click()
+    assert page.evaluate("rrState.pilots.at(-1).gpx.trackPoints.length")==2
+    assert page.evaluate("state.participants.get('local-7').data.history.length")==3
+    assert page.evaluate("rrState.results.length")==0
+    page.evaluate("RallyEvents.save()")
+    page.reload()
+    page.wait_for_function("()=>state.participants.has('local-7') && rrState.pilots.length>0")
+    sidebar()
+    select("#li-open").click()
+    expect(select("#li-rows input")).not_to_be_checked()
+    select("#li-rows input").check()
+    select("#li-apply").click()
+    assert page.evaluate("rrState.pilots.length")==count+1
+    assert page.evaluate("rrState.pilots.at(-1).gpx.trackPoints.length")==3
     assert not errors,errors
     print(width,count,ranked,"OK")
     page.close()

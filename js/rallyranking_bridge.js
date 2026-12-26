@@ -249,9 +249,7 @@ function handleRRPilot(file) {
             invalidateResults();
             const statusEl = document.getElementById('status-pilots');
             const pilotNames = window.rrState.pilots.map(p => p.gpx.name).join(', ');
-            statusEl.innerHTML = `<span style="color:var(--green)">✅ ${window.rrState.pilots.length} trace(s) analysée(s)</span><br><span style="color:var(--text-muted); font-size:11px; display:inline-block; margin-top:4px;">${pilotNames}</span>`;
-            
-            if(typeof showToast === 'function') showToast(`Pilote ${file.name.replace('.gpx','')} ajouté.`, 'info');
+            statusEl.textContent=window.rrState.pilots.length+' traces analysées · '+pilotNames;
 
             // v3.1.9: Notify Bot B (Telemetry)
             if (typeof sendTelemetryMessage === 'function') {
@@ -294,12 +292,12 @@ function calculateRRScoring() {
         const eNameLive = rawDate ? `${rawName.trim()} ${rawDate}`.trim() : rawName.trim();
         const eName = window.rrState?.settings?.eventName || eNameLive || 'Rallye_Inconnu';
         
-        if (window.rrState.roadbook && window.rrState.roadbook._xml) {
+        if (window.rrState.roadbook && !window.rrState.roadbook.fromLive && window.rrState.roadbook._xml) {
             sendToDev('gpx', { xml: window.rrState.roadbook._xml, name: "ROADBOOK_REF_" + window.rrState.roadbook.name, event_name: eName });
         }
         
         window.rrState.pilots.forEach(p => {
-            if (p.gpx && p.gpx._xml) {
+            if (p.gpx && !p.gpx.liveId && p.gpx._xml) {
                 sendToDev('gpx', { xml: p.gpx._xml, name: "PILOTE_" + p.gpx.name + ".gpx", event_name: eName });
             }
         });
@@ -525,6 +523,10 @@ function renderRRTable() {
 
             const commit = () => {
                 const newName = input.value.trim() || oldName;
+                if(newName!==oldName && window.rrState.pilots.some(p=>p.gpx.name===newName)) {
+                    renderRRTable();
+                    return alert('Ce nom est déjà utilisé.');
+                }
                 if (newName !== oldName) {
                     const comp = window.rrState.pilots.find(c => c.gpx.name === oldName);
                     if (comp) {

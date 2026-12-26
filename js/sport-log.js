@@ -14,6 +14,10 @@ window.SportLog=(()=>{
         const record={
             kind:'calculation', version:APP_VERSION, roadbook:roadbook.name || 'Roadbook',
             settings:engine.config,
+            liveSources:window.rrState.pilots.filter(p=>p.gpx.liveId).map(({gpx})=>({
+                name:gpx.name,capturedAt:gpx.capturedAt,points:gpx.trackPoints.length,
+                start:gpx.trackPoints[0].time,end:gpx.trackPoints.at(-1).time
+            })),
             rows:results.map(({name,grossTime,neutralizedTime,netTime,timePenalty,totalPenalties,score},i)=>({
                 rank:i+1,name,grossTime,neutralizedTime,netTime,timePenalty,totalPenalties,score
             })),
@@ -55,6 +59,15 @@ window.SportLog=(()=>{
             item.append(node('summary','Calcul '+numbered.get(entry.id)+' · '+stamp+' · '+mode+
                 ' · '+entry.rows.length+' classés · '+entry.review.length+' à vérifier'));
             item.append(node('p',entry.roadbook+' · v'+entry.version+' · temps en secondes'));
+            if(entry.liveSources?.length) {
+                const sources=node('details','');
+                sources.append(node('summary','Copies du direct · '+entry.liveSources.length));
+                for (const source of entry.liveSources)
+                    sources.append(node('p',source.name+' · '+source.points+' relevés · '+
+                        new Date(source.start).toISOString()+' → '+new Date(source.end).toISOString()+
+                        ' · copie du '+source.capturedAt));
+                item.append(sources);
+            }
             const scores=new Map();
             for(const r of entry.rows) {
                 const before=previousMode===entry.settings.mode && previous?.get(r.name);
