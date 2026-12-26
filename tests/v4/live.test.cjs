@@ -268,3 +268,32 @@ test('Un lot plein garde la collecte en rattrapage jusqu’à la fin des message
     assert.equal(client.catchingUp,false);
     assert.equal(client.offset,101);
 });
+
+test('Trace affichée : échéances, insertion tardive, changement de pas et limite de 5 000',()=>{
+    const h=harness();
+    let data;
+    function check(interval) {
+        const expected=[];
+        let last=-Infinity;
+        data.history.forEach((point,i)=>{
+            if(point.ts-last>=interval*1000 || i===data.history.length-1) {
+                expected.push([point.lat,point.lng]);
+                last=point.ts;
+            }
+        });
+        assert.deepEqual(Array.from(h.displayTrail(data.history,interval),v=>[...v]),expected.slice(-5000));
+    }
+    for(const t of [0,4,8,11,15,20,23,2,10,19,33]) {
+        data=h.mergeObservation(data,p(t*1000,t),20);
+        check(10);
+    }
+    check(5);
+    for(let i=34;i<27002;i++) data=h.mergeObservation(data,p(i*1000,i),20);
+    check(5);
+    check(1);
+    check(10);
+    data.history.length=3;
+    check(10);
+    data.history.length=0;
+    check(10);
+});

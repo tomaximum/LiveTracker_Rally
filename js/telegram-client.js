@@ -229,6 +229,7 @@ function mergeObservation(previous, data, threshold) {
     let index = history.length;
     while (index && (history[index-1].ts > ts ||
         (history[index-1].ts === ts && history[index-1].updateId > updateId))) index--;
+    if(index<history.length) trailCache.delete(history);
     history.splice(index, 0, point);
     indexInfo.length=history.length;
     if (updateId!=null) indexInfo.ids.add(updateId);
@@ -247,14 +248,31 @@ function mergeObservation(previous, data, threshold) {
         lastMoved:moved ? ts : previous.lastMoved ?? ts};
 }
 
+// La trace affichée est échantillonnée. L’historique brut reste intact.
+// Le dernier relevé est affiché même avant l’échéance, sans décaler le prochain seuil.
+const trailCache=new WeakMap();
 function displayTrail(history, interval) {
-    const points = [];
-    let last = -Infinity;
-    history.forEach((point,i) => {
-        if (point.ts - last >= interval*1000 || i === history.length-1) {
-            points.push([point.lat,point.lng]);
-            last = point.ts;
+    const limit=5000;
+    let cache=trailCache.get(history);
+    if(!cache || cache.interval!==interval || cache.length>history.length ||
+        (cache.length && history[cache.length-1]!==cache.tail)) {
+        cache={interval,length:0,last:-Infinity,points:[]};
+        trailCache.set(history,cache);
+    }
+    const points=cache.points;
+    for(let i=cache.length;i<history.length;i++) {
+        const p=history[i];
+        if(p.ts-cache.last>=interval*1000) {
+            points.push([p.lat,p.lng]);
+            cache.last=p.ts;
+            cache.lastIndex=i;
+            if(points.length>=limit+256) points.splice(0,points.length-limit);
         }
-    });
-    return points.slice(-5000);
+    }
+    cache.length=history.length;
+    cache.tail=history.at(-1);
+    const extra=cache.tail && cache.lastIndex!==history.length-1;
+    const visible=points.slice(extra?1-limit:-limit);
+    if(extra) visible.push([cache.tail.lat,cache.tail.lng]);
+    return visible;
 }
