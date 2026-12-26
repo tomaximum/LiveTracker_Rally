@@ -14,6 +14,7 @@ def exercise(browser, width):
     page.on("dialog",lambda d:(errors.append(d.message),d.dismiss()))
     page.add_init_script("localStorage.setItem('livetrack_settings', JSON.stringify({telegramToken:'mock',soundAlert:false}))")
     recovered=False
+    returned=False
     calls=[]
     def route(request):
         url=urlparse(request.request.url)
@@ -31,6 +32,8 @@ def exercise(browser, width):
         points=[position(1,11,10),position(2,22,10)]
         if recovered:
             points.extend([position(3,11,400),position(4,11)])
+        if returned:
+            points.append(position(5,22))
         request.fulfill(json={'ok':True,'result':[p for p in points if p['update_id']>=offset]},
                         headers={'Access-Control-Allow-Origin':'*'})
     context.route("**/*",route)
@@ -52,6 +55,30 @@ def exercise(browser, width):
     assert page.evaluate("state.alertLog.map(a=>a.participantId)")==['tg_22']
     assert page.evaluate("state.participants.get('tg_11').data.history.map(p=>p.updateId)")==[3,1,4]
     assert calls[0]==0 and 3 in calls
+    page.evaluate("savePilotToLocal('tg_22',state.participants.get('tg_22').data)")
+    page.locator('#rc-open').click()
+    page.locator('#rc-cases').get_by_text('Acquitter',exact=True).click()
+    page.reload()
+    page.wait_for_function('()=>state.telegramClient?.offset===5')
+    assert page.evaluate('state.alertLog.length')==0
+    assert page.evaluate('RaceControl.snapshot().map(c=>c.step)')==[1]
+    returned=True
+    page.wait_for_function('()=>state.telegramClient?.offset===6')
+    assert page.evaluate("state.alertLog.map(a=>a.type)")==['reconnected']
+    assert page.evaluate('RaceControl.snapshot().length')==1
+    assert page.evaluate('!!RaceControl.snapshot()[0].returned')
+    assert page.evaluate('RaceControl.snapshot()[0].step')==1
+    page.evaluate("""()=>{window.originalWrite=Storage.prototype.setItem;
+        Storage.prototype.setItem=()=>{throw Error('Quota')};}""")
+    page.locator('#rc-open').click()
+    page.locator('#rc-cases input').fill('Contact radio')
+    page.locator('#rc-cases').get_by_text('Résoudre',exact=True).click()
+    expect(page.locator('#rc-warning')).to_be_visible()
+    assert page.evaluate("RallyEvents.archive().then(a=>a.incidents[0].step)")==3
+    page.evaluate("()=>{Storage.prototype.setItem=window.originalWrite}")
+    page.locator('#rc-retry').click()
+    expect(page.locator('#rc-warning')).not_to_be_visible()
+    assert page.evaluate("JSON.parse(localStorage.getItem(RallyEvents.incidentKey))[0].step")==3
     assert not errors,errors
     print(width,'Coupure, reprise et perte de signal individuelle OK')
     context.close()

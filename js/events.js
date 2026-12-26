@@ -157,7 +157,7 @@ window.RallyEvents = (() => {
         for(const p of window.liveBackupPilots?.() || []) byId.set(p.id,p);
         const pilots=[...byId.values()];
         return {format:'rally-control/1',simulation,name:current.name,date:new Date().toISOString(),
-            routes,pilots,sportLog:await sportRecords(),ranking:snapshot(),incidents:JSON.parse(localStorage.getItem(incidentKey)||'[]')};
+            routes,pilots,sportLog:await sportRecords(),ranking:snapshot(),incidents:window.RaceControl?.snapshot?.() ?? JSON.parse(localStorage.getItem(incidentKey)||'[]')};
     }
     function check(data) {
         if(data.format!=='rally-control/1' || !Array.isArray(data.routes) ||
@@ -174,7 +174,8 @@ window.RallyEvents = (() => {
             if (group.some(p=>!['number','string'].includes(typeof p.id)) ||
                 new Set(group.map(p=>String(p.id))).size!==group.length) throw Error('Identifiants invalides');
         }
-        if(data.incidents.some(item=>!Array.isArray(item.log)||![0,1,2,3].includes(item.step)))
+        if(data.incidents.some(item=>!item || !Array.isArray(item.log) || ![0,1,2,3].includes(item.step) ||
+            item.log.some(l=>!l || typeof l.text!=='string' || !Number.isFinite(l.ts))))
             throw Error('Journal invalide');
     }
     async function create(name,data=null) {

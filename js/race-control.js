@@ -172,26 +172,51 @@ window.RaceControl = (() => {
 
     const key=(window.RallyEvents?.incidentKey || 'livetrack_incidents_v4');
     const returns={moving_again:'immobile',back_on_route:'off_route',reconnected:'offline'};
-    let cases=[],storageError=false;
     const steps=['À traiter','Acquitté','En intervention','Résolu'];
+    let cases=[],storageError='',stored=null;
+    const drafts=new WeakMap();
+    const activeSignal=c=>c.returned==null && (c.step<3 || c.signalActive===true);
+    function snapshot() {
+        return JSON.parse(JSON.stringify(cases));
+    }
     function save() {
-        try {
-            if (!storageError) localStorage.setItem(key,JSON.stringify(cases));
-        } catch { storageError=true; }
+        if (storageError!=='invalid') {
+            try {
+                const value=JSON.stringify(cases);
+                if (localStorage.getItem(key)!==stored) storageError='conflict';
+                else {
+                    localStorage.setItem(key,value);
+                    stored=value;
+                    storageError='';
+                }
+            } catch { storageError='write'; }
+        }
         render();
+    }
+    function restoreSignals(pid) {
+        return cases.filter(c=>c.pid===pid && activeSignal(c)).map(c=>c.type);
     }
     function record(alert, resolved=false) {
         const type=resolved?returns[alert.type]:alert.type;
-        const active=cases.find(c=>c.pid===alert.participantId && c.type===type && !c.returned && c.step<3);
+        const active=cases.find(c=>c.pid===alert.participantId && c.type===type && activeSignal(c));
         if (resolved) {
             if (!active) return;
             active.returned=alert.ts;
+            active.signalActive=false;
             active.log.push({ts:alert.ts,text:'Retour au normal signalé'});
-        } else {
-            if(active) return;
-            cases.unshift({pid:alert.participantId,type,step:0,message:alert.message,
-                log:[{ts:alert.ts,text:'Détection'}]});
+            save();
+            return;
         }
+        if(active) return;
+        const c={pid:alert.participantId,type,step:0,message:alert.message,signalActive:true,
+            log:[{ts:alert.ts,text:'Détection'}]};
+        cases.unshift(c);
+        save();
+        return c;
+    }
+    function delivery(c,ok) {
+        if (!c || !cases.includes(c)) return;
+        c.log.push({ts:Date.now(),text:ok?'Alerte acceptée par Telegram':'Échec de transmission Telegram'});
         save();
     }
     function render() {
@@ -199,7 +224,15 @@ window.RaceControl = (() => {
         const badge=byId('rc-open');
         badge.textContent='Incidents · '+count;
         badge.classList.toggle('urgent',count>0);
+        badge.classList.toggle('unsaved',!!storageError);
+        badge.title=storageError?'Journal non sauvegardé · exporter avant de quitter':'Journal des incidents';
         byId('rc-warning').hidden=!storageError;
+        byId('rc-retry').hidden=storageError!=='write';
+        byId('rc-warning').textContent=({
+            invalid:'Journal local illisible. Données existantes préservées.',
+            conflict:'Une autre session a modifié le journal. Cette fenêtre ne remplace pas ses données.',
+            write:'Échec de sauvegarde. Les dernières actions restent en mémoire.'
+        }[storageError] || '')+' Exportez le journal JSON avant de quitter.';
         const box=byId('rc-cases');
         if(!byId('rc-dialog').open) return;
         box.replaceChildren();
@@ -222,8 +255,8 @@ window.RaceControl = (() => {
                 const note=element('input','');
                 note.placeholder='Note du PC course';
                 note.maxLength=500;
-                note.value=c.draft||'';
-                note.oninput=()=>{c.draft=note.value};
+                note.value=drafts.get(c)||'';
+                note.oninput=()=>drafts.set(c,note.value);
                 item.append(note);
                 for(const [title,step] of [['Ajouter une note',c.step],['Acquitter',1],['Intervenir',2],['Résoudre',3]]) {
                     if (step<=c.step && title!=='Ajouter une note') continue;
@@ -237,7 +270,7 @@ window.RaceControl = (() => {
                         }
                         c.step=step;
                         c.log.push({ts:Date.now(),text:title+(value?' — '+value:'')});
-                        delete c.draft;
+                        drafts.delete(c);
                         save();
                     };
                     item.append(btn);
@@ -250,10 +283,14 @@ window.RaceControl = (() => {
     function init() {
         if (window.RallyEvents?.missing) return;
         try {
-            const saved=JSON.parse(localStorage.getItem(key)||'[]');
-            if(!Array.isArray(saved)||saved.some(c=>!Array.isArray(c.log))) throw Error();
+            stored=localStorage.getItem(key);
+            const saved=JSON.parse(stored ?? '[]');
+            if(!Array.isArray(saved)||saved.some(c=>!c || !Array.isArray(c.log) ||
+                !steps[c.step] || c.log.some(l=>!l || typeof l.text!=='string' || !Number.isFinite(l.ts)))) throw Error();
+            for(const c of saved) delete c.draft;
             cases=saved;
-        } catch { storageError=true; }
+        } catch { storageError='invalid'; }
+        byId('rc-retry').onclick=save;
         byId('rc-open').onclick=()=>{byId('rc-dialog').showModal(); render()};
         byId('rc-closed').onchange=render;
         byId('rc-export').onclick=()=>{
@@ -291,5 +328,5 @@ window.RaceControl = (() => {
         refresh();
     }
     document.addEventListener('DOMContentLoaded',init);
-    return {sample,record,refresh,pause,init,inspect};
+    return {sample,record,refresh,pause,init,inspect,snapshot,restoreSignals,delivery};
 })();

@@ -54,7 +54,7 @@ const getSecrets = () => {
 };
 
 const getTelemetryUrl = () => getSecrets().GDRIVE_WEBHOOK_URL || '';
-const APP_VERSION = '4.0-alpha.22';
+const APP_VERSION = '4.0-alpha.23';
 
 /**
  * v3.1.5: Helper to ensure consistent folder naming on Google Drive (No spaces)
@@ -387,7 +387,8 @@ async function restorePilotsFromLocal() {
         const pilots = await dbGetAllPilots();
         // Sort to maintain same order if needed
         pilots.forEach(p => {
-            // Re-simulate update for each pilot to restore marker and history
+            // Rétablir les signaux sans réémettre les alertes ni inventer de position.
+            state.alertEngine.restoreActive(p.id,window.RaceControl?.restoreSignals?.(p.id) || []);
             updateParticipant(p, true);
         });
         console.log(`[Storage] ${pilots.length} pilote(s) restauré(s).`);
@@ -915,7 +916,7 @@ function initAlertEngine() {
     });
 
     state.alertEngine.onAlert = (alert) => {
-        window.RaceControl?.record(alert);
+        const incident=window.RaceControl?.record(alert);
         addAlertToLog(alert);
         showToast(alert.message, alert.type === AlertType.IMMOBILE ? 'error' : 'warn');
         if (state.settings.soundAlert) playAlertSound();
@@ -926,6 +927,7 @@ function initAlertEngine() {
             alert.delivery = 'Envoi en cours';
             renderAlertList();
             sendSafetyAlert(alert.message).then(ok => {
+                window.RaceControl?.delivery(incident,ok);
                 alert.delivery = ok ? 'Accepté par Telegram' : 'Échec de transmission';
                 renderAlertList();
                 if (!ok) showToast("Échec de transmission Telegram", "error");

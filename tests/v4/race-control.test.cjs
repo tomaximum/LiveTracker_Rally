@@ -173,3 +173,44 @@ test('Inspection UTC puis retour au DSS synchronisé sans perdre l’instant',t=
     assert.equal($('sync').checked,true);
     assert.equal($('inspection').hidden,true);
 });
+test('Une panne de stockage conserve les décisions en mémoire et permet de réessayer',t=>{
+    const {w,$,rc}=fixture(t);
+    const proto=w.Storage.prototype,write=proto.setItem;
+    proto.setItem=()=>{throw Error('Quota')};
+    const c=rc.record(alert);
+    rc.delivery(c,false);
+    assert.equal($('warning').hidden,false);
+    assert.equal($('retry').hidden,false);
+    assert.equal(rc.snapshot()[0].log.length,2);
+    assert.equal(w.localStorage.livetrack_incidents_v4,undefined);
+    proto.setItem=write;
+    $('retry').click();
+    assert.equal($('warning').hidden,true);
+    assert.match(w.localStorage.livetrack_incidents_v4,/Échec de transmission/);
+});
+test('Une copie modifiée dans un autre onglet ne doit pas être écrasée',t=>{
+    const {w,$,rc}=fixture(t);
+    rc.record(alert);
+    const other=JSON.parse(w.localStorage.livetrack_incidents_v4);
+    other[0].step=2;
+    w.localStorage.livetrack_incidents_v4=JSON.stringify(other);
+    rc.record({...alert,participantId:'43'});
+    assert.equal(rc.snapshot().length,2);
+    assert.equal(JSON.parse(w.localStorage.livetrack_incidents_v4)[0].step,2);
+    assert.match($('warning').textContent,/autre session/);
+});
+test('La résolution humaine ne vaut pas retour du signal',t=>{
+    const {w,rc,$}=fixture(t);
+    rc.record(alert);
+    $('open').click();
+    $('cases').querySelector('input').value='Contact radio';
+    Array.from($('cases').querySelectorAll('button')).find(b=>b.textContent==='Résoudre').click();
+    w.eval(read('js/race-control.js'));
+    w.RaceControl.init();
+    assert.deepEqual([...w.RaceControl.restoreSignals('42')],['immobile']);
+    w.RaceControl.record({...alert,type:'moving_again',ts:6500},true);
+    assert.equal(w.RaceControl.restoreSignals('42').length,0);
+    assert.equal(w.RaceControl.snapshot()[0].step,3);
+    w.RaceControl.record({...alert,ts:7000});
+    assert.equal(w.RaceControl.snapshot().length,2);
+});

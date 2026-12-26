@@ -218,3 +218,5 @@
   #gpx-drop .drop-hint{display:none}
   #gpx-library-list label{min-height:40px}
 }
+#rc-open.unsaved{border-color:#ffbf52;color:#ffdc91}
+#rc-open.unsaved::before{content:'⚠ '}

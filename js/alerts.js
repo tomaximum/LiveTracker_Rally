@@ -153,6 +153,12 @@ class AlertEngine {
         return 'ok';
     }
 
+    restoreActive(pid,types) {
+        const allowed=[AlertType.OFFLINE,AlertType.IMMOBILE,AlertType.OFF_ROUTE];
+        const signals=new Set(types.filter(type=>allowed.includes(type)));
+        if (signals.size) this.activeAlerts.set(pid,signals);
+    }
+
     clearParticipant(pid) {
         this.activeAlerts.delete(pid);
     }
