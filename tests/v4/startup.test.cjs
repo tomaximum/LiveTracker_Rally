@@ -73,6 +73,17 @@ test('Démarrage dans l’ordre HTML puis chargement d’une simulation complèt
     save();
     assert.match(messages.pop(),/Référence invalide/);
     rr.roadbook.trackPoints[1].segmentStart=false;
+    const timed=rr.roadbook.trackPoints;
+    rr.roadbook.trackPoints=w.GPXParser.parse('<gpx><trk><trkseg>'+
+        '<trkpt lat="1" lon="0"><time>2026-01-01T10:00:00Z</time></trkpt>'+
+        '<trkpt lat="1" lon="1"/>'+
+        '<trkpt lat="1" lon="2"><time>2026-01-01T10:01:00Z</time></trkpt>'+
+        '</trkseg></trk></gpx>').trackPoints;
+    const beforeGap=rr.results;
+    save();
+    assert.match(messages.pop(),/Référence invalide/);
+    assert.equal(rr.results,beforeGap);
+    rr.roadbook.trackPoints=timed;
     rr.pilots[0].gpx.trackPoints[1].segmentStart=true;
     rr.pilots[0].gpx.trackPoints[4].segmentStart=true;
     save();

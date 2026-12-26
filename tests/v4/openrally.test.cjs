@@ -81,3 +81,43 @@ test('Les préfixes mixtes ne suppriment aucun point et runtime ne vaut pas time
     assert.equal(p.trackPoints[0].time,null);
     assert.ok(Number.isFinite(p.trackPoints[1].time));
 });
+
+test('Une heure d’extension ne remplace jamais le temps GPS, même avec le même préfixe',()=>{
+    const p=read('<gpx xmlns:x="urn:tiers"><trk><trkseg>'+
+        '<trkpt lat="0" lon="0"><extensions><time>2026-02-01T10:00:00Z</time></extensions></trkpt>'+
+        '<trkpt lat="1" lon="0"><x:time>2020-01-01T00:00:00Z</x:time><time>2026-02-01T11:00:00+01:00</time></trkpt>'+
+        '</trkseg></trk><extensions><x:trkpt lat="18" lon="18"/><wpt lat="30" lon="30"/></extensions></gpx>');
+    assert.equal(p.trackPoints.length,2);
+    assert.equal(p.allWaypoints.length,0);
+    assert.equal(p.trackPoints[0].time,null);
+    assert.equal(p.route[0].time,null);
+    assert.equal(p.trackPoints[1].time,Date.UTC(2026,1,1,10));
+    assert.ok(p.diagnostics.some(s=>s.includes('au point 1')));
+});
+test('Référence incomplète conservée pour la carte sans recoller les relevés horodatés',()=>{
+    const p=read('<gpx><trk><trkseg>'+['2026-02-01T10:00:00Z',null,'2026-02-01T11:00:00Z']
+        .map(t=>'<trkpt lat="1" lon="2">'+(t?'<time>'+t+'</time>':'')+'</trkpt>').join('')+'</trkseg></trk></gpx>');
+    assert.equal(p.route.length,3);
+    assert.equal(p.trackPoints[1].time,null);
+    assert.ok(p.issues.some(i=>!i.blocking && i.message.includes('au point 2')));
+});
+test('Dates impossibles, doublons, fuseaux et millisecondes',()=>{
+    const date=raw=>read('<gpx><trk><trkseg><trkpt lat="0" lon="0"><time>'+raw+
+        '</time></trkpt></trkseg></trk></gpx>').trackPoints[0];
+    for(const raw of ['2025-02-29T10:00:00Z','2026-04-31T12:00:00Z','2026-01-01','2026-01-01T00:00:00+14:30',
+        '2026-01-01T10:00:00Z</time><time>2026-01-01T11:00:00Z'])
+        assert.ok(Number.isNaN(date(raw).time));
+    assert.equal(date('2024-02-29T11:00:00.123+01:00').time,Date.UTC(2024,1,29,10,0,0,123));
+    assert.ok(date('2024-02-29T11:00:00').localTime);
+});
+test('Pas de conversion impériale par une extension tierce et pas de coordonnées hexadécimales',()=>{
+    const mixed=xml.replace('</gpx>','<extensions><x:units xmlns:x="urn:tiers">statute</x:units></extensions></gpx>');
+    assert.equal(read(mixed).waypoints[1].speedLimit,30);
+    assert.throws(()=>read('<gpx><trk><trkseg><trkpt lat="0x20" lon="0"/></trkseg></trk></gpx>'),/Point GPS invalide/);
+    assert.throws(()=>read('<gpx xmlns="urn:inconnu"/>'),/noms GPX/);
+});
+test('Relecture des traces exportées près du méridien de Greenwich',()=>{
+    const p=read('<gpx><trk><trkseg><trkpt lat="51" lon="-1e-7"/></trkseg></trk></gpx>');
+    assert.equal(p.trackPoints[0].lon,-1e-7);
+    assert.equal(p.route[0].lng,-1e-7);
+});

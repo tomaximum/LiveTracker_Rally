@@ -6,6 +6,42 @@ class GPXParser {
       return nodes;
   }
 
+  static isGPX(node) {
+      return !node.namespaceURI || /^https?:\/\/www\.topografix\.com\/GPX\/1\/[01]\/?$/.test(node.namespaceURI);
+  }
+
+  static points(xml, tag) {
+      return this.getAllElements(xml,tag).filter(node=>{
+          if (!this.isGPX(node)) return false;
+          for(let parent=node.parentElement;parent;parent=parent.parentElement) {
+              if(parent.localName==='extensions' || !this.isGPX(parent)) return false;
+          }
+          return true;
+      });
+  }
+
+  static coordinate(point,key) {
+      const raw=point.getAttribute(key)?.trim();
+      return /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(raw || '') ? Number(raw) : NaN;
+  }
+
+  static pointTime(point) {
+      const nodes=this.getAllElements(point,'time').filter(n=>
+          (!n.parentNode || n.parentNode===point) && this.isGPX(n));
+      if(!nodes.length) return {time:null};
+      if(nodes.length!==1 || nodes[0].childElementCount) return {time:NaN};
+      const raw=nodes[0].textContent.trim();
+      // Date.parse normalise certaines dates impossibles (31 février, par exemple).
+      const match=/^(\d{4})-(\d{2})-(\d{2})T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(Z|[+-](?:(?:0\d|1[0-3]):[0-5]\d|14:00))?$/i.exec(raw);
+      if(!match) return {time:NaN};
+      const [,year,month,day,zone]=match;
+      const leap=year%4===0 && (year%100!==0 || year%400===0);
+      const days=[31,leap?29:28,31,30,31,30,31,31,30,31,30,31];
+      if(+month<1 || +month>12 || +day<1 || +day>days[month-1]) return {time:NaN};
+      const time=Date.parse(raw);
+      return zone?{time}:{time,localTime:true};
+  }
+
   /**
    * Parse a GPX string and returns tracks and waypoints
    * @param {string} gpxString 
@@ -21,12 +57,14 @@ class GPXParser {
           throw new Error("Erreur lors de la lecture du fichier GPX. Le format est invalide.");
       }
 
-      const trackPoints = this.extractTrackPoints(xml, pilot);  // Avec timestamp obligatoire (concurrents)
-      const routePoints = this.extractRoutePoints(xml);   // Sans timestamp (roadbook)
+      if (xml.documentElement.localName !== 'gpx') throw new Error('Racine GPX attendue');
+      if (!this.isGPX(xml.documentElement)) throw new Error('Espace de noms GPX non reconnu');
+      const nodes=this.points(xml,'trkpt');
+      const trackPoints = this.extractTrackPoints(xml, true, nodes);
+      const routePoints = this.extractRoutePoints(xml, nodes, trackPoints);
       const allWaypoints = this.extractWaypoints(xml, true);
       const waypoints = allWaypoints.filter(w => w.isScoringWpt);
 
-      if (xml.documentElement.localName !== 'gpx') throw new Error('Racine GPX attendue');
       const segments = [];
       for (const point of routePoints) {
           if (!segments.length || point.segmentStart) segments.push([]);
@@ -35,6 +73,13 @@ class GPXParser {
       const issues = pilot ? [] : this.audit(waypoints);
       const warn = (message,wp) => issues.push({message,wp,blocking:false});
       if (!pilot) {
+          const timed=trackPoints.some(p=>p.time!==null);
+          if(timed) {
+              const bad=trackPoints.findIndex((p,i)=>!Number.isFinite(p.time) ||
+                  (i>0 && (p.segmentStart || p.time<=trackPoints[i-1].time)));
+              if(bad>=0) warn('Référence de régularité indisponible · heure ou continuité à vérifier au point '+(bad+1));
+              if(trackPoints.some(p=>p.localTime)) warn('Heure sans fuseau · interprétation locale du navigateur.');
+          }
           for (const wp of allWaypoints) {
               if (!wp.isScoringWpt && wp.roles.some(role => role !== 'note'))
                   warn(wp.name + " : contrôle ignoré, rayons absents",wp);
@@ -79,36 +124,28 @@ class GPXParser {
   }
 
   // Points avec timestamp obligatoire — pour le calcul des concurrents
-  static extractTrackPoints(xml, pilot = false) {
-      const trkpts = this.getAllElements(xml, 'trkpt');
+  static extractTrackPoints(xml, pilot = false, trkpts=this.points(xml,'trkpt')) {
       return trkpts.map((pt, index) => {
-          const lat = Number(pt.getAttribute('lat')?.trim() || NaN);
-          const lon = Number(pt.getAttribute('lon')?.trim() || NaN);
-          const timeNodes = this.getAllElements(pt, 'time');
-          const timeNode = timeNodes[0];
-          let time = null;
-          if (timeNode && timeNode.textContent) {
-              time = new Date(timeNode.textContent).getTime();
-          }
-          return { id: index, lat, lon, time, segmentStart: index > 0 && pt.parentNode !== trkpts[index-1].parentNode };
+          const lat = this.coordinate(pt,'lat');
+          const lon = this.coordinate(pt,'lon');
+          return {id:index,lat,lon,...this.pointTime(pt),segmentStart:index>0 && pt.parentNode!==trkpts[index-1].parentNode};
       }).filter(pt => pilot || pt.time !== null);
   }
 
   // Tous les points de trace — pour l'affichage du roadbook ou de la trace sur la carte (pas de temps requis)
-  static extractRoutePoints(xml) {
+  static extractRoutePoints(xml,trkpts=this.points(xml,'trkpt'),tracks=null) {
       // Tenter de récupérer trkpt (tracks) OU rtept (routes)
-      const trkpts = this.getAllElements(xml, 'trkpt');
-      const rtepts = this.getAllElements(xml, 'rtept');
+      const rtepts = this.points(xml, 'rtept');
       const allPts = trkpts.length >= rtepts.length ? trkpts : rtepts;
       
       return allPts.map((pt, index) => {
-          const lat = Number(pt.getAttribute("lat")?.trim() || NaN);
-          const lon = Number(pt.getAttribute("lon")?.trim() || NaN);
+          const lat = this.coordinate(pt,'lat');
+          const lon = this.coordinate(pt,'lon');
           if (!(Math.abs(lat) <= 90 && Math.abs(lon) <= 180)) throw new Error("Point GPS invalide : " + (index+1));
           const ele = this.getAllElements(pt, 'ele')[0]?.textContent;
-          const time = this.getAllElements(pt, 'time')[0]?.textContent;
+          const time = tracks && allPts===trkpts ? tracks[index].time : this.pointTime(pt).time;
           return { id:index, lat, lon, lng:lon, ele:ele ? Number(ele) : null,
-              time:time ? Date.parse(time) : null,
+              time,
               segmentStart:index > 0 && pt.parentNode !== allPts[index-1].parentNode };
       });
   }
@@ -141,9 +178,10 @@ class GPXParser {
   }
 
   static extractWaypoints(xml, includeNotes = false) {
-      const wpts = this.getAllElements(xml, "wpt");
+      const wpts = this.points(xml, "wpt");
       
-      const imperial = this.getAllElements(xml, 'units')[0]?.textContent.trim() === 'statute';
+      const imperial = this.getAllElements(xml, 'units').find(n=>
+          this.isGPX(n) || /^https?:\/\/www\.openrally\.org\//i.test(n.namespaceURI))?.textContent.trim() === 'statute';
       let parsedWpts = wpts.map((wpt,index) => {
           const numeric = value => {
               const raw = value?.trim();

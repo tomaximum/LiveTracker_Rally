@@ -7,6 +7,9 @@ window.RallyChecks = (() => {
         for (const {gpx} of pilots) {
             const {name,trackPoints:points} = gpx;
             if (!points?.length) continue;
+            const local=points.find(p=>p.localTime);
+            if(local) issues.push({name,point:local,message:name+' · Heure sans fuseau au point '+(local.id+1)+
+                ' · heure locale du navigateur appliquée, vérifier le décalage UTC.'});
             const key = [points.length,points[0].time,points.at(-1).time].join('/');
             const peers = groups.get(key) || [];
             const same = peers.find(peer=>points.every((p,i)=>{
