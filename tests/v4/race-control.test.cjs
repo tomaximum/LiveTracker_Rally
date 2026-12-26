@@ -382,3 +382,12 @@ test('Les motifs hors classement conservent les deux bornes de la première coup
     assert.match(rows[1],/Coupure.*00:00:00.000Z.*00:00:30.250Z";30,25$/);
     assert.match(rows[2],/ASS absente";"";"";""$/);
 });
+test('Écarts au premier et au précédent, égalité et passage de minute',()=>{
+    const tools=require('node:vm').runInNewContext(read('js/export.js')+';ExportTools');
+    const results=[59.999,60.001,60.001,61.25].map((score,i)=>({score,rank:i+1,name:'P'+i}));
+    const rows=tools.detailCSV('scores',{results,engine:{config:{mode:'time'}}}).split('\r\n');
+    assert.match(rows[1],/;59,999;0;""$/);
+    assert.match(rows[2],/;60,001;0,002;0,002$/);
+    assert.match(rows[3],/;60,001;0,002;0$/);
+    assert.match(rows[4],/;61,25;1,251;1,249$/);
+});

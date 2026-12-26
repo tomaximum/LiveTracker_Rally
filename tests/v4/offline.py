@@ -91,12 +91,18 @@ with sync_playwright() as pw:
             assert data.startswith(b'%PDF')
     find('#rr-audit summary').click()
     reports={}
-    for kind in ['passages','penalties','review']:
+    for kind in ['scores','passages','penalties','review']:
         with page.expect_download() as dl:
             find('#btn-export-'+kind).click()
         with dl.value.path().open(encoding='utf-8-sig',newline='') as f:
             reports[kind]=list(csv.DictReader(f,delimiter=';'))
     expected=page.evaluate("rrState.results.map(r=>[r.name,r.wpLog.length,r.totalPenalties+r.timePenalty])")
+    scores=page.evaluate('rrState.results.map(r=>r.score)')
+    assert len(reports['scores'])==len(scores)
+    for i,row in enumerate(reports['scores']):
+        assert row['Concurrent']==expected[i][0]
+        assert abs(float(row['Score (s)'].replace(',','.'))-scores[i])<0.00051
+        assert abs(float(row['Écart au premier (s)'].replace(',','.'))-(scores[i]-scores[0]))<0.00051
     for name,count,cost in expected:
         assert sum(row['Concurrent']==name for row in reports['passages'])==count
         retained=[float(row['Coût retenu (s)'].replace(',','.')) for row in reports['penalties'] if row['Concurrent']==name]

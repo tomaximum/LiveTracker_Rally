@@ -122,9 +122,14 @@ def exercise(browser,folder,width,count,ranked):
     assert [tuple(row) for row in recovered]==names
     assert page.evaluate("!rrState.map._checks")
     assert page.evaluate("Object.values(rrState.map.competitorLayers).every(e=>e.group.getLayers().length<=2)")
+    gap=select("#ranking-tbody tr").filter(has_text="SIM 002").locator(".rr-gap")
+    initial_gap=gap.inner_text()
+    assert select(".rr-gap").first.inner_text()=="1er"
+    assert page.evaluate('''[59.999,60,3600.01].map(s=>rankingDuration(s,rrState.engine,false))''')==['00:00:59,999','00:01:00','01:00:00,01']
     select("#rr-find").fill("sim 002")
     select("#rr-filter").select_option("OVERSPEED")
     expect(select("#ranking-tbody tr:visible")).to_have_count(1)
+    assert gap.inner_text()==initial_gap
     select("#ranking-tbody tr").filter(has_text="SIM 002").locator(".rr-details").click()
     expect(select(".rr-stage")).to_contain_text("ES 1")
     assert page.evaluate("rrState.map._checks.getLayers().length") == 8

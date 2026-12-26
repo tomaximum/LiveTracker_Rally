@@ -464,7 +464,7 @@ function refreshDetailExports() {
         passages+=result.wpLog.length;
         penalties+=result.penaltiesBox.length+Number(result.timePenalty>0);
     }
-    for(const [kind,label,count] of [['passages','Passages aux WP',passages],['penalties','Pénalités',penalties],
+    for(const [kind,label,count] of [['scores','Scores et écarts',rr.results.length],['passages','Passages aux WP',passages],['penalties','Pénalités',penalties],
         ['review','Hors classement',rr.review.length]]) {
         const button=document.getElementById('btn-export-'+kind);
         button.textContent=label+' · '+count;
@@ -529,6 +529,16 @@ function filterRanking() {
         visible+' / '+results.length+' · exports complets' : '';
 }
 
+function rankingDuration(seconds,engine,regularity) {
+    if(!Number.isFinite(seconds)) return '—';
+    if(seconds<0) return '−'+rankingDuration(-seconds,engine,regularity);
+    const ms=Math.round(seconds*1000);
+    const whole=Math.floor(ms/1000);
+    const digits=ms%1000;
+    const fraction=digits?','+String(digits).padStart(3,'0').replace(/0+$/,''):'';
+    return regularity ? whole+fraction+' s' : engine.formatTime(whole)+fraction;
+}
+
 function renderRRTable() {
     const tbody = document.getElementById('ranking-tbody');
     if (!tbody) return;
@@ -546,8 +556,16 @@ function renderRRTable() {
 
     const formatT = (s) => window.rrState.engine.formatTime(s);
     const isRegul = window.rrState.mode === 'regularity';
+    const duration=s=>rankingDuration(s,window.rrState.engine,isRegul);
+    const leader=window.rrState.results[0].score;
 
     window.rrState.results.forEach((r, i) => {
+        const delta=r.score-leader;
+        let gap='1er';
+        if(i>0) {
+            if(delta===0) gap='Même score';
+            else gap=delta<0.0005 ? '&lt; 0,001 s' : '+'+duration(delta);
+        }
         const tr = document.createElement('tr');
         tr.style.borderBottom = '1px solid #1a2234';
         tr.style.cursor = 'pointer';
@@ -565,12 +583,13 @@ function renderRRTable() {
                 ${formatT(r.neutralizedTime)}
             </td>
             <td>${formatT(r.netTime)}</td>
-            <td>${isRegul ? Math.round(r.timePenalty)+'s' : '—'}</td>
+            <td>${isRegul ? duration(r.timePenalty) : '—'}</td>
             <td style="padding:12px; color: ${r.totalPenalties > 0 ? '#ef4444' : 'var(--accent)'}">
                 ${isRegul ? Math.round(r.totalPenalties || 0) + 's' : '+' + formatT(r.totalPenalties || 0)}
             </td>
             <td style="padding:12px; font-weight:bold; color:var(--text-bright);">
-                ${isRegul ? Math.round(r.score || 0) + 's' : formatT(r.score || 0)}
+                <span class="rr-score">${duration(r.score)}</span>
+                <small class="rr-gap" title="Écart au premier du classement général">${gap}</small>
             </td>
             <td style="padding:12px; display:flex; gap:5px;" class="td-actions">
             </td>

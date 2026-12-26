@@ -274,3 +274,6 @@
 #rr-audit summary{cursor:pointer;font-weight:600;color:#ffca53}
 #rr-audit p{color:#bac9d8;margin:7px 0}
 #rr-audit button{width:100%;margin-top:5px;text-align:left;min-height:40px}
+.rr-score,.rr-gap{display:block;font-variant-numeric:tabular-nums}
+.rr-gap{margin-top:3px;color:#b1c6da;font-size:11px;font-weight:500}
+@media(max-width:480px){.rr-score{font-size:12px;letter-spacing:-.25px}}

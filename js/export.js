@@ -70,6 +70,8 @@ class ExportTools {
     // Les exports de vérification restent locaux. Tous utilisent le même calcul.
     static detailCSV(kind,{results,review=[],engine}) {
         const headers={
+            scores:['Brut (s)','Neutralisé (s)','Net (s)','Référence (s)','Dépassement (s)',
+                'Pénalités de parcours (s)','Score (s)','Écart au premier (s)','Écart au précédent (s)'],
             passages:['N° WP','Contrôle','Types','Rayon de validation (m)','Statut','Passage UTC',
                 'Distance minimale sur le segment (m)','Pénalité WP manqué (s)'],
             penalties:['Nature','N° WP','Contrôle','Motif','Début UTC','Fin UTC','Durée (s)',
@@ -86,7 +88,14 @@ class ExportTools {
         const labels={OVERSPEED:'Survitesse',WPT_MISSED:'Contrôle manqué',OFFTRACK:'Hors trace',
             EARLY_CH:'Avance',LATE_CH:'Retard'};
         const states={VALID:'Validé',MISSED:'Non validé',NOT_REACHED:'Non atteint'};
-        if(kind==='review') {
+        const seconds=v=>Number.isFinite(v)?Math.round(v*1000)/1000:null;
+        if(kind==='scores') {
+            const regular=mode==='regularity';
+            results.forEach((r,i)=>add(r,[
+                r.grossTime,r.neutralizedTime,r.netTime,regular?maxTimeSeconds:null,regular?r.timePenalty:null,
+                r.totalPenalties,r.score,r.score-results[0].score,i?r.score-results[i-1].score:null
+            ].map(seconds)));
+        } else if(kind==='review') {
             for(const r of review) {
                 for(const [i,reason] of r.reasons.entries()) {
                     const gap=i===0?r.gap:null;
@@ -105,7 +114,7 @@ class ExportTools {
                 const numbers=new Map(r.wpLog.map(({waypoint},i)=>[waypoint,i+1]));
                 if(mode==='regularity' && r.timePenalty>0)
                     add(r,['Temps',null,null,'Dépassement de la référence de '+maxTimeSeconds+' s',
-                        null,null,null,null,null,r.timePenalty,r.timePenalty]);
+                        null,null,null,null,null,seconds(r.timePenalty),seconds(r.timePenalty)]);
                 for(const p of r.penaltiesBox) add(r,[labels[p.type] || p.type,numbers.get(p.waypoint),
                     p.waypoint?.name,p.desc,stamp(p.startTime ?? p.time),stamp(p.lastTime),p.durationSeconds,
                     p.limit,p.maxSpeed,p.cost,Math.round(p.cost)]);
@@ -117,7 +126,7 @@ class ExportTools {
     static downloadDetails(kind,rr) {
         const text=this.detailCSV(kind,rr);
         const link=document.createElement('a');
-        link.download={passages:'Passages_WP.csv',penalties:'Penalites.csv',review:'Hors_classement.csv'}[kind];
+        link.download={scores:'Scores_ecarts.csv',passages:'Passages_WP.csv',penalties:'Penalites.csv',review:'Hors_classement.csv'}[kind];
         link.href=URL.createObjectURL(new Blob([text],{type:'text/csv;charset=utf-8'}));
         link.click();
         setTimeout(()=>URL.revokeObjectURL(link.href),30000);
