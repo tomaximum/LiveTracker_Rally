@@ -101,11 +101,31 @@ def exercise(browser,folder,width,count,ranked):
     assert [tuple(row) for row in recovered]==names
     assert page.evaluate("!rrState.map._checks")
     assert page.evaluate("Object.values(rrState.map.competitorLayers).every(e=>e.group.getLayers().length<=2)")
+    select("#rr-find").fill("sim 002")
+    select("#rr-filter").select_option("OVERSPEED")
+    expect(select("#ranking-tbody tr:visible")).to_have_count(1)
     select("#ranking-tbody tr").filter(has_text="SIM 002").locator(".rr-details").click()
     expect(select(".rr-stage")).to_contain_text("ES 1")
     assert page.evaluate("rrState.map._checks.getLayers().length") == 8
     select(".rr-penalty").filter(has_text="Survitesse").first.click()
     expect(select("#main-map .leaflet-popup-content")).to_contain_text("Survitesse")
+    expect(select("#rc-inspection")).to_be_visible()
+    assert "SIM 002" in select("#rc-pilot").input_value()
+    assert page.evaluate("""()=>{
+        const result=rrState.results.find(r=>r.name.includes('SIM 002'));
+        const pen=result.penaltiesBox.find(p=>p.type==='OVERSPEED');
+        return +document.querySelector('#rc-time').value===pen.startTime-result.tracks[0].time;
+    }""")
+    select("#rc-return").click()
+    expect(select("#rc-pilot")).to_have_value("")
+    expect(select("#ranking-tbody tr:visible")).to_have_count(1)
+    select("#rr-reset-filter").click()
+    expect(select("#ranking-tbody tr:visible")).to_have_count(ranked)
+    select("#rr-review > summary").click()
+    select("#rr-review button").filter(has_text="SIM 005").click()
+    expect(select("#rc-reason")).to_contain_text("coupure")
+    assert int(select("#rc-time").input_value())>0
+    select("#rc-return").click()
     if width>720:
         for kind in ("csv","stages","pdf","fiches"):
             with page.expect_download(timeout=30000) as dl:

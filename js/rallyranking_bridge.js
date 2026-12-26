@@ -44,6 +44,14 @@ function initRRBridge() {
 
     if (!dzRoadbook || !dzPilots) return;
 
+    document.getElementById('rr-find').oninput=filterRanking;
+    document.getElementById('rr-filter').onchange=filterRanking;
+    document.getElementById('rr-reset-filter').onclick=()=>{
+        document.getElementById('rr-find').value='';
+        document.getElementById('rr-filter').value='all';
+        filterRanking();
+    };
+
     // Roadbook
     dzRoadbook.onclick = () => inRoadbook.click();
     dzRoadbook.ondragover = e => { e.preventDefault(); dzRoadbook.style.background = 'rgba(255,255,255,0.1)'; };
@@ -330,7 +338,7 @@ function calculateRRScoring() {
         const ptTracks = (p.gpx.trackPoints && p.gpx.trackPoints.length > 0) ? p.gpx.trackPoints : (p.gpx.route || p.gpx.routePoints || []);
         const res = window.rrState.engine.calculateCompetitor({ tracks: ptTracks });
         if (res.review.length) {
-            review.push({name:p.gpx.name,reasons:res.review});
+            review.push({name:p.gpx.name,reasons:res.review,gap:res.firstGap});
             return;
         }
         res.name = p.gpx.name;
@@ -377,18 +385,18 @@ function renderReview(items) {
     const title = document.createElement('summary');
     title.textContent = 'Hors classement · ' + items.length + ' à vérifier';
     panel.append(title);
-    for (const {name,reasons} of items) {
+    for (const {name,reasons,gap} of items) {
         const row = document.createElement('p');
         const button = document.createElement('button');
         button.type = 'button';
         button.className = 'btn';
         button.textContent = 'Revoir · ' + name;
         button.onclick = () => {
-            document.getElementById('rc-sync').checked = false;
-            const pilot = document.getElementById('rc-pilot');
-            pilot.value = name;
-            pilot.dispatchEvent(new Event('change'));
-            pilot.focus();
+            const message=gap ? 'Dernier point avant la coupure de '+((gap.after-gap.before)/1000)+' s' : reasons[0];
+            window.RaceControl.inspect(name,gap?.before,message,button);
+            const first=window.rrState.pilots.find(p=>p.gpx.name===name)?.gpx.trackPoints;
+            const p=gap ? first?.find(pt=>pt.time===gap.before) : first?.[0];
+            if(p) window.rrState.map?.map.setView([p.lat,p.lon],15,{animate:false});
         };
         row.append(button, ' '+reasons.slice(0,4).join(' · '));
         if (reasons.length>4) {
@@ -402,6 +410,25 @@ function renderReview(items) {
     }
 }
 
+function filterRanking() {
+    const normalize=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
+    const search=normalize(document.getElementById('rr-find').value);
+    const kind=document.getElementById('rr-filter').value;
+    const results=window.rrState.results;
+    const rows=document.getElementById('ranking-tbody').rows;
+    let visible=0;
+    for(const [i,result] of results.entries()) {
+        const matches=kind==='all' ||
+            (kind==='penalty' && (result.totalPenalties>0 || result.timePenalty>0)) ||
+            (kind==='time' && result.timePenalty>0) ||
+            result.penaltiesBox.some(p=>kind==='neutral' ? ['EARLY_CH','LATE_CH'].includes(p.type) : p.type===kind);
+        rows[i].hidden=!matches || !normalize(result.name).includes(search);
+        if(!rows[i].hidden) visible++;
+    }
+    document.getElementById('rr-count').textContent=results.length ?
+        visible+' / '+results.length+' · exports complets' : '';
+}
+
 function renderRRTable() {
     const tbody = document.getElementById('ranking-tbody');
     if (!tbody) return;
@@ -412,6 +439,7 @@ function renderRRTable() {
         cell.style.padding = '18px';
         tbody.replaceChildren(document.createElement('tr'));
         tbody.firstChild.append(cell);
+        filterRanking();
         return;
     }
     tbody.innerHTML = '';
@@ -584,6 +612,7 @@ function renderRRTable() {
         actions.appendChild(btnDel);
         tbody.appendChild(tr);
     });
+    filterRanking();
 }
 
 function renderPenaltyDetailsUI() {
@@ -644,8 +673,10 @@ function renderPenaltyDetailsUI() {
             cost.textContent='+'+Math.round(pen.cost)+' s';
             action.append(desc,timing,cost);
             action.onclick=()=>{
+                const instant=pen.startTime ?? pen.time;
+                window.RaceControl?.inspect(r.name,instant,pen.desc+
+                    (Number.isFinite(instant)?' · '+clock(instant)+' UTC':' · heure inconnue'),action);
                 window.rrState.map?.focusOnPenalty(r.name,pen,r.tracks);
-                document.getElementById('main-map').scrollIntoView?.({behavior:'smooth',block:'center'});
             };
             box.append(action);
         }

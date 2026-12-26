@@ -117,7 +117,48 @@ window.RaceControl = (() => {
         }
         draw();
     }
+    let previousView=null;
+    function inspect(name,instant,reason,origin) {
+        const rr=window.rrState;
+        const map=rr.map?.map;
+        const pilot=byId('rc-pilot'), sync=byId('rc-sync');
+        if(!rr.pilots.some(p=>p.gpx.name===name)) return;
+        previousView ??= {
+            name:pilot.value,sync:sync.checked,elapsed:byId('rc-time').value,
+            center:map?.getCenter(),zoom:map?.getZoom(),focus:rr.map?.highlightedName,origin
+        };
+        pilot.value=name;
+        sync.checked=false;
+        rebuild(false);
+        if(Number.isFinite(instant)) {
+            byId('rc-time').value=Math.max(0,Math.min(end-begin,instant-begin));
+            draw();
+        }
+        byId('rc-inspection').hidden=false;
+        byId('rc-reason').textContent=name+' · '+reason;
+        byId('rc-return').focus({preventScroll:true});
+        byId('rc-inspection').scrollIntoView?.({block:'start'});
+    }
+    function restoreView() {
+        if(!previousView) return;
+        const old=previousView;
+        previousView=null;
+        byId('rc-inspection').hidden=true;
+        byId('rc-pilot').value=old.name;
+        byId('rc-sync').checked=old.sync;
+        rebuild(false);
+        byId('rc-time').value=old.elapsed;
+        draw();
+        const rrMap=window.rrState.map;
+        if(old.focus) rrMap?.highlightCompetitor(old.focus,false);
+        else rrMap?.clearHighlight();
+        if(old.center) rrMap.map.setView(old.center,old.zoom,{animate:false});
+        old.origin?.focus();
+    }
     function refresh() {
+        previousView=null;
+        byId('rc-inspection').hidden=true;
+
         const pilots=byId('rc-pilot'), previous=pilots.value;
         pilots.replaceChildren(new Option('Tous les pilotes',''));
         for (const {gpx} of window.rrState.pilots) pilots.add(new Option(gpx.name,gpx.name));
@@ -222,6 +263,7 @@ window.RaceControl = (() => {
         };
         render();
         const slider=byId('rc-time');
+        byId('rc-return').onclick=restoreView;
         byId('rc-play').onclick=()=>{
             if(timer!==null) return pause();
             if (+slider.value>=end-begin) slider.value=0;
@@ -247,5 +289,5 @@ window.RaceControl = (() => {
         refresh();
     }
     document.addEventListener('DOMContentLoaded',init);
-    return {sample,record,refresh,pause,init};
+    return {sample,record,refresh,pause,init,inspect};
 })();

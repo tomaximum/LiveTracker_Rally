@@ -152,3 +152,24 @@ test('CSV des spéciales : date UTC à minuit, durée nette et nom composé',()=
     const csv=exporter.stageCSV([{name:'A, B',stages:[stage,stage]}]);
     assert.match(csv,/1,"A, B",2,2026-02-01T23:59:59.000Z,2026-02-02T00:00:09.500Z,10.5,2,8.5/);
 });
+test('Inspection UTC puis retour au DSS synchronisé sans perdre l’instant',t=>{
+    const {w,$,rc}=fixture(t);
+    for(const [name,delay] of [['A',0],['B',60000]]) {
+        w.rrState.pilots.push({gpx:{name,trackPoints:points.map(p=>({...p,time:p.time+delay}))}});
+        w.rrState.results.push({name,stages:[{start:1000+delay}],wpLog:[]});
+    }
+    rc.refresh();
+    $('sync').checked=true;
+    $('sync').onchange();
+    $('time').value=1500;
+    rc.inspect('B',63000,'Contrôle');
+    assert.equal($('pilot').value,'B');
+    assert.equal($('sync').checked,false);
+    assert.equal($('time').value,'2000');
+    rc.inspect('A',1000,'Seconde inspection');
+    $('return').click();
+    assert.equal($('pilot').value,'');
+    assert.equal($('time').value,'1500');
+    assert.equal($('sync').checked,true);
+    assert.equal($('inspection').hidden,true);
+});

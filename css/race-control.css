@@ -159,3 +159,10 @@
 #li-rows small {display:block;color:#a6bad2}
 #li-rows input:disabled+span small,#li-dialog #li-error {color:#ff9797}
 #li-apply {background:#ffca53;color:#171923;width:100%}
+#rr-filters {padding:10px 12px;margin:0 0 12px}
+#rr-filters input {min-width:0;flex:1 1 150px}
+#rr-count {color:#b4c3d6;font-size:12px}
+#ranking-tbody tr[hidden] {display:none!important}
+#rc-inspection {padding:10px 12px;border-left:3px solid #ffca53;background:#202e40;margin-bottom:12px;scroll-margin-top:12px;overflow-wrap:anywhere}
+#rc-inspection:not([hidden]) {display:flex;flex-wrap:wrap;align-items:center;gap:8px;justify-content:space-between}
+#rc-reason {color:#ffda83}

@@ -176,6 +176,7 @@ class ScoringEngine {
         for (let i = 1; i < tracks.length; i++) {
             const p_curr = tracks[i];
             if (this.isGap(p_prev,p_curr)) {
+                result.firstGap ??= {before:p_prev.time,after:p_curr.time};
                 result.review.push("Rupture GPS au point " + (i+1));
                 // Après une coupure, aucune durée commencée avant ne peut être certifiée.
                 inSpecial = inNeutral = false;
