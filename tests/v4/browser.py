@@ -175,6 +175,47 @@ def exercise(browser,folder,width,count,ranked):
     select("#li-apply").click()
     assert page.evaluate("rrState.pilots.length")==count+1
     assert page.evaluate("rrState.pilots.at(-1).gpx.trackPoints.length")==3
+    # Lot mixte, collisions, protection du direct et persistance.
+    def gpx(name,x):
+        raw=f'<gpx><trk><trkseg><trkpt lat="48" lon="{x}"><time>2026-01-01T10:00:00Z</time></trkpt><trkpt lat="48" lon="4"><time>2026-01-01T10:00:10Z</time></trkpt></trkseg></trk></gpx>'
+        return dict(name=name+'.GpX',mimeType='application/gpx+xml',buffer=raw.encode())
+    def send(files):
+        select('#input-pilots').set_input_files(files)
+    def finish():
+        page.wait_for_function('()=>!RallyEvents.pending.size')
+    live=page.evaluate('rrState.pilots.at(-1).gpx.name')
+    send([gpx(f'Lot{i}',i/100) for i in range(count)]+[
+        gpx('Lot0',2),gpx('Copie',0),gpx('Erreur',181),gpx(live,3)])
+    finish()
+    assert page.evaluate('rrState.pilots.length')==count*2+2
+    expect(select('#gpx-rejected p')).to_have_count(3)
+    expect(select('#gpx-list')).to_contain_text('trace identique à Lot0')
+    page.evaluate("document.getElementById('gpx-checks').open=true")
+    with page.expect_download() as report:
+        select('#gpx-report').click()
+    assert 'Copie' in report.value.path().read_text()
+    send([gpx('Lot0',4),gpx('Lot1',5)])
+    select('#gpx-choices input').first.check()
+    select('#gpx-conflicts [value=apply]').click()
+    finish()
+    send([gpx('Lot0',6)])
+    expect(select('#gpx-conflicts')).to_be_visible()
+    page.keyboard.press('Escape')
+    finish()
+    page.evaluate('RallyEvents.save()')
+    page.reload()
+    page.wait_for_function('()=>rrState.pilots.length>0')
+    assert page.evaluate("rrState.pilots.filter(p=>['Lot0','Lot1'].includes(p.gpx.name)).map(p=>p.gpx.trackPoints[0].lon)")==[4,.01]
+    assert page.evaluate("rrState.pilots.filter(p=>p.gpx.liveId).length")==1
+    assert page.evaluate("document.body.scrollWidth <= innerWidth")
+    bad=(root/"tests/v4/reference.gpx").read_text().replace('<o:fz clear="15"/>','')
+    select('#input-roadbook').set_input_files(dict(name="incomplet.gpx",mimeType="application/gpx+xml",buffer=bad.encode()))
+    finish()
+    expect(select('#gpx-checks')).to_have_attribute('data-level','error')
+    expect(select('#gpx-list')).to_contain_text('fz manquant')
+    assert not page.evaluate("validateRankingInputs('time')")
+    assert 'fz manquant' in errors.pop()
+    assert page.evaluate('rrState.results.length')==0
     assert not errors,errors
     print(width,count,ranked,"OK")
     page.close()

@@ -1,15 +1,8 @@
 class GPXParser {
   static getAllElements(xml, nodeName) {
-      // First try normal tag name
-      let nodes = Array.from(xml.getElementsByTagName(nodeName));
-      if (nodes.length === 0) {
-          // If strict namespacing is used, search ignoring namespace prefix
-          nodes = Array.from(xml.getElementsByTagNameNS("*", nodeName));
-          if (nodes.length === 0) {
-              const all = Array.from(xml.getElementsByTagName("*"));
-              nodes = all.filter(el => el.nodeName.toLowerCase().endsWith(nodeName) || el.localName === nodeName);
-          }
-      }
+      // Une trace peut combiner un préfixe et le namespace GPX par défaut.
+      const nodes = Array.from(xml.getElementsByTagNameNS?.("*", nodeName) || []);
+      if (!nodes.length) return Array.from(xml.getElementsByTagName(nodeName));
       return nodes;
   }
 
@@ -39,33 +32,50 @@ class GPXParser {
           if (!segments.length || point.segmentStart) segments.push([]);
           segments.at(-1).push(point);
       }
-      const diagnostics = this.diagnose(waypoints);
-      for (const wp of allWaypoints) {
-          if (!wp.isScoringWpt && wp.roles.some(role => role !== 'note'))
-              diagnostics.push(wp.name + " : contrôle ignoré, rayons absents");
+      const issues = pilot ? [] : this.audit(waypoints);
+      const warn = (message,wp) => issues.push({message,wp,blocking:false});
+      if (!pilot) {
+          for (const wp of allWaypoints) {
+              if (!wp.isScoringWpt && wp.roles.some(role => role !== 'note'))
+                  warn(wp.name + " : contrôle ignoré, rayons absents",wp);
+              if (wp.defaultClear) warn(wp.name + " : rayon de validation par défaut (90 m)",wp);
+          }
+          if (!routePoints.some((pt,i)=>i && !pt.segmentStart))
+              warn("Tracé insuffisant : contrôle du corridor indisponible.");
+          if (!waypoints.some(w=>w.roles.includes('dss'))) warn("Aucune spéciale DSS/ASS définie.");
       }
-      if (!pilot && !routePoints.length) diagnostics.push("Tracé absent : contrôle du corridor indisponible.");
-      return { trackPoints, routePoints, waypoints, route: routePoints, segments, diagnostics, allWaypoints };
+      const diagnostics = issues.map(issue=>issue.message);
+      return { trackPoints, routePoints, waypoints, route: routePoints, segments, diagnostics, issues, allWaypoints };
+  }
+
+  static audit(waypoints) {
+      const issues = [];
+      const fail = (wp,reason)=>issues.push({wp,message:wp.name+' : '+reason,blocking:true});
+      const pairs = [['dss','ass'],['dz','fz'],['dn','fn'],['dt','ft']];
+      const active = new Map();
+      for (const wp of waypoints) {
+          for (const [start,end] of pairs) {
+              if (wp.roles.includes(end) && !active.delete(start)) fail(wp,end+' sans '+start);
+          }
+          if (wp.roles.includes('dss') && (active.has('dn') || active.has('dt')))
+              fail(wp,'zone horaire ouverte avant le départ');
+          if (wp.roles.includes('ass') && (active.has('dn') || active.has('dt')))
+              fail(wp,'zone horaire ouverte à l’arrivée');
+          for (const [start,end] of pairs) {
+              if (!wp.roles.includes(start)) continue;
+              if (active.has(start)) fail(active.get(start),end+' manquant');
+              if ((start==='dn' && active.has('dt')) || (start==='dt' && active.has('dn')))
+                  fail(wp,'neutralisation et transfert superposés');
+              if (start==='dz' && !(wp.speedLimit>0)) fail(wp,'vitesse absente');
+              active.set(start,wp);
+          }
+      }
+      for (const [start,end] of pairs) if (active.has(start)) fail(active.get(start),end+' manquant');
+      return issues;
   }
 
   static diagnose(waypoints) {
-      const errors = [];
-      for (const [start,end] of [['dss','ass'],['dz','fz'],['dn','fn'],['dt','ft']]) {
-          let opened = null;
-          for (const wp of waypoints) {
-              if (wp.roles.includes(end)) {
-                  if (!opened) errors.push(wp.name + ' : ' + end + ' sans ' + start);
-                  opened = null;
-              }
-              if (wp.roles.includes(start)) {
-                  if (opened) errors.push(opened.name + ' : ' + end + ' manquant');
-                  opened = wp;
-                  if (start === 'dz' && !(wp.speedLimit > 0)) errors.push(wp.name + ' : vitesse absente');
-              }
-          }
-          if (opened) errors.push(opened.name + ' : ' + end + ' manquant');
-      }
-      return errors;
+      return this.audit(waypoints).map(issue=>issue.message);
   }
 
   // Points avec timestamp obligatoire — pour le calcul des concurrents
@@ -134,9 +144,15 @@ class GPXParser {
       const wpts = this.getAllElements(xml, "wpt");
       
       const imperial = this.getAllElements(xml, 'units')[0]?.textContent.trim() === 'statute';
-      let parsedWpts = wpts.map(wpt => {
-          const lat = parseFloat(wpt.getAttribute("lat"));
-          const lon = parseFloat(wpt.getAttribute("lon"));
+      let parsedWpts = wpts.map((wpt,index) => {
+          const numeric = value => {
+              const raw = value?.trim();
+              if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(raw || '') || !Number.isFinite(Number(raw)))
+                  throw Error('Valeur GPX invalide au waypoint ' + (index + 1));
+              return Number(raw);
+          };
+          const lat = numeric(wpt.getAttribute("lat"));
+          const lon = numeric(wpt.getAttribute("lon"));
           const nameNode = wpt.getElementsByTagNameNS("*", "name")[0];
           const name = nameNode ? nameNode.textContent : "WPT";
           const descNode = wpt.getElementsByTagNameNS("*", "desc")[0];
@@ -185,34 +201,34 @@ class GPXParser {
                           type = candidateType;
                       }
                       
-                      if (child.hasAttribute('open')) openRaw = parseFloat(child.getAttribute('open'));
-                      if (child.hasAttribute('clear')) clearRaw = parseFloat(child.getAttribute('clear'));
-                      if (child.hasAttribute('speed')) speedLimit = parseFloat(child.getAttribute('speed'));
-                      if (child.hasAttribute('time')) timecontrol = parseFloat(child.getAttribute('time')) / 60;
+                      if (child.hasAttribute('open')) openRaw = numeric(child.getAttribute('open'));
+                      if (child.hasAttribute('clear')) clearRaw = numeric(child.getAttribute('clear'));
+                      if (child.hasAttribute('speed')) speedLimit = numeric(child.getAttribute('speed'));
+                      if (child.hasAttribute('time')) timecontrol = numeric(child.getAttribute('time')) / 60;
                   }
 
                   // 1.b Support aussi de la structure enfant (<openrally:open>800</openrally:open>)
-                  if (localName === 'open' && child.textContent) openRaw = parseFloat(child.textContent);
-                  if (localName === 'clear' && child.textContent) clearRaw = parseFloat(child.textContent);
+                  if (localName === 'open' && child.textContent) openRaw = numeric(child.textContent);
+                  if (localName === 'clear' && child.textContent) clearRaw = numeric(child.textContent);
                   if (localName === 'waypointtype' && child.textContent) type = child.textContent.toLowerCase().trim();
-                  if (localName === 'speed' && child.textContent) speedLimit = parseFloat(child.textContent);
+                  if (localName === 'speed' && child.textContent) speedLimit = numeric(child.textContent);
               }
           }
 
           // 2. Recherche des autres balises spécifiques (timecontrol, neutralization, speed) si non trouvées
           if (speedLimit === null) {
               const spNode = this.getExtNode(wpt, "speed");
-              if (spNode && spNode.textContent) speedLimit = parseFloat(spNode.textContent);
+              if (spNode && spNode.textContent) speedLimit = numeric(spNode.textContent);
           }
           
           const tcNode = this.getExtNode(wpt, "timecontrol");
           if (tcNode && tcNode.hasAttribute("allowed")) {
-              timecontrol = parseFloat(tcNode.getAttribute("allowed"));
+              timecontrol = numeric(tcNode.getAttribute("allowed"));
           }
 
           const neutralNode = this.getExtNode(wpt, "neutralization");
           if (neutralNode && neutralNode.textContent) {
-              neutralization = parseFloat(neutralNode.textContent) / 60;
+              neutralization = numeric(neutralNode.textContent) / 60;
           }
 
           // 3. Fallback "Rally Navigator" (desc) uniquement si absent du XML formel
@@ -252,6 +268,9 @@ class GPXParser {
               }
           }
 
+          const defaultClear = isScoringWpt && clear === null;
+          if ([open,speedLimit,timecontrol,neutralization].some(n=>n!==null && (!Number.isFinite(n) || n<0)))
+              throw Error(name+' : rayon, vitesse ou durée invalide');
           // Defaults en cas de valeur partielle
           if (imperial) {
               if (clear !== null) clear *= 0.9144;
@@ -276,7 +295,7 @@ class GPXParser {
           roles.add(type || (isScoringWpt ? 'wpm' : 'note'));
           const comment = this.getAllElements(wpt, "cmt")[0]?.textContent || "";
           return {
-              roles: [...roles], comment, lat, lon, name, desc, 
+              roles: [...roles], defaultClear, comment, lat, lon, name, desc, 
               type: type || 'wpm', 
               open: parseFloat(open), 
               clear: parseFloat(clear), 

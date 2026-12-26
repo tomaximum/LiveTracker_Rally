@@ -200,3 +200,23 @@ test('Carte PDF : pas de liaison entre les segments et coordonnées nulles accep
     assert.deepEqual(drawing.map(p=>p[0]),['moveTo','lineTo','moveTo','lineTo']);
     assert.ok(drawing.every(([,x,y])=>Number.isFinite(x)&&Number.isFinite(y)));
 });
+test('FN et DT sur un même contrôle ferment puis ouvrent la bonne zone',()=>{
+    const waypoints=[['dss'],['dn'],['fn','dt'],['ft'],['ass']].map((roles,i)=>({
+        ...point(i*100,0),name:String(i),type:roles[0],roles,clear:5,timecontrol:1
+    }));
+    const tracks=[point(-100,0),...waypoints.map((_,i)=>point(i*100,60*(i+1)))];
+    const r=new ScoringEngine({waypoints},{mode:'scratch'}).calculateCompetitor({tracks});
+    assert.equal(r.review.length,0);
+    assert.ok(Math.abs(r.neutralizedTime-120)<0.01);
+    assert.equal(r.stages.length,1);
+});
+test('ASS et DSS communs puis retour au même point après sortie du cercle',()=>{
+    const waypoints=[['dss'],['ass','dss'],['ass']].map((roles,i)=>({
+        ...point(i?100:0,0),name:String(i),type:roles[0],roles,clear:5
+    }));
+    const tracks=[-10,0,100,200,100].map((x,i)=>point(x,i*10));
+    const r=new ScoringEngine({waypoints},{mode:'scratch'}).calculateCompetitor({tracks});
+    assert.equal(r.review.length,0);
+    assert.equal(r.stages.length,2);
+    assert.ok(r.stages[1].gross>19);
+});

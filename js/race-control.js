@@ -156,6 +156,7 @@ window.RaceControl = (() => {
         old.origin?.focus();
     }
     function refresh() {
+        window.RallyChecks?.refresh();
         previousView=null;
         byId('rc-inspection').hidden=true;
 

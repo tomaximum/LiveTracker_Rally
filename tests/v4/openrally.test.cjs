@@ -38,3 +38,46 @@ test('Préfixe GPX explicite',()=>{
     assert.equal(p.waypoints.length,6);
     assert.equal(p.segments.length,2);
 });
+test('Structure, vitesse et rayons de secours',()=>{
+    for (const fragment of ['<o:fz clear="15"/>','<o:speed>30</o:speed>','<o:ass clear="30"/>'])
+        assert.ok(read(xml.replace(fragment,'')).issues.some(i=>i.blocking));
+    const fallback=read(xml.replace('clear="30"','open="300"'));
+    assert.equal(fallback.issues.length,1);
+    assert.equal(fallback.issues[0].blocking,false);
+    assert.equal(fallback.waypoints[0].clear,90);
+});
+test('Refuser les valeurs XML tronquées ou négatives',()=>{
+    for (const [from,to] of [['48','48abc'],['30','30m'],['600','-20'],['12','12min']])
+        assert.throws(()=>read(xml.replace(from,to)),/invalide/);
+});
+test('Transfert et neutralisation imbriqués',()=>{
+    const w=read(xml).waypoints;
+    [w[2],w[3]]=[w[3],w[2]];
+    assert.ok(win.GPXParser.audit(w).some(i=>i.blocking && i.message.includes('superposés')));
+});
+win.eval(fs.readFileSync(path.join(__dirname,'../../js/checks.js'),'utf8'));
+test('Même créneau, copie exacte, changement de segment et seuil strict',()=>{
+    const pilot=(name,lon=0,segmentStart=false)=>({gpx:{name,trackPoints:[
+        {time:0,lat:0,lon:0},{time:10000,lat:0,lon,segmentStart}
+    ]}});
+    const pilots=[pilot('A'),pilot('B',1),pilot('C'),pilot('D',0,true)];
+    const inspect=s=>win.RallyChecks.inspect(pilots,s);
+    assert.equal(inspect(10).length,2);
+    assert.match(inspect(0)[0].message,/C .*identique à A/);
+    assert.match(inspect(0)[1].message,/D .*rupture/);
+    assert.equal(inspect(9).length,5);
+});
+test('Une zone ouverte avant le DSS ne doit pas produire un temps net négatif',()=>{
+    const w=read(xml).waypoints;
+    [w[0],w[1]]=[w[1],w[0]];
+    assert.ok(win.GPXParser.audit(w).some(i=>i.message.includes('avant le départ')));
+});
+test('Les préfixes mixtes ne suppriment aucun point et runtime ne vaut pas time',()=>{
+    const p=win.GPXParser.parse('<gpx xmlns:g="http://www.topografix.com/GPX/1/1"><trk><trkseg>'+
+        '<trkpt lat="0" lon="0"><runtime>2026-01-01T10:00:00Z</runtime></trkpt>'+
+        '<g:trkpt lat="1" lon="0"><g:time>2026-01-01T10:01:00Z</g:time></g:trkpt>'+
+        '</trkseg></trk></gpx>',{pilot:true});
+    assert.equal(p.trackPoints.length,2);
+    assert.equal(p.trackPoints[0].time,null);
+    assert.ok(Number.isFinite(p.trackPoints[1].time));
+});

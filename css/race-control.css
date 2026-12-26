@@ -172,3 +172,14 @@
 #rules-changes {max-height:150px;overflow:auto;list-style:none;padding:0}
 #rules-changes li {padding:3px 0}
 #rules-apply {background:#ffca53;color:#171923}
+#gpx-checks,#gpx-batch{padding:10px;font-size:13px;overflow-wrap:anywhere}
+#gpx-checks summary,#gpx-batch summary{cursor:pointer;font-weight:600;color:#6ee7b7}
+#gpx-checks[data-level=warning] summary,#gpx-batch[data-errors=true] summary{color:#fbbf24}
+#gpx-checks[data-level=error] summary{color:#fda4af}
+#gpx-list,#gpx-batch div{max-height:30vh;overflow:auto}
+#gpx-list p{border-top:1px solid #303d50;padding-top:8px}
+#gpx-conflicts{margin:auto;width:min(560px,94vw);max-height:92dvh;overflow:auto}
+#gpx-conflicts::backdrop{background:#020811ce}
+#gpx-choices{max-height:44dvh;overflow:auto;margin-bottom:12px}
+#gpx-choices label{padding:10px 0;border-top:1px solid #303d50;overflow-wrap:anywhere}
+#gpx-choices input{flex:none;width:20px;height:20px;accent-color:#ffca53}

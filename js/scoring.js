@@ -84,8 +84,8 @@ class ScoringEngine {
                     if (f===null || (i===segment && f<fraction)) continue;
                     // Une position encore dans le cercle ne constitue pas une nouvelle entrée.
                     if (f===0 && i>1 && !this.isGap(tracks[i-2],a)) continue;
-                    if (roles.includes('dss')) departure={...w,segment:i};
                     if (roles.includes('ass')) departure=null;
+                    if (roles.includes('dss')) departure={...w,segment:i};
                     segment=i;
                     fraction=f;
                     yield {index:j,segment,time:Math.round(a.time+f*(point.time-a.time))};
@@ -228,21 +228,6 @@ class ScoringEngine {
 
                 result.wpLog.push({ waypoint:w, status:'VALID', dist:d, time, segment:i });
 
-                if (roles.has('dss')) {
-                    if (inSpecial) result.review.push('DSS avant fermeture de la spéciale');
-                    inSpecial = true;
-                    stageNeutral = 0;
-                    dssTime = time;
-                }
-                if (roles.has('fz')) zoneLimit = null;
-                if (roles.has('dz')) zoneLimit = w.speedLimit || null;
-                if (roles.has('dn') || roles.has('dt')) {
-                    if (inNeutral) result.review.push('Zone horaire déjà ouverte');
-                    inNeutral = true;
-                    neutralStartPt = {time, end:roles.has('dn') ? 'fn' : 'ft'};
-                    neutralWpt = w;
-                    neutralLimit = w.speedLimit || null;
-                }
                 if (roles.has('fn') || roles.has('ft')) {
                     if (inNeutral && roles.has(neutralStartPt.end)) {
                         const durS = (time - neutralStartPt.time) / 1000;
@@ -285,6 +270,22 @@ class ScoringEngine {
                     inSpecial = inNeutral = false;
                     neutralLimit = null;
                 }
+                if (roles.has('dss')) {
+                    if (inSpecial) result.review.push('DSS avant fermeture de la spéciale');
+                    inSpecial = true;
+                    stageNeutral = 0;
+                    dssTime = time;
+                }
+                if (roles.has('fz')) zoneLimit = null;
+                if (roles.has('dz')) zoneLimit = w.speedLimit || null;
+                if (roles.has('dn') || roles.has('dt')) {
+                    if (inNeutral) result.review.push('Zone horaire déjà ouverte');
+                    inNeutral = true;
+                    neutralStartPt = {time, end:roles.has('dn') ? 'fn' : 'ft'};
+                    neutralWpt = w;
+                    neutralLimit = w.speedLimit || null;
+                }
+
 
                 nextWptIdx = j + 1;
                 // v2.9.0.009: Fin de course dès que tous les WP sont validés

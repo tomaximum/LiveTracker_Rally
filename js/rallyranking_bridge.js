@@ -62,6 +62,7 @@ function initRRBridge() {
     };
     inRoadbook.onchange = e => {
         if (e.target.files.length > 0) handleRRRoadbook(e.target.files[0]);
+        e.target.value='';
     };
 
     // Pilots
@@ -70,10 +71,11 @@ function initRRBridge() {
     dzPilots.ondragleave = e => { e.preventDefault(); dzPilots.style.background = ''; };
     dzPilots.ondrop = e => {
         e.preventDefault(); dzPilots.style.background = '';
-        for(let file of e.dataTransfer.files) handleRRPilot(file);
+        handleRRPilots(e.dataTransfer.files);
     };
     inPilots.onchange = e => {
-        for(let file of e.target.files) handleRRPilot(file);
+        handleRRPilots(e.target.files);
+        e.target.value='';
     };
 
 
@@ -107,6 +109,7 @@ function initRRBridge() {
     };
 
     document.getElementById('btn-reset-rr').onclick = () => {
+        if (window.RallyEvents?.pending.size) return alert('Import en cours, attendez la fin de la lecture.');
         if (confirm("⚠️ Voulez-vous vraiment TOUT EFFACER (Roadbook, Traces, Config) ?\nCette action est irréversible et effacera votre session actuelle.")) {
             window.rrState.pilots=[];
             window.rrState.roadbook=null;
@@ -242,40 +245,97 @@ function handleRRRoadbook(file) {
     reader.readAsText(file);
 }
 
-function handleRRPilot(file) {
-    if(!file.name.toLowerCase().endsWith('.gpx')) return;
-    const reader = new FileReader();
-    window.RallyEvents?.pending.add(reader);
-    reader.addEventListener('loadend',()=>window.RallyEvents?.pending.delete(reader));
-    reader.onload = async e => {
-        try {
-            const xml = e.target.result;
-            const parsed = GPXParser.parse(xml, { pilot: true });
-            ScoringEngine.validateTracks(parsed.trackPoints);
+let pilotQueue=Promise.resolve();
+function handleRRPilots(files) {
+    const batch=Array.from(files);
+    if (!batch.length) return;
+    const pending=window.RallyEvents?.pending;
+    pending?.add(batch);
+    pilotQueue=pilotQueue.then(()=>importPilotBatch(batch))
+        .catch(err=>alert('Import interrompu · '+err.message))
+        .finally(()=>pending?.delete(batch));
+    return pilotQueue;
+}
 
-            parsed.name = file.name.replace('.gpx', '').replace('.GPX', '');
-            parsed._xml = xml; // Sauvegarde pour la télémétrie post-config
-            
-            // Check if already exist to update instead of duplicate
-            const existing = window.rrState.pilots.findIndex(p => p.gpx.name === parsed.name);
-            if(existing >= 0) window.rrState.pilots[existing] = { raw: file, gpx: parsed };
-            else window.rrState.pilots.push({ raw: file, gpx: parsed });
-            
-            invalidateResults();
-            const statusEl = document.getElementById('status-pilots');
-            const pilotNames = window.rrState.pilots.map(p => p.gpx.name).join(', ');
-            statusEl.textContent=window.rrState.pilots.length+' traces analysées · '+pilotNames;
+function chooseReplacements(conflicts) {
+    const dialog=document.getElementById('gpx-conflicts');
+    const rows=document.getElementById('gpx-choices');
+    rows.replaceChildren();
+    const describe=gpx=>gpx.trackPoints.length+' pts · '+new Date(gpx.trackPoints[0].time).toISOString();
+    const choices=conflicts.map(({old,gpx})=>{
+        const label=document.createElement('label');
+        const input=document.createElement('input');
+        input.type='checkbox';
+        label.append(input,gpx.name+' · '+describe(old)+' → '+describe(gpx));
+        rows.append(label);
+        return {input,name:gpx.name};
+    });
+    return new Promise(resolve=>{
+        dialog.returnValue='';
+        dialog.addEventListener('close',()=>{
+            const selected=choices.filter(c=>dialog.returnValue==='apply' && c.input.checked);
+            rows.replaceChildren();
+            resolve(new Set(selected.map(c=>c.name)));
+        },{once:true});
+        dialog.showModal();
+    });
+}
 
-            // v3.1.9: Notify Bot B (Telemetry)
-            if (typeof sendTelemetryMessage === 'function') {
-                sendTelemetryMessage(`🏆 [RANKING] Trace pilote chargée : ${file.name}`);
-            }
-        } catch(err) {
-            console.error(err);
-            alert(file.name + " : " + err.message + " Import refusé. Les traces déjà chargées sont conservées.");
-        }
+async function importPilotBatch(files) {
+    const panel=document.getElementById('gpx-batch');
+    const title=document.getElementById('gpx-progress');
+    const list=document.getElementById('gpx-rejected');
+    list.replaceChildren();
+    panel.hidden=false;
+    panel.open=false;
+    panel.dataset.errors='false';
+    const ready=new Map();
+    const skip=(file,reason)=>{
+        const row=document.createElement('p');
+        row.textContent=file.name+' · '+reason;
+        list.append(row);
     };
-    reader.readAsText(file);
+    for (const [i,file] of files.entries()) {
+        title.textContent='Lecture GPX · '+(i+1)+' / '+files.length;
+        try {
+            if (!/\.gpx$/i.test(file.name)) throw Error('Extension GPX attendue');
+            const name=file.name.slice(0,-4).trim();
+            if (!name) throw Error('Nom manquant');
+            if (ready.has(name)) throw Error('Nom déjà retenu dans ce lot');
+            const xml=await file.text();
+            const gpx=GPXParser.parse(xml,{pilot:true});
+            ScoringEngine.validateTracks(gpx.trackPoints);
+            ready.set(name,{raw:file,gpx:{...gpx,name,_xml:xml}});
+        } catch(err) {skip(file,err.message);}
+    }
+    const pilots=window.rrState.pilots.slice();
+    const existing=new Map(pilots.map((p,i)=>[p.gpx.name,i]));
+    const conflicts=[];
+    for (const [name,{raw,gpx}] of ready) {
+        if (!existing.has(name)) continue;
+        const old=pilots[existing.get(name)].gpx;
+        if (old.liveId || old._xml===gpx._xml) {
+            skip(raw,old.liveId?'Copie du direct protégée · renommez le fichier':'Déjà chargé');
+            ready.delete(name);
+        } else conflicts.push({old,gpx});
+    }
+    const replace=conflicts.length ? await chooseReplacements(conflicts) : new Set();
+    let added=0;
+    for (const [name,pilot] of ready) {
+        if (!existing.has(name)) { pilots.push(pilot); added++; }
+        else if (replace.has(name)) pilots[existing.get(name)]=pilot;
+        else skip(pilot.raw,'Trace précédente conservée');
+    }
+    const ignored=list.childElementCount;
+    title.textContent=added+' ajout(s) · '+replace.size+' remplacement(s) · '+ignored+' ignoré(s)';
+    panel.open=ignored>0;
+    panel.dataset.errors=String(panel.open);
+    if (!added && !replace.size) return;
+    window.rrState.pilots=pilots;
+    invalidateResults();
+    document.getElementById('status-pilots').textContent=pilots.length+' traces · Recalculer le classement';
+    if (typeof sendTelemetryMessage==='function')
+        sendTelemetryMessage('🏆 [RANKING] Import GPX · '+title.textContent);
 }
 
 function invalidateResults() {
@@ -295,6 +355,9 @@ function invalidateResults() {
 function validateRankingInputs(mode) {
     const reject=message=>{alert(message);return false;};
     const {roadbook,pilots}=window.rrState;
+    if (window.RallyEvents?.pending.size) return reject('Import en cours, attendez la fin de la lecture.');
+    const problem=roadbook?.issues?.find(issue=>issue.blocking);
+    if (problem) return reject('Roadbook à corriger · '+problem.message+' · Voir Contrôle GPX.');
     if (!roadbook) return reject("Chargez d'abord le roadbook de référence.");
     if (!pilots.length) return reject('Chargez au moins une trace pilote.');
     if (!['time','regularity','precision'].includes(mode)) return reject('Mode de classement inconnu.');
@@ -555,6 +618,7 @@ function renderRRTable() {
             input.select();
 
             const commit = () => {
+                if (window.RallyEvents?.pending.size) return renderRRTable();
                 const newName = input.value.trim() || oldName;
                 if(newName!==oldName && window.rrState.pilots.some(p=>p.gpx.name===newName)) {
                     renderRRTable();
@@ -586,6 +650,7 @@ function renderRRTable() {
         btnDel.innerHTML = '🗑';
         btnDel.onclick = (e) => {
             e.stopPropagation();
+            if (window.RallyEvents?.pending.size) return alert('Import en cours, attendez la fin de la lecture.');
             if (!confirm(`Supprimer "${r.name}" de la liste ?`)) return;
             // Remove from array
             window.rrState.pilots = window.rrState.pilots.filter(c => c.gpx.name !== r.name);
