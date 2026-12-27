@@ -1,4 +1,5 @@
 import unittest
+import xml.etree.ElementTree as ET
 from tempfile import TemporaryDirectory
 from pathlib import Path
 from dataclasses import replace
@@ -55,6 +56,24 @@ class OfflineTest(unittest.TestCase):
         self.phone.sync(lambda batch:self.receive(batch[1:]))
         self.assertEqual([p.seq for p in self.phone.batch()],[1])
         self.assertEqual(self.phone.sync(self.receive),1)
+
+    def test_gpx_with_unsent_points_and_gap(self):
+        with self.assertRaises(ValueError):
+            self.phone.gpx()
+        for ts in (1001,2001):
+            self.phone.record(ts,48,3,7)
+        self.phone.sync(self.receive)
+        for ts in (40001,41001):
+            self.phone.record(ts,48,4,8)
+        doc=ET.fromstring(self.phone.gpx())
+        segments=doc.findall('.//{*}trkseg')
+        self.assertEqual([len(s) for s in segments],[2,2])
+        self.assertEqual(segments[0][0][0].text,'1970-01-01T00:00:01.001Z')
+        self.assertEqual(len(self.phone.batch()),2)
+        self.phone.record(39000,48,4,8)
+        with self.assertRaises(ValueError):
+            self.phone.gpx()
+        self.assertEqual(len(self.phone.batch()),3)
 
     def test_invalid_fixes(self):
         for value in (float('nan'),91,-91):

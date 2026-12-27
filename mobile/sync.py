@@ -1,5 +1,7 @@
 """Executable V5 protocol model. No real GPS, credentials or network transport."""
 import sqlite3
+import xml.etree.ElementTree as ET
+from datetime import datetime, timezone
 import math
 from dataclasses import dataclass
 
@@ -48,6 +50,28 @@ class Recorder:
             self.db.execute("INSERT INTO fixes VALUES(?,?,?,?,?,?)",
                             (self.stream,seq,utc_ms,lat,lon,accuracy_m))
         return fix
+
+    def gpx(self,max_gap_ms=30000):
+        """Export recorded points, including pending fixes, without device identifiers."""
+        if max_gap_ms<=0:
+            raise ValueError("seuil de rupture invalide")
+        root=ET.Element('gpx',version='1.1',creator='Rally Control',
+                        xmlns='http://www.topografix.com/GPX/1/1')
+        track=ET.SubElement(root,'trk')
+        previous=None
+        for seq,ts,lat,lon in self.db.execute(
+                'SELECT seq,utc_ms,lat,lon FROM fixes WHERE stream=? ORDER BY seq',(self.stream,)):
+            if previous is not None and ts<=previous[1]:
+                raise ValueError("horodatage non croissant, vérifier les mesures brutes")
+            if previous is None or seq!=previous[0]+1 or ts-previous[1]>max_gap_ms:
+                segment=ET.SubElement(track,'trkseg')
+            point=ET.SubElement(segment,'trkpt',lat=str(lat),lon=str(lon))
+            instant=datetime.fromtimestamp(ts/1000,timezone.utc)
+            ET.SubElement(point,'time').text=instant.isoformat(timespec='milliseconds').replace('+00:00','Z')
+            previous=(seq,ts)
+        if previous is None:
+            raise ValueError("aucune position à exporter")
+        return ET.tostring(root,encoding='utf-8',xml_declaration=True)
 
     def batch(self):
         return [Fix(*row) for row in self.db.execute("""SELECT f.* FROM fixes f

@@ -53,3 +53,11 @@ Lancer `python3 mobile/test_sync.py` sans dépendance externe. Le test écrit un
 Avec les dépendances Chromium de la V4, lancer `python3 mobile/test_ui.py`. Vérifier les deux orientations, le parcours d’arrêt hors réseau et le compteur après reprise. Cette simulation ne mesure ni autonomie ni couverture.
 
 Prochain jalon matériel, trajet témoin de deux heures puis journée de dix heures avec verrouillage, économie d’énergie, redémarrage, GPS désactivé et coupure réseau de 40 minutes. Mesurer les pertes, trous, écarts au témoin, batterie par heure et délai de rattrapage. Chaque point enregistré doit être retrouvé sans doublon ou accompagné d’une erreur visible. À 100 pilotes et 1 Hz, prévoir 3,6 millions de points sur dix heures et tester une reconnexion simultanée. Conserver Telegram comme repli indépendant avec source prioritaire explicite par pilote.
+
+## Export de secours et charge
+
+Le modèle `Recorder.gpx()` produit un GPX 1.1 UTC avec millisecondes à partir de la base du téléphone, y compris les points non transmis. Il sépare les ruptures de séquence et les intervalles supérieurs à 30 secondes par défaut. Un recul d’horloge bloque l’export sans altérer la file. Le flux et les identifiants d’appareil ne sont pas exportés. Les lieux et horaires restent sensibles.
+
+Lancer `python3 mobile/bench.py` pour reproduire le rattrapage de 100 flux, chacun avec 40 minutes à 1 Hz et une réponse perdue. Résultat local du modèle SQLite, 2 500 lots acceptés et 240 000 observations distinctes après dédoublonnage. L’envoi est séquentiel. Ce résultat ne mesure ni les connexions simultanées ni une infrastructure distante.
+
+Après `npm ci --ignore-scripts`, lancer `node mobile/compatibility.cjs` depuis la racine avec Python 3 disponible. Le test génère un GPX en mémoire et utilise le lecteur de traces V4 du dépôt. Les quatre horodatages et la séparation en deux segments sont vérifiés.
