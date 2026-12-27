@@ -855,6 +855,17 @@
                 <small>Avec une tolérance nulle en mode strict, seule l’heure exacte est dans la fenêtre.</small>
             </div>
 
+            <fieldset><legend>Étape et catégorie</legend>
+                <button type="button" id="rr-copy-rds">Copier le barème RDS</button>
+                <p>Vérifiez les valeurs avant calcul. Sans vitesse GPS enregistrée, le mode temps gagné estime la vitesse entre deux positions.</p>
+                <label>Survitesse <select id="rr-cfg-speed-mode"><option value="personnel">Personnel</option><option value="temps_gagne">Temps gagné</option></select></label>
+                <label>Limite DZ <select id="rr-cfg-dz-start"><option value="sortie">À la sortie du cercle</option><option value="entree">À l’entrée du cercle</option></select></label>
+                <label>Temps maximum (s) <input id="rr-cfg-stage-max" type="number" min="1" value="" placeholder="Non défini"></label>
+<label>Plafond des pénalités (s) <input id="rr-cfg-stage-cap" type="number" min="0" value="" placeholder="Non défini"></label>
+<label>Limite de catégorie (km/h) <input id="rr-cfg-category" type="number" min="1" value="" placeholder="Non défini"></label>
+<label>Régularité · avance par seconde <input id="rr-cfg-reg-early" type="number" min="0" value="0" placeholder="Non défini"></label>
+<label>Régularité · retard par seconde <input id="rr-cfg-reg-late" type="number" min="0" value="1" placeholder="Non défini"></label>
+</fieldset>
             <fieldset><legend>Barèmes par zone</legend><label>Neutralisation · retard par seconde <input id="rr-cfg-late-rate" type="number" min="0" value="1" placeholder="Sans plafond"></label>
 <label>Neutralisation · maximum par zone <input id="rr-cfg-zone-max" type="number" min="0" value="" placeholder="Sans plafond"></label>
 <label>Transfert · tolérance de retard (s) <input id="rr-cfg-dt-grace" type="number" min="0" value="60" placeholder="Sans plafond"></label>

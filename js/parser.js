@@ -133,7 +133,17 @@ class GPXParser {
       return trkpts.map((pt, index) => {
           const lat = this.coordinate(pt,'lat');
           const lon = this.coordinate(pt,'lon');
-          return {id:index,lat,lon,...this.pointTime(pt),segmentStart:index>0 && pt.parentNode!==trkpts[index-1].parentNode};
+          const children=Array.from(pt.children || []);
+          const extensions=children.find(n=>n.localName==='extensions' && this.isGPX(n));
+          // TerraPirata en km/h. Un champ GPX direct est en m/s.
+          const terra=Array.from(extensions?.children || []).find(n=>
+              n.namespaceURI==='https://terrapirata.com' && n.localName==='speed');
+          const speed=terra ?? children.find(n=>n.localName==='speed' && this.isGPX(n));
+          const raw=speed?.textContent.trim();
+          if(speed && (!raw || !Number.isFinite(Number(raw)) || Number(raw)<0))
+              throw Error('Vitesse GPS invalide au point '+(index+1));
+          const measured=speed ? {speedKmh:Number(raw)*(terra?1:3.6)} : {};
+          return {id:index,lat,lon,...measured,...this.pointTime(pt),segmentStart:index>0 && pt.parentNode!==trkpts[index-1].parentNode};
       }).filter(pt => pilot || pt.time !== null);
   }
 

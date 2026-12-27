@@ -138,3 +138,12 @@ test('Une extension imbriquée ne change pas les unités du roadbook entier',()=
     const p=read(xml.replace('<o:dss ', '<o:units>statute</o:units><o:dss '));
     assert.equal(p.waypoints[1].speedLimit,30);
 });
+test('Vitesses de trace : unité et espace de noms, sans confusion avec une extension tierce',()=>{
+    const speed=ext=>win.GPXParser.extractTrackPoints(new win.DOMParser().parseFromString(
+        '<gpx xmlns:t="https://terrapirata.com"><trk><trkseg><trkpt lat="0" lon="0"><time>2026-01-01T00:00:00Z</time>'+ext+'</trkpt></trkseg></trk></gpx>','application/xml'))[0].speedKmh;
+    assert.equal(speed('<extensions><t:speed>36</t:speed></extensions>'),36);
+    assert.equal(speed('<speed>10</speed>'),36);
+    assert.equal(speed('<speed>10</speed><extensions><t:speed>0</t:speed></extensions>'),0);
+    assert.equal(speed('<extensions><speed xmlns="urn:tiers">200</speed></extensions>'),undefined);
+    assert.throws(()=>speed('<extensions><t:speed>-10</t:speed></extensions>'),/invalide/);
+});

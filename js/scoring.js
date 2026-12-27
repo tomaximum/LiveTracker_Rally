@@ -9,6 +9,35 @@ class ScoringEngine {
     constructor(roadbook, config) {
         this.roadbook = roadbook;
         this.config = config;
+        const rule=(config?.reglement ?? config)?.survitesse;
+        if(rule==null) return;
+        const nonNegative=n=>Number.isFinite(n) && n>=0;
+        if(rule.type==='personnel') {
+            if(rule.par_kmh!==true || !nonNegative(rule.par_s) || (rule.tolerance_kmh ?? 0)!==0)
+                throw Error('Barème personnel non pris en charge : coefficient par km/h requis, sans tolérance.');
+        } else if(rule.type==='temps_gagne') {
+            if(!Number.isFinite(rule.par_s) || rule.par_s<=0 || !Array.isArray(rule.paliers) ||
+                !rule.paliers.length || rule.paliers.some((p,i)=>!nonNegative(p?.au_dela_kmh) ||
+                    !Number.isFinite(p.multiplicateur) || p.multiplicateur<=0 ||
+                    (i>0 && p.au_dela_kmh<=rule.paliers[i-1].au_dela_kmh)))
+                throw Error('Barème temps gagné invalide : coefficient positif et paliers croissants requis.');
+        } else throw Error('Barème de survitesse non pris en charge : '+rule.type);
+    }
+
+    // Proposition séparée du score. La qualification appartient à la direction de course.
+    static proposedTime(rules,status) {
+        if(status==='non_parti') return rules.non_parti ? {...rules.non_parti} : null;
+        if(status!=='non_arrive') return null;
+        if(rules.non_arrive) return {...rules.non_arrive};
+        return rules.temps_max_ms ? {temps_ms:rules.temps_max_ms} : null;
+    }
+
+    static timeGained(distance,average,limit,rule) {
+        const excess=average-limit;
+        if(!(limit>0 && excess>0)) return 0;
+        const tier=rule.paliers.findLast(p=>excess>p.au_dela_kmh);
+        if(!tier) return 0;
+        return Math.floor(distance*3.6*(1/limit-1/average)*tier.multiplicateur*rule.par_s);
     }
 
     static rankResults(results) {
@@ -236,7 +265,19 @@ class ScoringEngine {
         let zoneLimit = null, zoneIndex = null;
         let neutralLimit = null;
         let zoneEnd=Infinity, neutralEnd=Infinity;
-        const rds=(this.config.reglement ?? this.config).survitesse?.type==='temps_gagne';
+        const rules=this.config.reglement ?? this.config;
+        const rds=rules.survitesse?.type==='temps_gagne';
+        const general=competitor.vitesse_categorie_kmh ?? rules.vitesse_categorie_kmh ?? this.config.speedLimit;
+        let pendingZone=null;
+        const exitTime=(index,w)=>{
+            for(let k=index;k<tracks.length;k++) {
+                const a=tracks[k-1], b=tracks[k];
+                if(this.isGap(a,b)) break;
+                const f=GeoTools.entryFraction(w,b,a);
+                if(f!==null && f>0) return Math.round(b.time-f*(b.time-a.time));
+            }
+            return Infinity;
+        };
         // Le prochain contrôle ne remplace la sortie que si elle manque sur toute la trace.
         const validated=new Set(hits?.map(hit=>hit.index));
         const endOf=(start,role)=>{
@@ -264,16 +305,44 @@ class ScoringEngine {
         // unité jusqu’au score pour éviter les faux écarts entre ex æquo.
         let stageNeutralMs = 0, grossMs = 0, neutralMs = 0;
         let lastPen=null;
-        const checkSpeed = (v, start, end) => {
+        let previousSpeed;
+        const checkSpeed = (v, start, end, a, b) => {
             if (end <= start) return;
-            const limit = zoneLimit ?? neutralLimit ?? this.config.speedLimit;
+            const limit = zoneLimit ?? neutralLimit ?? general;
+            if(rds) {
+                // Une seule observation par point GPS, même si plusieurs contrôles
+                // découpent le segment. Un point isolé ne forme pas une infraction.
+                if(end!==b.time) return;
+                const measured=b.speedKmh ?? v;
+                if(!previousSpeed && a.speedKmh>limit && limit && start===a.time)
+                    previousSpeed={time:a.time,speed:a.speedKmh,limit};
+                const prev=previousSpeed;
+                previousSpeed=limit && measured>limit ? {time:end,speed:measured,limit} : null;
+                if(!previousSpeed || !prev || prev.limit!==limit || prev.time!==a.time) return;
+                const dist=GeoTools.distance(a.lat,GeoTools._getLon(a),b.lat,GeoTools._getLon(b));
+                if(!lastPen || lastPen.lastTime!==a.time || lastPen.limit!==limit) {
+                    lastPen={type:'OVERSPEED',limit,startTime:a.time,distance:0,
+                        speedSum:prev.speed,count:1,maxSpeed:prev.speed,sources:[]};
+                    result.penaltiesBox.push(lastPen);
+                }
+                lastPen.distance+=dist;
+                lastPen.speedSum+=measured;
+                lastPen.count++;
+                lastPen.maxSpeed=Math.max(lastPen.maxSpeed,measured);
+                lastPen.maxOver=lastPen.maxSpeed-limit;
+                lastPen.lastTime=end;
+                lastPen.durationSeconds=(end-lastPen.startTime)/1000;
+                lastPen.cost=ScoringEngine.timeGained(lastPen.distance,lastPen.speedSum/lastPen.count,limit,rules.survitesse);
+                lastPen.sources=[{label:'Temps gagné',start:lastPen.startTime,end}];
+                return;
+            }
             if (limit && v > limit) {
                 const source = zoneLimit != null ? 'DZ · WP '+(zoneIndex+1)
                     : neutralLimit != null ? (neutralStartPt.end==='fn'?'DN':'DT')+' · WP '+(neutralStartPt.index+1)
                     : 'Générale';
                 let over = v - limit;
                 let dtSeconds = (end - start) / 1000;
-                let pen = over * dtSeconds * (this.config.speedCoef ?? 1);
+                let pen = over * dtSeconds * (rules.survitesse?.par_s ?? this.config.speedCoef ?? 1);
                 if (lastPen && lastPen.type === 'OVERSPEED' && lastPen.limit === limit && start === lastPen.lastTime) {
                      lastPen.cost += pen;
                      lastPen.maxOver = Math.max(lastPen.maxOver, over);
@@ -313,7 +382,7 @@ class ScoringEngine {
                 result.review.push("Rupture GPS au point " + (i+1));
                 // Après une coupure, aucune durée commencée avant ne peut être certifiée.
                 inSpecial = inNeutral = false;
-                zoneLimit = neutralLimit = null;
+                zoneLimit = neutralLimit = pendingZone = previousSpeed = null;
                 p_prev = p_curr;
                 continue;
             }
@@ -321,7 +390,13 @@ class ScoringEngine {
             const speed = GeoTools.speed(p_prev, p_curr);
             let ranges;
             const checkInterval=(start,end)=>{
-                checkSpeed(speed,start,end);
+                if(pendingZone && pendingZone.time<=end) {
+                    const split=Math.max(start,pendingZone.time);
+                    checkSpeed(speed,start,split,p_prev,p_curr);
+                    zoneLimit=pendingZone.limit;
+                    pendingZone=null;
+                    checkSpeed(speed,split,end,p_prev,p_curr);
+                } else checkSpeed(speed,start,end,p_prev,p_curr);
                 if (!outside || end<=start || !(timed ? inSpecial : result.racingStarted && !result.racingEnded)) return;
                 ranges ??= outside(p_prev,p_curr);
                 for (const [from,to] of ranges) {
@@ -347,7 +422,7 @@ class ScoringEngine {
                 cursor = time;
                 // Le numéro du prochain point franchi doit dépasser la sortie prévue.
                 // Dans le modèle RDS, il faut une vraie sortie validée.
-                if(!rds && j>zoneEnd) zoneLimit=null;
+                if(!rds && j>zoneEnd) zoneLimit=pendingZone=null;
                 if(!rds && j>neutralEnd) neutralLimit=null;
                 // v2.9.0.006: Le premier waypoint validé active le scoring de course
                 result.racingStarted = true;
@@ -413,8 +488,16 @@ class ScoringEngine {
                     stageNeutralMs = 0;
                     dssTime = time;
                 }
-                if (roles.has('fz')) zoneLimit = null;
-                if (roles.has('dz')) { zoneLimit = w.speedLimit || null; zoneIndex = j; zoneEnd=endOf(j,'fz'); }
+                const previousLimit=zoneLimit;
+                if (roles.has('fz')) zoneLimit=pendingZone=null;
+                if (roles.has('dz')) {
+                    zoneIndex=j;
+                    zoneEnd=endOf(j,'fz');
+                    if(rules.debut_limite_dz==='sortie') {
+                        pendingZone={time:exitTime(i,w),limit:w.speedLimit};
+                        zoneLimit=roles.has('fz') ? Math.max(previousLimit || 0,w.speedLimit) : null;
+                    } else zoneLimit=w.speedLimit || null;
+                }
                 if (roles.has('dn') || roles.has('dt')) {
                     if (inNeutral) result.review.push('Zone horaire déjà ouverte');
                     inNeutral = true;
@@ -469,10 +552,23 @@ class ScoringEngine {
         result.netTime = netMs / 1000;
 
         const regularity = this.config.mode === 'regularity';
-        const excessMs = regularity && this.config.maxTimeSeconds > 0
-            ? Math.max(0, netMs - Math.round(this.config.maxTimeSeconds * 1000)) : 0;
+        const reg=rules.regularite;
+        const reference=reg?.reference_ms ?? Math.round((this.config.maxTimeSeconds || 0)*1000);
+        const delta=netMs-reference;
+        const excessMs=regularity && reference>0
+            ? Math.round(Math.abs(delta)*(delta<0?(reg?.avance_par_s ?? 0):(reg?.retard_par_s ?? 1))) : 0;
+        if(rules.temps_max_ms>0 && netMs>rules.temps_max_ms) result.review.push('Temps maximum dépassé');
+        if(timed && (inSpecial || !result.stages.length || result.stages.length<wpts.filter(w=>(w.roles || [w.type]).includes('ass')).length)) {
+            const proposal=ScoringEngine.proposedTime(rules,'non_arrive');
+            if(proposal) {
+                result.proposal=proposal;
+                result.review.push('Étape non terminée · proposition à confirmer : '+proposal.temps_ms/1000+' s'+
+                    (proposal.penalite!=null?', pénalité '+proposal.penalite:''));
+            }
+        }
         result.timePenalty = excessMs / 1000;
-        result.totalPenalties = result.penaltiesBox.reduce((acc, p) => acc + Math.round(p.cost), 0);
+        result.totalBeforeLimit=result.penaltiesBox.reduce((acc,p)=>acc+Math.round(p.cost),0);
+        result.totalPenalties=Math.min(result.totalBeforeLimit,rules.penalite_max ?? Infinity);
         result.score = ((regularity ? excessMs : netMs) + result.totalPenalties * 1000) / 1000;
 
         return result;
