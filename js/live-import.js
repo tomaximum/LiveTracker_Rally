@@ -39,6 +39,22 @@ window.LiveImport=(()=>{
         }
         return rows;
     }
+    // La session porte les accords. Un extrait de trace ne les efface pas.
+    function carryPasses(old,gpx) {
+        const accords=[...(old.passes || []),...(old.suspendedPasses || [])];
+        if(!accords.length) return;
+        const points=gpx.trackPoints;
+        gpx.passes=[];
+        gpx.suspendedPasses=[];
+        for(const a of accords) {
+            const inside=a.time>=points[0].time && a.time<=points.at(-1).time;
+            (inside?gpx.passes:gpx.suspendedPasses).push({...a});
+        }
+    }
+    function warning(pilots) {
+        const names=pilots.filter(p=>p.gpx.suspendedPasses?.length).map(p=>p.gpx.name);
+        return names.length?' · Accords hors trace suspendus : '+names.join(', '):'';
+    }
     function prepare(rows,existing,capturedAt) {
         const pilots=existing.slice();
         for(const row of rows) {
@@ -51,6 +67,7 @@ window.LiveImport=(()=>{
             if(old) {
                 const index=pilots.indexOf(old);
                 if(index<0) throw Error('Classement modifié. Rouvrez la sélection.');
+                carryPasses(old.gpx,item.gpx);
                 pilots[index]=item;
             } else pilots.push(item);
         }
@@ -123,6 +140,15 @@ window.LiveImport=(()=>{
                 const pilots=prepare(picked,rr.pilots,capturedAt);
                 if(route && rr.roadbook && rr.roadbook._xml!==route.xml &&
                    !confirm('Remplacer le roadbook du classement par « '+route.name+' » ?')) return;
+                if(route && rr.roadbook) {
+                    if(rr.roadbook._xml===route.xml) {
+                        roadbook.waypoints.forEach((w,i)=>w.hidden=!!rr.roadbook.waypoints[i]?.hidden);
+                    } else {
+                        if(pilots.some(p=>p.gpx.passes?.length || p.gpx.suspendedPasses?.length) &&
+                           !confirm('Changer de roadbook effacera les accords de la session. Continuer ?')) return;
+                        for(const {gpx} of pilots) { delete gpx.passes; delete gpx.suspendedPasses; }
+                    }
+                }
                 rr.roadbook=roadbook;
                 rr.pilots=pilots;
                 invalidateResults();
@@ -130,7 +156,7 @@ window.LiveImport=(()=>{
                     document.getElementById('status-roadbook').textContent=[roadbook.name,...roadbook.diagnostics].join(' · ');
                     rr.map?.renderRoadbook(roadbook.waypoints,roadbook.route);
                 }
-                document.getElementById('status-pilots').textContent=pilots.length+' traces · '+picked.length+' copiées du direct. Recalculer le classement.';
+                document.getElementById('status-pilots').textContent=pilots.length+' traces · '+picked.length+' copiées du direct. Recalculer le classement.'+warning(pilots);
                 get('dialog').close();
             } catch(e) {get('error').textContent=e.message;}
         };
@@ -145,5 +171,5 @@ window.LiveImport=(()=>{
             get('rows').replaceChildren();
         });
     });
-    return {inspect,prepare,open};
+    return {inspect,prepare,open,carryPasses,warning};
 })();

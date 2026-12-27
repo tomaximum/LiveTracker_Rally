@@ -29,3 +29,15 @@ test('Les réglages des transferts ne modifient pas les neutralisations',()=>{
     assert.equal(cost('fn'),2);
     assert.equal(cost('ft'),5);
 });
+for(const [start,end] of [['dz','fz'],['dn','fn'],['dt','ft']]) {
+    for(const order of ['normal','sequentiel']) test(start+' : la sortie réelle prime sur un WP ultérieur franchi avant elle · '+order,()=>{
+        const wp=(x,type)=>({lat:0,lon:x/111195,clear:5,type,speedLimit:10});
+        const waypoints=[wp(100,start),wp(900,end),wp(500,'wpm')];
+        const tracks=[{lat:0,lon:0,time:1000},{lat:0,lon:1000/111195,time:101000}];
+        const r=new ScoringEngine({waypoints},{order,wptPenalties:{default:0}}).calculateCompetitor({tracks});
+        const p=r.penaltiesBox.find(p=>p.type==='OVERSPEED');
+        assert.equal(p.startTime,10500);
+        assert.equal(p.lastTime,90500);
+        assert.equal(Math.round(p.cost),2080);
+    });
+}
