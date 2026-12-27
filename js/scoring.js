@@ -80,7 +80,7 @@ class ScoringEngine {
 
     // Chercher chaque contrôle sur le reste de la trace. Les blocs incluent
     // leur extrémité commune afin de ne perdre aucun segment à la frontière.
-    *passages(tracks, waypoints) {
+    blocks(tracks) {
         const size = 64;
         const blocks = [];
         for (let start=0; start<tracks.length-1; start+=size) {
@@ -96,6 +96,74 @@ class ScoringEngine {
             blocks.push({start,end,south,north,west,east});
         }
 
+        return blocks;
+    }
+
+    // Recherche sans interpolation à travers une coupure. L'intervalle de
+    // présence est fermé : à l'activation d'un contrôle, être dedans suffit.
+    navigation(tracks, waypoints, passes, result) {
+        const blocks=this.blocks(tracks);
+        const first=tracks[0].time, last=tracks.at(-1).time;
+        function find(engine,w,from) {
+            for (const b of blocks) {
+                if (tracks[b.end].time<from) continue;
+                const dy=w.clear/111000, dx=dy/Math.cos(w.lat*Math.PI/180);
+                const lon=GeoTools._getLon(w);
+                if (w.lat+dy<b.south || w.lat-dy>b.north ||
+                    lon+dx<b.west || lon-dx>b.east) continue;
+                for(let i=b.start+1;i<=b.end;i++) {
+                    const a=tracks[i-1],z=tracks[i];
+                    if(z.time<from || engine.isGap(a,z)) continue;
+                    const entry=GeoTools.entryFraction(w,a,z);
+                    if(entry===null) continue;
+                    const time=Math.round(a.time+entry*(z.time-a.time));
+                    if(time>=from) return {segment:i,time};
+                    const back=GeoTools.entryFraction(w,z,a);
+                    if(back!==null && Math.round(z.time-back*(z.time-a.time))>=from)
+                        return {segment:i,time:from};
+                }
+            }
+        }
+        const sequential=this.config.order==='sequentiel';
+        let cursor=first, blocked=false;
+        const used=new Set(), hits=[], controls=[], indices=[];
+        const log=result.wpLog;
+        for(const [index,w] of waypoints.entries()) {
+            const roles=w.roles || [w.type];
+            if(roles.some(r=>['dss','ass','dz','fz','dn','fn','dt','ft'].includes(r))) {
+                controls.push(w);
+                indices.push(index);
+                continue;
+            }
+            const ordered=sequential && w.dans_roadbook!==false && w.hidden!==true;
+            const entry=log[index]={waypoint:w,status:'MISSED'};
+            if(ordered && blocked) { entry.status='BLOCKED'; continue; }
+            const from=ordered?cursor:first;
+            const hit=find(this,w,from);
+            const pass=ordered && passes.filter(p=>p.waypoint===index+1 &&
+                Number.isSafeInteger(p.time) && p.time>=from && p.time<=last &&
+                (!hit || p.time<hit.time)).sort((a,b)=>a.time-b.time)[0];
+            if(pass) {
+                used.add(pass);
+                entry.passedAt=cursor=pass.time;
+                entry.status='PASSED';
+            } else if(ordered) {
+                if(hit) cursor=hit.time;
+                else blocked=true;
+            }
+            // Une reprise ultérieure annule la pénalité sans déplacer le curseur.
+            if(hit) hits.push({...hit,index});
+        }
+        result.ignoredPasses=passes.filter(p=>!used.has(p));
+        // Les contrôles sportifs restent ordonnés entre eux, indépendamment de la navigation.
+        for(const hit of this.passages(tracks,controls,blocks))
+            hits.push({...hit,index:indices[hit.index],control:true});
+        return hits.sort((a,b)=>a.time-b.time || a.segment-b.segment || a.index-b.index);
+    }
+
+
+    *passages(tracks, waypoints, blocks=this.blocks(tracks)) {
+        const size=64;
         let segment=1, fraction=0, departure=null;
         controls: for (let j=0; j<waypoints.length; j++) {
             const w=waypoints[j], lon=GeoTools._getLon(w);
@@ -153,7 +221,9 @@ class ScoringEngine {
         };
 
 
-        const passages=this.passages(tracks,wpts);
+        const explicit=['normal','sequentiel'].includes(this.config.order);
+        const hits=explicit ? this.navigation(tracks,wpts,competitor.passes || [],result) : null;
+        const passages=hits ? hits.values() : this.passages(tracks,wpts);
         let passage=passages.next().value;
         let nextWptIdx = 0;
         let p_prev = tracks[0];
@@ -176,7 +246,7 @@ class ScoringEngine {
 
         let dssTime = null;
         result.stages = [];
-        result.review = [];
+        result.review = (result.ignoredPasses || []).map(p=>'Accord sans effet au WP '+p.waypoint);
         result.gaps = [];
         const timed = wpts.some(w => (w.roles || [w.type]).includes('dss'));
         // Les passages GPX sont horodatés à la milliseconde. Conserver cette
@@ -268,7 +338,8 @@ class ScoringEngine {
                 result.racingStarted = true;
 
                 // Les WPT précédents sont ratés
-                for (let k = nextWptIdx; k < j; k++) {
+                if(!explicit || passage.control) for (let k = nextWptIdx; k < j; k++) {
+                    if(explicit && result.wpLog[k]) continue;
                     let missed = wpts[k];
                     // Un contrôle manqué ne fournit aucun instant de franchissement.
                     // Invalider les paires incomplètes avant de traiter le contrôle suivant.
@@ -288,10 +359,10 @@ class ScoringEngine {
                         desc: `Waypoint non validé: ${missed.name} (${missed.type.toUpperCase()})`,
                         cost: this.getMissedWptPenalty(missed.type)
                     });
-                    result.wpLog.push({ waypoint: missed, status: 'MISSED' });
+                    result.wpLog[k]={ waypoint: missed, status: 'MISSED' };
                 }
 
-                result.wpLog.push({ waypoint:w, status:'VALID', dist:d, time, segment:i });
+                result.wpLog[j]={ ...result.wpLog[j], waypoint:w, status:'VALID', dist:d, time, segment:i };
 
                 if (roles.has('fn') || roles.has('ft')) {
                     if (inNeutral && roles.has(neutralStartPt.end)) {
@@ -337,9 +408,9 @@ class ScoringEngine {
                 }
 
 
-                nextWptIdx = j + 1;
+                if(!explicit || passage.control) nextWptIdx = j + 1;
                 // v2.9.0.009: Fin de course dès que tous les WP sont validés
-                if (nextWptIdx >= wpts.length) {
+                if (explicit ? passage===hits.at(-1) && hits.length===wpts.length : nextWptIdx >= wpts.length) {
                     result.racingEnded = true;
                 }
                 passage=passages.next().value;
@@ -350,14 +421,17 @@ class ScoringEngine {
         }
 
         // Check unreached ASS
-        for (let j = nextWptIdx; j < wpts.length; j++) {
+        for (let j = explicit?0:nextWptIdx; j < wpts.length; j++) {
+            const entry=result.wpLog[j];
+            if(entry && (entry.status==='VALID' || !entry.waypoint)) continue;
+            if(entry && (entry.waypoint.roles || [entry.waypoint.type]).some(r=>['dss','ass','dz','fz','dn','fn','dt','ft'].includes(r))) continue;
             let missed = wpts[j];
             result.penaltiesBox.push({
                 type: 'WPT_MISSED', waypoint:missed,
                 desc: `Waypoint non atteint: ${missed.name} (${missed.type.toUpperCase()})`,
                 cost: this.getMissedWptPenalty(missed.type)
             });
-            result.wpLog.push({ waypoint: missed, status: 'NOT_REACHED' });
+            result.wpLog[j] ??= { waypoint: missed, status: explicit?'MISSED':'NOT_REACHED' };
         }
 
         for (const p of result.penaltiesBox) {

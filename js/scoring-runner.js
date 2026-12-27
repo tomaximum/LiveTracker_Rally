@@ -57,7 +57,7 @@ window.ScoringRunner=(()=>{
             if(job!==active) return;
             do {
                 const pilot=pilots[results.length];
-                try { results.push(engine.calculateCompetitor({tracks:pilot.tracks})); }
+                try { results.push(engine.calculateCompetitor({tracks:pilot.tracks,passes:pilot.passes})); }
                 catch(error) {
                     cancel('Calcul impossible pour '+pilot.name+' · '+error.message);
                     return;
@@ -101,7 +101,7 @@ window.ScoringRunner=(()=>{
                 if(results.length===pilots.length) return publish();
                 report();
                 const index=results.length;
-                send({type:'pilot',index,tracks:pilots[index].tracks},90000);
+                send({type:'pilot',index,tracks:pilots[index].tracks,passes:pilots[index].passes},90000);
             };
             const {waypoints,route}=engine.roadbook;
             send({type:'init',roadbook:{waypoints,route:engine.config.mode==='precision'?route:[]},config:engine.config},15000);

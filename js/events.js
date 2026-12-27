@@ -43,7 +43,7 @@ window.RallyEvents = (() => {
     function snapshot() {
         for(const {gpx} of rrState.pilots) gpx.pilotId ??= crypto.randomUUID();
         const pack = p=>p ? {name:p.name,xml:p._xml,liveId:p.liveId,capturedAt:p.capturedAt,fromLive:p.fromLive} : null;
-        return {id:'session',roadbook:pack(rrState.roadbook),pilots:rrState.pilots.map(({gpx})=>({...pack(gpx),pilotId:gpx.pilotId})),config:config()};
+        return {id:'session',roadbook:pack(rrState.roadbook),pilots:rrState.pilots.map(({gpx})=>({...pack(gpx),pilotId:gpx.pilotId,passes:gpx.passes})),config:config()};
     }
     let queue=Promise.resolve(), revision=0;
     const runKey='scoring-run';
@@ -105,7 +105,18 @@ window.RallyEvents = (() => {
         }
         const roadbook=data.roadbook ? parse(data.roadbook,false) : null;
         validateIdentities(data.pilots);
-        const pilots=data.pilots.map(p=>({gpx:{...parse(p,true),pilotId:p.pilotId}}));
+        const pilots=data.pilots.map(p=>{
+            const gpx={...parse(p,true),pilotId:p.pilotId};
+            if(p.passes!==undefined) {
+                if(!Array.isArray(p.passes) || p.passes.some(a=>!a || !Number.isInteger(a.waypoint) ||
+                    a.waypoint<1 || !(a.waypoint<=roadbook?.waypoints.length) ||
+                    !Number.isSafeInteger(a.time) || a.time<gpx.trackPoints[0].time || a.time>gpx.trackPoints.at(-1).time ||
+                    ![a.author,a.reason].every(v=>typeof v==='string' && v.trim())))
+                    throw Error('Accords invalides pour '+p.name);
+                gpx.passes=p.passes;
+            }
+            return {gpx};
+        });
         if(new Set(pilots.map(p=>p.gpx.name)).size!==pilots.length) throw Error('Noms pilotes en double');
         const ids=pilots.map(p=>p.gpx.liveId).filter(Boolean);
         if(new Set(ids).size!==ids.length) throw Error('Pilote du direct en double');
@@ -170,6 +181,7 @@ window.RallyEvents = (() => {
         const {roadbook,pilots}=decode(data);
         rrState.roadbook=roadbook;
         rrState.pilots=pilots;
+        if(roadbook && get('rr-cfg-order')) get('rr-cfg-order').value='';
         for(const [id,value] of Object.entries(data.config || {})) {
             const field=get(id);
             if(id.startsWith('rr-cfg-') && field?.matches('#rr-config-form input,#rr-config-form select')) field.value=value;

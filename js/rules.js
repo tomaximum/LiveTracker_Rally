@@ -1,7 +1,7 @@
 'use strict';
 // Liste fermée des champs transférables. Aucun nom, identifiant ni GPX.
 window.RallyRules=(()=>{
-    const keys=['mode','source','maxtime','gap','speed','coef','early-coef','late-grace','window',
+    const keys=['order','mode','source','maxtime','gap','speed','coef','early-coef','late-grace','window',
         'corridor-dist','corridor-coef',...['def','wpm','wpe','wpv','wps','wpn','wpc','wpp',
         'ass','dss','dz','fz','dn','fn','dt','ft','cp'].map(k=>'wp-'+k)];
     const inherited=new Set(['wp-wpp','wp-dss','wp-fz','wp-dn','wp-fn','wp-dt','wp-ft']);
@@ -10,6 +10,10 @@ window.RallyRules=(()=>{
     const get=id=>document.getElementById('rules-'+id);
     function validate(key,value) {
         if(inherited.has(key) && value==='auto') return '';
+        if(key==='order') {
+            if(['normal','sequentiel'].includes(value)) return value;
+            throw Error('Choisissez un ordre de validation.');
+        }
         if(key==='window' && ['legacy','strict'].includes(value)) return value;
         if(key==='mode' && ['time','precision','regularity'].includes(value)) return value;
         if(key==='source' && ['manual','track'].includes(value)) return value;
@@ -32,11 +36,14 @@ window.RallyRules=(()=>{
             if(Object.hasOwn(rules,key)) throw Error('Doublon : '+key);
             rules[key]=validate(key,value);
         }
+        // Les anciens exports ne précisaient pas le mode. Aucune valeur implicite.
+        rules.order ??= '';
         const missing=keys.filter(k=>!Object.hasOwn(rules,k));
         if(missing.length) throw Error('Champs absents : '+missing.join(', '));
         return rules;
     }
     function serialize() {
+        if(!field('order').value) throw Error('Choisissez un ordre de validation.');
         const lines=[header,'# Durées et pénalités en secondes, vitesse en km/h, distance en mètres.',
             '# Modes possibles : time (scratch), regularity, precision. Source : manual ou track.',
             '# maxtime au format HH:MM:SS. gap et speed à 0 désactivent leur seuil.',
@@ -72,13 +79,13 @@ window.RallyRules=(()=>{
             const {rules,changes}=preview(text);
             for(const key of changes) {
                 const li=document.createElement('li');
-                const labels={mode:'Classement',source:'Référence',maxtime:'Temps saisi',
+                const labels={order:'Ordre des waypoints',mode:'Classement',source:'Référence',maxtime:'Temps saisi',
                     gap:'Coupure GPS (s)',speed:'Limite (km/h)',coef:'Coefficient vitesse',
                     window:'Fenêtre de sortie','early-coef':'Avance','late-grace':'Tolérance retard (s)',
                     'corridor-dist':'Couloir (m)','corridor-coef':'Coefficient hors piste',
                     'wp-def':'Pénalité par défaut','wp-cp':'Checkpoint'};
                 const label=labels[key] || key.slice(3).toUpperCase();
-                const display=v=>key==='window'?(v==='strict'?'Stricte':'Historique'):(v||'auto');
+                const display=v=>key==='order'?(v||'choix requis'):key==='window'?(v==='strict'?'Stricte':'Historique'):(v||'auto');
                 li.textContent=label+' · '+display(field(key).value)+' → '+display(rules[key]);
                 list.append(li);
             }

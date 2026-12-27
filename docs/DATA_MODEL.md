@@ -31,3 +31,9 @@ La restauration vérifie les tableaux, les positions et identifiants, les fichie
 Le texte `RallyControl-Reglement/2` décrit les réglages sportifs. Les clés sont fermées. Les inconnues, doublons, valeurs invalides ou absences rendent l’import invalide. Les décimales utilisent un point. La valeur `auto` hérite du barème prévu pour le contrôle. Un zéro explicite est conservé. La version 1 rétablit la fenêtre historique. Le TXT ne transporte ni GPX, ni noms de pilotes, ni jeton.
 
 Pour modifier un format, ajouter une fixture de la version précédente, tester la restauration sur une base vide puis sur une session existante, et vérifier que l’original reste lisible.
+
+### Navigation
+
+La clé TXT order et le champ JSON rr-cfg-order valent normal ou sequentiel. Les anciens fichiers sans ordre demandent un choix avant calcul. Le journal conserve les réglages et les accords de chaque calcul. Chaque trace peut porter passes, tableau de {waypoint (numéro à partir de 1), time (ms UTC), author, reason}. Un remplacement du roadbook par un autre retire ces accords de la session active. Le journal antérieur reste consultable.
+
+wpLog reste dans l’ordre du roadbook. VALID, MISSED, PASSED et BLOCKED distinguent validation, absence, accord et blocage. passedAt garde l’heure de l’accord même après récupération. ignoredPasses signale les accords sans effet. Les appels historiques du moteur sans order gardent leur comportement antérieur.

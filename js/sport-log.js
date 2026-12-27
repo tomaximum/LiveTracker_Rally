@@ -13,7 +13,8 @@ window.SportLog=(()=>{
         const {engine,roadbook,results}=window.rrState;
         const record={
             kind:'calculation', version:APP_VERSION, roadbook:roadbook.name || 'Roadbook',
-            settings:engine.config,
+            settings:{...engine.config,accords:window.rrState.pilots.flatMap(({gpx})=>
+                (gpx.passes || []).map(p=>({...p,pilotId:gpx.pilotId,pilot:gpx.name}))) },
             liveSources:window.rrState.pilots.filter(p=>p.gpx.liveId).map(({gpx})=>({
                 pilotId:gpx.pilotId,name:gpx.name,capturedAt:gpx.capturedAt,points:gpx.trackPoints.length,
                 start:gpx.trackPoints[0].time,end:gpx.trackPoints.at(-1).time
@@ -54,6 +55,7 @@ window.SportLog=(()=>{
         }
         add('Mode',modeOf(a),modeOf(b));
         const windowName=e=>e.settings.timeWindow==='strict'?'Stricte':'Historique';
+        add('Ordre des waypoints',a.settings.order,b.settings.order);
         add('Fenêtre de sortie',windowName(a),windowName(b));
         add('Roadbook',a.roadbook,b.roadbook);
         add('Version',a.version,b.version);

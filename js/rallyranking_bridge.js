@@ -152,6 +152,7 @@ function initRRBridge() {
         const configModal = document.getElementById('rr-config-modal');
         document.body.classList.remove('sidebar-open');
         if(configModal) {
+            renderPasses();
             configModal.classList.add('open');
             configModal.querySelector('.modal-box').scrollTop=0;
             get('close-rr-config').focus({preventScroll:true});
@@ -197,6 +198,50 @@ function initRRBridge() {
     const configClose = document.getElementById('close-rr-config');
     const configCloseBtn = document.getElementById('btn-close-rr-config');
     const configSave = document.getElementById('btn-save-rr-config');
+
+    function renderPasses() {
+        const {pilots,roadbook}=window.rrState;
+        const pilot=get('pass-pilot'), wp=get('pass-wp'), list=get('pass-list');
+        pilot.replaceChildren();
+        wp.replaceChildren();
+        list.replaceChildren();
+        pilots.forEach(({gpx},i)=>{
+            pilot.add(new Option(gpx.name,i));
+            for(const a of gpx.passes || []) {
+                const li=document.createElement('li');
+                li.textContent=gpx.name+' · WP '+a.waypoint+' · '+new Date(a.time).toISOString()+' · '+a.author+' · '+a.reason;
+                const cancel=document.createElement('button');
+                cancel.type='button';
+                cancel.textContent='Retirer';
+                cancel.onclick=()=>{
+                    if(!confirm('Retirer cet accord du prochain calcul ?')) return;
+                    gpx.passes=gpx.passes.filter(p=>p!==a);
+                    invalidateResults();
+                    renderPasses();
+                };
+                li.append(cancel);
+                list.append(li);
+            }
+        });
+        roadbook?.waypoints.forEach((w,i)=>{
+            if(!(w.roles || [w.type]).some(r=>['dss','ass','dz','fz','dn','fn','dt','ft'].includes(r))
+                && w.dans_roadbook!==false && !w.hidden) wp.add(new Option((i+1)+' · '+w.name,i+1));
+        });
+    }
+    get('pass-add').onclick=()=>{
+        const gpx=window.rrState.pilots[get('pass-pilot').value]?.gpx;
+        const waypoint=Number(get('pass-wp').value), time=Date.parse(get('pass-time').value+'Z');
+        const author=get('pass-author').value.trim(),reason=get('pass-reason').value.trim();
+        if(get('rr-cfg-order').value!=='sequentiel') return alert('Choisissez le mode séquentiel.');
+        if(!gpx || !waypoint || !author || !reason || !Number.isFinite(time) ||
+            time<gpx.trackPoints[0].time || time>gpx.trackPoints.at(-1).time)
+            return alert('Vérifiez le pilote, le waypoint, l’heure UTC dans la trace, votre nom et le motif.');
+        if(gpx.passes?.some(p=>p.waypoint===waypoint)) return alert('Accord déjà enregistré pour ce point.');
+        (gpx.passes ??= []).push({waypoint,time,author,reason});
+        invalidateResults();
+        renderPasses();
+        get('pass-time').value=get('pass-reason').value='';
+    };
 
     function closeSettings() {
         configModal.classList.remove('open');
@@ -318,6 +363,8 @@ function handleRRRoadbook(file) {
             const parsed = GPXParser.parse(xml);
             parsed.name = file.name;
             parsed._xml = xml; // Original conservé pour la sauvegarde locale
+            if(window.rrState.roadbook?._xml!==xml)
+                for(const {gpx} of window.rrState.pilots) delete gpx.passes;
             window.rrState.roadbook = parsed;
             invalidateResults();
             
@@ -459,6 +506,7 @@ function validateRankingInputs(mode) {
     if (window.RallyEvents?.pending.size) return reject('Import en cours, attendez la fin de la lecture.');
     const problem=roadbook?.issues?.find(issue=>issue.blocking);
     if (problem) return reject('Roadbook à corriger · '+problem.message+' · Voir Contrôle GPX.');
+    if (!document.getElementById('rr-cfg-order').value) return reject('Choisissez l’ordre de validation des waypoints avant de recalculer.');
     if (!roadbook) return reject("Chargez d'abord le roadbook de référence.");
     if (!pilots.length) return reject('Chargez au moins une trace pilote.');
     if (!['time','regularity','precision'].includes(mode)) return reject('Mode de classement inconnu.');
@@ -480,6 +528,7 @@ function calculateRRScoring(recoveryToken=null) {
 
     const config = {
         ...baseConfig,
+        order:document.getElementById('rr-cfg-order').value,
         mode: window.rrState.mode, 
         maxTimeSeconds: baseConfig.maxTimeSeconds ?? 0
     };
@@ -487,10 +536,10 @@ function calculateRRScoring(recoveryToken=null) {
     const run=window.RallyEvents?.startCalculation(config,recoveryToken);
     const engine=new ScoringEngine(window.rrState.roadbook,config);
     const pilots=window.rrState.pilots.map(({gpx})=>({
-        gpx,name:gpx.name,tracks:gpx.trackPoints?.length?gpx.trackPoints:(gpx.route || gpx.routePoints || [])
+        gpx,name:gpx.name,passes:config.order==='sequentiel'?gpx.passes:[],tracks:gpx.trackPoints?.length?gpx.trackPoints:(gpx.route || gpx.routePoints || [])
     }));
     const finish=results=>publishRanking(engine,pilots,results,run?.token);
-    if(!window.ScoringRunner) return finish(pilots.map(p=>engine.calculateCompetitor({tracks:p.tracks})));
+    if(!window.ScoringRunner) return finish(pilots.map(p=>engine.calculateCompetitor({tracks:p.tracks,passes:p.passes})));
     clearRanking();
     window.ScoringRunner.run(engine,pilots,finish,run);
 }
@@ -717,7 +766,7 @@ function showWaypoint(list) {
         item.classList.toggle('rr-missed',!ok);
         field('Passage UTC',ok?ExportTools.pdfStamp(entry.time):'—');
         field('Min. segment',Number.isFinite(entry.dist)?entry.dist.toLocaleString('fr-FR',{maximumFractionDigits:2})+' m':'—');
-        field('Contrôle',ok?'Validé':entry.status==='MISSED'?'Manqué':'Non atteint');
+        field('Contrôle',ok?'Validé':({MISSED:'Manqué',PASSED:'Passé par le pilote',BLOCKED:'Bloqué'})[entry.status] || 'Non atteint');
         field('Pénalité WP',penalty?'+'+Math.round(penalty.cost)+' s':'—');
         const actions=document.createElement('div');
         const button=document.createElement('button');

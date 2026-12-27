@@ -8,6 +8,6 @@ self.onmessage=({data})=>{
         self.postMessage({type:'ready'});
         return;
     }
-    const result=engine.calculateCompetitor({tracks:data.tracks});
+    const result=engine.calculateCompetitor({tracks:data.tracks,passes:data.passes});
     self.postMessage({type:'result',index:data.index,result});
 };

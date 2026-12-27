@@ -818,6 +818,22 @@
             </div>
 
             <div class="form-group" style="margin-bottom:20px;">
+                <label for="rr-cfg-order">Ordre de validation des waypoints</label>
+                <select id="rr-cfg-order" style="width:100%;margin:6px 0;padding:8px">
+                  <option value="">Ancien règlement · choisir un ordre</option>
+                  <option value="normal" selected>Normal · ordre libre</option>
+                  <option value="sequentiel">Séquentiel · attendre le point précédent</option>
+                </select>
+                <details id="rr-passes"><summary>Accords du pilote · mode séquentiel</summary>
+                  <p>Consigner un accord explicite. L’heure est en UTC. Une reprise avant la fin de l’étape annule la pénalité.</p>
+                  <label>Pilote <select id="pass-pilot"></select></label>
+                  <label>Waypoint <select id="pass-wp"></select></label>
+                  <label>Heure UTC <input id="pass-time" type="datetime-local" step="0.001"></label>
+                  <label>Directeur de course <input id="pass-author" maxlength="100"></label>
+                  <label>Motif <input id="pass-reason" maxlength="300"></label>
+                  <button type="button" id="pass-add">Enregistrer l’accord</button>
+                  <ul id="pass-list"></ul>
+                </details>
                 <label for="rr-cfg-window">Sorties de neutralisation et de transfert</label>
                 <select id="rr-cfg-window" style="width:100%;margin:6px 0;padding:8px">
                     <option value="legacy">Historique · écart arrondi à la seconde</option>
