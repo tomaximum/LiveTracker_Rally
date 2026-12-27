@@ -297,3 +297,40 @@ test('Trace affichée : échéances, insertion tardive, changement de pas et lim
     data.history.length=0;
     check(10);
 });
+
+test('40 min de coupure du PC, 200 pilotes et 48 000 observations disponibles au retour',async()=>{
+    let now=1700000000000,backlog=0,calls=0;
+    const h=harness(async url=>{
+        const offset=Number(new URL(url).searchParams.get('offset'));
+        calls++;
+        return telegramResponse(Array.from({length:Math.min(100,backlog-offset)},(_,i)=>{
+            const id=offset+i;
+            const update=observation(id);
+            update.message.from.id=1+id%200;
+            update.message.date=1700000000+10*Math.floor(id/200);
+            return update;
+        }));
+    });
+    h.Date.now=()=>now;
+    const data=new Map();
+    const client=new h.TelegramClient('mock',point=>{
+        data.set(point.id,h.mergeObservation(data.get(point.id),point,20));
+        return true;
+    });
+    await client.start();
+    client.disconnect();
+    now+=40*60000;
+    backlog=48000;
+    await client.resume();
+    assert.equal(client.retryAt-now,250);
+    for(let i=0;i<480 && client.catchingUp;i++) await client.poll();
+    assert.equal(client.catchingUp,false);
+    assert.equal(client.retryAt-now,1000);
+    assert.equal(calls,482);
+    assert.equal(client.offset,48000);
+    assert.equal(data.size,200);
+    for(const pilot of data.values()){
+        assert.equal(pilot.history.length,240);
+        assert.equal(pilot.history[239].ts,now-10000);
+    }
+});

@@ -263,3 +263,36 @@ test('Calcul interrompu : reprise unique, ancien onglet et journal atomique',asy
     assert.equal(f.document.getElementById('rr-recovery').hidden,true);
     assert.equal((await f.RallyEvents.sportRecords()).length,2);
 });
+
+test('Une archive désordonnée ou sans heure est rejetée avant création',async t=>{
+    const w=page(t);
+    const data=await w.RallyEvents.archive();
+    const point={lat:48,lng:4,ts:5};
+    data.pilots=[{...point,name:'A',id:'a',history:[point,{...point,ts:4}]}];
+    await assert.rejects(w.RallyEvents.create('Copie',data),/Historique pilote/);
+    delete data.pilots[0].history[1].ts;
+    assert.throws(()=>w.RallyEvents.check(data),/Historique pilote/);
+    assert.equal(w.RallyEvents.entries().length,1);
+});
+test('Archives : points cachés, accord suspendu et retrait motivé atomique',async t=>{
+    const a=page(t), archive=a.RallySimulator.generate(a.RallySimulator.demo(),2);
+    const pilot=archive.ranking.pilots[0];
+    const time=a.GPXParser.parse(pilot.xml,{pilot:true}).trackPoints[0].time;
+    const pass={waypoint:2,time,author:'Directeur',reason:'Radio'};
+    pilot.passes=[pass];
+    pilot.suspendedPasses=[{...pass,waypoint:3,time:time-1000}];
+    archive.ranking.roadbook.hiddenWaypoints=[4];
+    const id=await a.RallyEvents.create('Accords',archive);
+    const b=page(t,a,id);
+    await b.RallyEvents.restore();
+    const gpx=b.rrState.pilots[0].gpx;
+    assert.equal(b.rrState.roadbook.waypoints[3].hidden,true);
+    assert.equal(gpx.suspendedPasses.length,1);
+    await assert.rejects(b.RallyEvents.withdraw(gpx,gpx.passes[0],'','erreur'));
+    assert.equal(gpx.passes.length,1);
+    await b.RallyEvents.withdraw(gpx,gpx.passes[0],'PC','Erreur de numéro');
+    const saved=await b.RallyEvents.archive();
+    assert.equal(saved.ranking.pilots[0].passes.length,0);
+    assert.equal(saved.ranking.roadbook.hiddenWaypoints[0],4);
+    assert.match(saved.sportLog.at(-1).reason,/Retrait WP 2.*Erreur de numéro/);
+});

@@ -95,7 +95,7 @@ class ExportTools {
         const add=(r,values)=>rows.push([eventName,modeName,r.rank,r.name,...values].map(field).join(';'));
         const labels={OVERSPEED:'Survitesse',WPT_MISSED:'Contrôle manqué',OFFTRACK:'Hors trace',
             EARLY_CH:'Avance',LATE_CH:'Retard'};
-        const states={VALID:'Validé',MISSED:'Non validé',NOT_REACHED:'Non atteint'};
+        const states={PASSED:'Passé par le pilote',BLOCKED:'Bloqué',VALID:'Validé',MISSED:'Non validé',NOT_REACHED:'Non atteint'};
         const seconds=v=>Number.isFinite(v)?Math.round(v*1000)/1000:null;
         if(kind==='splits') {
             for(let i=0;i<(results[0]?.stages.length ?? 0);i++) {
@@ -423,7 +423,7 @@ class ExportTools {
                 warn:status!=='VALID',
                 values:[i+1,w.name,(w.roles || [w.type]).join(' / ').toUpperCase(),this.pdfStamp(time),
                     status==='VALID'?'Validé'+(Number.isFinite(dist)?' · min. '+Math.round(dist)+' m':''):
-                    status==='MISSED'?'Non validé':'Non atteint']
+                    ({MISSED:'Non validé',PASSED:'Passé par le pilote',BLOCKED:'Bloqué'})[status] || 'Non atteint']
             })));
         this.pdfPenalties(layout,r,engine,'Détail des pénalités');
         layout.map(canvas,roadbook);

@@ -48,3 +48,16 @@ test('Manuels, relevé unique et coordonnées impossibles ne sont pas classables
     assert.match(rows[1].error,/deux/);
     assert.match(rows[2].error,/invalides/);
 });
+test('Accords conservés aux bornes, suspendus hors trace et récupérés au retour du direct',()=>{
+    const passes=[50,100,200,250].map((time,i)=>({time,waypoint:i+1,author:'PC',reason:'radio'}));
+    const existing=[{gpx:{liveId:'a',name:'Pilote',passes}}];
+    const copy=(source,times)=>prepare(inspect([item('a',times)],source,0,500),source,'now');
+    const trimmed=copy(existing,[100,200]);
+    assert.equal(trimmed[0].gpx.passes.map(a=>a.time).join(','),'100,200');
+    assert.equal(trimmed[0].gpx.suspendedPasses.length,2);
+    assert.match(env.window.LiveImport.warning(trimmed),/Pilote/);
+    const full=copy(trimmed,[0,500]);
+    assert.equal(full[0].gpx.passes.length,4);
+    assert.equal(existing[0].gpx.passes.length,4);
+    assert.equal(env.window.LiveImport.warning(full),'');
+});

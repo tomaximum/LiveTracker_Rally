@@ -4,7 +4,8 @@
 
 Utiliser un profil de navigateur dédié sur le poste de course. Ouvrir le site en HTTPS ou en local, vérifier la version affichée et ouvrir **Mes rallyes**. Créer une épreuve avec un nom et une date distinctifs. Le rallye actif apparaît dans le bandeau. Sur téléphone, le bouton de menu donne accès aux onglets.
 
-Pour une répétition, choisir **Simulation indépendante**. Le parcours fictif propose jusqu’à 100 pilotes. Le scénario mélangé alterne passage normal, vitesse élevée, arrêt, écart, coupure et abandon. Le bandeau SIMULATION confirme que la collecte est désactivée.
+Pour une répétition, choisir **Simulation indépendante**. Le parcours fictif propose jusqu’à 200 pilotes. Le scénario mélangé alterne passage normal, vitesse élevée, arrêt, écart, coupure et abandon. Le bandeau SIMULATION confirme que la collecte est désactivée.
+Au-delà de 30 traces dans le replay, toucher le relevé d’un pilote pour afficher son nom et centrer la carte. Les marqueurs restent visibles pendant la lecture.
 
 ## Calculer à partir de GPX
 

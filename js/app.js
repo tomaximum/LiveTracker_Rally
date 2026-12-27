@@ -38,7 +38,7 @@ const state = {
     wakeLock: null
 };
 
-const APP_VERSION = '4.1.0';
+const APP_VERSION = '4.2.0-alpha.1';
 
 const OFFLINE_TIMEOUT = 5 * 60 * 1000;
 
@@ -307,9 +307,11 @@ async function restoreGpxFromLocal() {
 }
 
 const unsavedPilots=new Set();
+// A write may still be pending when the operator starts an export.
+const writingPilots=new Map();
 let liveRestoreFailed=false;
 window.liveBackupPilots=()=>{
-    return [...unsavedPilots].flatMap(id=>{
+    return [...new Set([...unsavedPilots,...writingPilots.keys()])].flatMap(id=>{
         const data=state.participants.get(id)?.data;
         if(!data) return [];
         const record=pilotFields(id,data);
@@ -324,6 +326,7 @@ function reportLiveStorage() {
         'Sauvegarde incomplète pour '+unsavedPilots.size+' pilote(s). Exportez le rallye en JSON avant de quitter.' : '';
 }
 async function savePilotToLocal(id, data) {
+    writingPilots.set(id,(writingPilots.get(id)||0)+1);
     try {
         await dbSavePilot(id, data);
         if(unsavedPilots.delete(id)) reportLiveStorage();
@@ -333,6 +336,10 @@ async function savePilotToLocal(id, data) {
         unsavedPilots.add(id);
         reportLiveStorage();
         return false;
+    } finally {
+        const remaining=writingPilots.get(id)-1;
+        if(remaining) writingPilots.set(id,remaining);
+        else writingPilots.delete(id);
     }
 }
 

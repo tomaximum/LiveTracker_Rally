@@ -48,22 +48,31 @@ window.RaceControl = (() => {
         for (const row of rows) {
             const hit=sample(row.points,at+row.offset,maxGap);
             const missing=!hit || hit.gap;
-            row.status.textContent=!hit?'Avant départ':hit.gap?'Rupture GPS':hit.finished?'Fin de trace':
+            const reading=!hit?'Avant départ':hit.gap?'Rupture GPS':hit.finished?'Fin de trace':
                 'Relevé de '+time(hit.p.time)+' UTC · âge '+Math.floor(hit.age/1000)+' s';
+            if (row.reading!==reading) {
+                row.status.textContent=reading;
+                row.reading=reading;
+            }
             if (!layer) continue;
             if (missing) {
                 if (row.marker) layer.removeLayer(row.marker);
                 row.marker=null;
+                row.lastPoint=null;
                 continue;
             }
+            // Several playback ticks can refer to the same recorded GPS fix.
+            if (row.lastPoint===hit.p && row.finished===hit.finished) continue;
             const pos=[hit.p.lat,hit.p.lon ?? hit.p.lng];
             if (!row.marker) {
                 row.marker=L.circleMarker(pos,{radius:7,weight:2,color:'#fff',fillOpacity:1,
                     fillColor:window.rrState.map.getColor(row.name)}).addTo(layer);
-                row.marker.bindTooltip(element('span',row.name),{permanent:true,direction:'top'});
-            }
-            row.marker.setLatLng(pos);
-            row.marker.setStyle({opacity:hit.finished ? 0.5 : 1,fillOpacity:hit.finished ? 0.35 : 1});
+                // Avoid covering the map with overlapping names in large fields.
+                row.marker.bindTooltip(element('span',row.name),{permanent:rows.length<=30,direction:'top'});
+            } else row.marker.setLatLng(pos);
+            if (!row.lastPoint || row.finished!==hit.finished) row.marker.setStyle({opacity:hit.finished ? 0.5 : 1,fillOpacity:hit.finished ? 0.35 : 1});
+            row.lastPoint=hit.p;
+            row.finished=hit.finished;
         }
     }
     // Refit only an automatic overview. Manual pans, zooms and inspections take priority.
@@ -97,7 +106,11 @@ window.RaceControl = (() => {
             const status=element('span','');
             item.append(element('b',gpx.name),status);
             const row={points,name:gpx.name,offset,status};
-            item.onclick=()=>{if(row.marker) rr.map.map.panTo(row.marker.getLatLng())};
+            item.onclick=()=>{
+                if(!row.marker) return;
+                rr.map.map.panTo(row.marker.getLatLng());
+                row.marker.openTooltip();
+            };
             box.append(item);
             rows.push(row);
             for (const [index,entry] of (result?.wpLog || []).entries()) {

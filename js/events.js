@@ -43,7 +43,8 @@ window.RallyEvents = (() => {
     function snapshot() {
         for(const {gpx} of rrState.pilots) gpx.pilotId ??= crypto.randomUUID();
         const pack = p=>p ? {name:p.name,xml:p._xml,liveId:p.liveId,capturedAt:p.capturedAt,fromLive:p.fromLive} : null;
-        return {id:'session',roadbook:pack(rrState.roadbook),pilots:rrState.pilots.map(({gpx})=>({...pack(gpx),pilotId:gpx.pilotId})),config:config()};
+        return {id:'session',roadbook:rrState.roadbook?{...pack(rrState.roadbook),
+            hiddenWaypoints:rrState.roadbook.waypoints?.flatMap((w,i)=>w.hidden?[i+1]:[])}:null,pilots:rrState.pilots.map(({gpx})=>({...pack(gpx),pilotId:gpx.pilotId,passes:gpx.passes,suspendedPasses:gpx.suspendedPasses})),config:config()};
     }
     let queue=Promise.resolve(), revision=0;
     const runKey='scoring-run';
@@ -71,13 +72,28 @@ window.RallyEvents = (() => {
         });
         return {token:run.token,ready:queue,recovery:true};
     }
-    function persist(run) {
+    async function withdraw(gpx,pass,author,reason) {
+        if(!author.trim() || !reason.trim() || !rrState.pilots.some(p=>p.gpx===gpx))
+            throw Error('Pilote, auteur et motif requis.');
+        const key=gpx.passes?.includes(pass)?'passes':'suspendedPasses';
+        const previous=gpx[key];
+        if(!previous?.includes(pass)) throw Error('Accord introuvable.');
+        const note={kind:'note',id:'sport-'+crypto.randomUUID(),date:new Date().toISOString(),
+            pilot:gpx.name,author:author.trim(),reason:'Retrait WP '+pass.waypoint+' du '+new Date(pass.time).toISOString()+
+                ' ('+pass.author+' · '+pass.reason+') · '+reason.trim()};
+        validateSport([note]);
+        gpx[key]=previous.filter(a=>a!==pass);
+        try { await persist(null,note); }
+        catch(error) { gpx[key]=previous; throw error; }
+    }
+    function persist(run,note) {
         get('rr-recovery').hidden=true;
         revision++;
         const value=snapshot();
+        if(note) note.pilotId=rrState.pilots.find(p=>p.gpx.name===note.pilot)?.gpx.pilotId;
         queue=queue.catch(()=>{}).then(async()=>{
             const conn=await initDB();
-            await write(conn,{ranking:[value,{id:runKey,...run}]});
+            await write(conn,{ranking:[value,{id:runKey,...run},...(note?[note]:[])]});
         });
         queue.catch(()=>report("Échec de la sauvegarde locale. Exportez avant de quitter."));
         return queue;
@@ -104,8 +120,26 @@ window.RallyEvents = (() => {
                 capturedAt:record.capturedAt,fromLive:record.fromLive===true};
         }
         const roadbook=data.roadbook ? parse(data.roadbook,false) : null;
+        if(data.roadbook?.hiddenWaypoints!==undefined) {
+            const ids=data.roadbook.hiddenWaypoints;
+            if(!Array.isArray(ids) || ids.some(n=>!Number.isInteger(n) || !roadbook.waypoints[n-1]))
+                throw Error('Point masqué inconnu');
+            for(const n of ids) roadbook.waypoints[n-1].hidden=true;
+        }
         validateIdentities(data.pilots);
-        const pilots=data.pilots.map(p=>({gpx:{...parse(p,true),pilotId:p.pilotId}}));
+        const pilots=data.pilots.map(p=>{
+            const gpx={...parse(p,true),pilotId:p.pilotId};
+            for(const key of ['passes','suspendedPasses']) {
+                if(p[key]===undefined) continue;
+                if(!Array.isArray(p[key]) || p[key].some(a=>!a || !Number.isInteger(a.waypoint) ||
+                    a.waypoint<1 || !(a.waypoint<=roadbook?.waypoints.length) ||
+                    !Number.isSafeInteger(a.time) || (key==='passes')!==(a.time>=gpx.trackPoints[0].time && a.time<=gpx.trackPoints.at(-1).time) ||
+                    ![a.author,a.reason].every(v=>typeof v==='string' && v.trim())))
+                    throw Error('Accords invalides pour '+p.name);
+                gpx[key]=p[key];
+            }
+            return {gpx};
+        });
         if(new Set(pilots.map(p=>p.gpx.name)).size!==pilots.length) throw Error('Noms pilotes en double');
         const ids=pilots.map(p=>p.gpx.liveId).filter(Boolean);
         if(new Set(ids).size!==ids.length) throw Error('Pilote du direct en double');
@@ -170,6 +204,7 @@ window.RallyEvents = (() => {
         const {roadbook,pilots}=decode(data);
         rrState.roadbook=roadbook;
         rrState.pilots=pilots;
+        if(roadbook && get('rr-cfg-order')) get('rr-cfg-order').value='';
         for(const [id,value] of Object.entries(data.config || {})) {
             const field=get(id);
             if(id.startsWith('rr-cfg-') && field?.matches('#rr-config-form input,#rr-config-form select')) field.value=value;
@@ -179,7 +214,7 @@ window.RallyEvents = (() => {
             get('status-roadbook').textContent=[roadbook.name, ...roadbook.diagnostics].join(' · ');
             rrState.map?.renderRoadbook(roadbook.waypoints,roadbook.route);
         }
-        get('status-pilots').textContent=pilots.length+' trace(s) restaurée(s) · Recalculer pour classer';
+        get('status-pilots').textContent=pilots.length+' trace(s) restaurée(s) · Recalculer pour classer'+(window.LiveImport?.warning(pilots)||'');
         if(roadbook && pilots.length && run?.token && run.settings) offerRecovery(run);
         window.RaceControl?.refresh();
     }
@@ -250,9 +285,12 @@ window.RallyEvents = (() => {
         decode(data.ranking);
         validateSport(data.sportLog ?? []);
         for(const item of data.routes) GPXParser.parse(item.xml);
+        const coordinates=p=>p && Number.isFinite(p.lat) && Number.isFinite(p.lng) &&
+            Math.abs(p.lat)<=90 && Math.abs(p.lng)<=180;
         for(const pilot of data.pilots) {
-            if(!Array.isArray(pilot.history) || typeof pilot.name!=='string' ||
-                ![pilot,...pilot.history].every(p=>Number.isFinite(p.lat)&&Number.isFinite(p.lng)&&Math.abs(p.lat)<=90&&Math.abs(p.lng)<=180))
+            if(!coordinates(pilot) || !Array.isArray(pilot.history) || typeof pilot.name!=='string' ||
+                !pilot.history.every((p,i)=>coordinates(p) && Number.isFinite(p.ts) &&
+                    (!i || p.ts>=pilot.history[i-1].ts)))
                 throw Error('Historique pilote invalide');
         }
         for(const group of [data.routes,data.pilots]) {
@@ -317,6 +355,7 @@ window.RallyEvents = (() => {
         function action(id,fn) {
             const button=get(id);
             button.onclick=async()=>{
+                get('event-error').textContent='';
                 button.disabled=true;
                 try {await fn();}
                 catch(e) {get('event-error').textContent=e.message;}
@@ -327,7 +366,15 @@ window.RallyEvents = (() => {
             await ready;
             const route=get('sim-course').value==='demo'?RallySimulator.demo():rrState.roadbook;
             if(!route) throw Error('Importez un roadbook dans Résultats.');
-            const data=RallySimulator.generate(route,Number(get('sim-count').value),get('sim-kind').value);
+            const count=Number(get('sim-count').value);
+            const kind=get('sim-kind').value;
+            const progress=get('sim-progress');
+            progress.textContent='Préparation de '+count+' traces…';
+            let data;
+            try {
+                await new Promise(resolve=>setTimeout(resolve,30));
+                data=RallySimulator.generate(route,count,kind);
+            } finally { progress.textContent=''; }
             const id=await create('Simulation · '+new Date().toLocaleString('fr-FR'),data);
             await switchTo(id);
         });
@@ -353,5 +400,5 @@ window.RallyEvents = (() => {
         });
     }
     document.addEventListener('DOMContentLoaded',init);
-    return {missing,startCalculation,dismissRun,appendSport,sportRecords,current,simulation,entries,scoped,database,settingsKey,incidentKey,save,archive,create,check,restore,pending,init};
+    return {withdraw,missing,startCalculation,dismissRun,appendSport,sportRecords,current,simulation,entries,scoped,database,settingsKey,incidentKey,save,archive,create,check,restore,pending,init};
 })();

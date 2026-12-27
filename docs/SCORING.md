@@ -57,3 +57,9 @@ Deux spéciales de 1 800 et 1 200 s donnent 3 000 s de brut. Une neutralisation 
 - Précision avec 8 s hors couloir au coefficient 2 = 2 416 s.
 
 Deux scores identiques partagent le rang (1, 1, 3). L’ordre d’affichage des ex æquo suit l’import. Vérifier les valeurs dans **Scores et écarts**, **Passages aux WP** et **Pénalités**. Comparer les deux calculs du journal avant de publier.
+
+## Ordre des waypoints
+
+Dans le règlement, **Normal** valide chaque point au premier passage. **Séquentiel** attend le prochain point visible. Un contrôle manqué bloque les suivants sauf accord du pilote. Dans « Accords du pilote », choisir le pilote et le numéro du point, saisir la date et l’heure UTC, le directeur et le motif. Vérifier la liste puis lancer le calcul. Un accord sans effet est signalé pour vérification.
+
+À égalité de temps la position est traitée avant l’accord. Être dans le cercle suivant à son activation suffit. Le retour sur un point passé annule sa pénalité jusqu’au dernier échantillon de l’étape, sans déplacer le prochain contrôle attendu. Les contrôles de temps et de zone restent indépendants de ce blocage. Les coupures GPS ne sont pas interpolées. Importer une trace limitée à l’étape.

@@ -206,6 +206,14 @@ test('Démarrage dans l’ordre HTML puis chargement d’une simulation complèt
     const day2=(await w.dbGetAllPilots()).find(p=>p.id==='day2');
     assert.equal(day2.history.length,2);
     assert.equal(day2.history[0].ts,dayOld);
+    // Une écriture non terminée doit aussi être couverte par la sauvegarde de secours.
+    run("dbSavePilot=()=>new Promise(resolve=>window.finishWrite=resolve)");
+    const pending=w.updateParticipant({id:'pending',name:'En cours',lat:49,lng:4,lastUpdate:Date.now(),updateId:31});
+    assert.equal((await w.RallyEvents.archive()).pilots.find(p=>p.id==='pending').history.length,1);
+    w.finishWrite();
+    await pending;
+    assert.equal(w.liveBackupPilots().some(p=>p.id==='pending'),false);
+    run("state.participants.delete('pending')");
     // La carte reçoit le lot entier même si IndexedDB refuse l’écriture.
     const calls=[];
     const deliveries=[101,102].map(update_id=>({update_id,message:{
