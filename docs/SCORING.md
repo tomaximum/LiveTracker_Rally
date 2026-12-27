@@ -63,3 +63,9 @@ Deux scores identiques partagent le rang (1, 1, 3). L’ordre d’affichage des 
 Dans le règlement, **Normal** valide chaque point au premier passage. **Séquentiel** attend le prochain point visible. Un contrôle manqué bloque les suivants sauf accord du pilote. Dans « Accords du pilote », choisir le pilote et le numéro du point, saisir la date et l’heure UTC, le directeur et le motif. Vérifier la liste puis lancer le calcul. Un accord sans effet est signalé pour vérification.
 
 À égalité de temps la position est traitée avant l’accord. Être dans le cercle suivant à son activation suffit. Le retour sur un point passé annule sa pénalité jusqu’au dernier échantillon de l’étape, sans déplacer le prochain contrôle attendu. Les contrôles de temps et de zone restent indépendants de ce blocage. Les coupures GPS ne sont pas interpolées. Importer une trace limitée à l’étape.
+
+## Transferts et neutralisations
+
+Les nouveaux réglages utilisent une fenêtre stricte. La tolérance est exclue à sa borne supérieure. Une seconde commencée est due. La durée exacte reste gratuite, même avec une tolérance nulle. Chaque type dispose de sa tolérance, de ses coefficients et d’un plafond facultatif par traversée. Une valeur vide ne plafonne rien. Les anciens barèmes gardent leur fenêtre et leurs taux.
+
+La vitesse est obligatoire au début de chaque zone. Une fin non validée maintient la limite jusqu’au premier contrôle validé situé au-delà de cette fin dans le roadbook. Le modèle temps gagné exige une sortie effective. Le traitement du temps des paires incomplètes et des coupures reste inchangé.

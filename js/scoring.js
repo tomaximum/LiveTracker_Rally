@@ -34,10 +34,12 @@ class ScoringEngine {
         if (!(minutes > 0)) return null;
         const actual = time - start.time;
         const target = Math.round(minutes * 60000);
-        const grace = Math.round((this.config.lateNeutralGrace ?? 60) * 1000);
-        const strict = this.config.timeWindow === 'strict';
+        const zone = transfer ? 'transfert' : 'neutralisation';
+        const rules=(this.config.reglement ?? this.config).zones_horaires?.[zone];
+        const grace = rules?.tolerance_ms ?? Math.round((this.config.lateNeutralGrace ?? 60) * 1000);
+        const strict = this.config.timeWindow === 'strict' || (rules && this.config.timeWindow!=='legacy');
         const early = actual < target;
-        const rate = early ? this.config.earlyNeutralRate ?? 5 : 1;
+        const rate = early ? rules?.avance_par_s ?? this.config.earlyNeutralRate ?? 5 : rules?.retard_par_s ?? 1;
         if (!rate || actual === target) return null;
         const delta = early ? target - actual : actual - target - grace;
         if (delta < 0) return null;
@@ -45,12 +47,13 @@ class ScoringEngine {
         let seconds = Math.round(delta / 1000);
         if (strict) seconds = early || !grace ? Math.ceil(delta / 1000) : Math.floor(delta / 1000) + 1;
         if (!seconds) return null;
-        const zone = transfer ? 'transfert' : 'neutralisation';
+        const raw=seconds*rate;
+        const cost=Math.min(raw,rules?.maximum ?? Infinity);
         const direction = early ? 'avance' : 'retard';
         return {
             type: early ? 'EARLY_CH' : 'LATE_CH', waypoint:exit, time,
-            desc: `Sortie de ${zone} en ${direction} · ${actual/1000} s pour ${target/1000} s (tolérance ${grace/1000} s) · ${seconds} s × ${rate}`,
-            cost: seconds * rate
+            desc: `Sortie de ${zone} en ${direction} · ${actual/1000} s pour ${target/1000} s (tolérance ${grace/1000} s) · ${seconds} s × ${rate}${cost<raw?" (plafond "+cost+")":""}`,
+            cost, beforeLimit:raw
         };
     }
 
@@ -232,6 +235,12 @@ class ScoringEngine {
         let inSpecial = false;
         let zoneLimit = null, zoneIndex = null;
         let neutralLimit = null;
+        let zoneEnd=Infinity, neutralEnd=Infinity;
+        const rds=(this.config.reglement ?? this.config).survitesse?.type==='temps_gagne';
+        const endOf=(start,role)=>{
+            const index=wpts.findIndex((w,i)=>i>start && (w.roles || [w.type]).includes(role));
+            return index<0?Infinity:index;
+        };
         
         let inNeutral = false;
         let neutralStartPt = null;
@@ -334,6 +343,10 @@ class ScoringEngine {
                 const roles = new Set(w.roles || [w.type]);
                 checkInterval(cursor,time);
                 cursor = time;
+                // Le numéro du prochain point franchi doit dépasser la sortie prévue.
+                // Dans le modèle RDS, il faut une vraie sortie validée.
+                if(!rds && j>zoneEnd) zoneLimit=null;
+                if(!rds && j>neutralEnd) neutralLimit=null;
                 // v2.9.0.006: Le premier waypoint validé active le scoring de course
                 result.racingStarted = true;
 
@@ -347,13 +360,13 @@ class ScoringEngine {
                     if (missingRoles.some(role=>role==='dss' || role==='ass')) {
                         inSpecial=false;
                         inNeutral=false;
-                        neutralLimit=null;
+                        if(!rds) neutralLimit=null;
                     }
                     if (missingRoles.some(role=>['dn','fn','dt','ft'].includes(role))) {
                         inNeutral=false;
-                        neutralLimit=null;
+                        if(!rds) neutralLimit=null;
                     }
-                    if (missingRoles.some(role=>role==='dz' || role==='fz')) zoneLimit=null;
+                    if (!rds && missingRoles.some(role=>role==='dz' || role==='fz')) zoneLimit=null;
                     result.penaltiesBox.push({
                         type: 'WPT_MISSED', waypoint:missed,
                         desc: `Waypoint non validé: ${missed.name} (${missed.type.toUpperCase()})`,
@@ -399,12 +412,13 @@ class ScoringEngine {
                     dssTime = time;
                 }
                 if (roles.has('fz')) zoneLimit = null;
-                if (roles.has('dz')) { zoneLimit = w.speedLimit || null; zoneIndex = j; }
+                if (roles.has('dz')) { zoneLimit = w.speedLimit || null; zoneIndex = j; zoneEnd=endOf(j,'fz'); }
                 if (roles.has('dn') || roles.has('dt')) {
                     if (inNeutral) result.review.push('Zone horaire déjà ouverte');
                     inNeutral = true;
                     neutralStartPt = {time, index:j, wp:w, end:roles.has('dn') ? 'fn' : 'ft'};
                     neutralLimit = w.speedLimit || null;
+                    neutralEnd=endOf(j,neutralStartPt.end);
                 }
 
 

@@ -3,7 +3,7 @@
   <wpt lat="48" lon="4"><name>Départ</name><extensions><o:dss clear="30"/></extensions></wpt>
   <wpt lat="48" lon="4.01"><name>Neutra</name><extensions><o:dz clear="15"/><o:speed>30</o:speed><o:neutralization>600</o:neutralization></extensions></wpt>
   <wpt lat="48" lon="4.02"><name>Sortie</name><extensions><o:fz clear="15"/><o:fn clear="15"/></extensions></wpt>
-  <wpt lat="48" lon="4.03"><name>Transfert</name><extensions><o:dt clear="25"/><o:timecontrol allowed="12"/></extensions></wpt>
+  <wpt lat="48" lon="4.03"><name>Transfert</name><extensions><o:dt clear="25"/><o:speed>50</o:speed><o:timecontrol allowed="12"/></extensions></wpt>
   <wpt lat="48" lon="4.04"><name>Fin</name><extensions><o:ft clear="25"/></extensions></wpt>
   <wpt lat="48" lon="4.05"><name>Arrivée</name><extensions><o:ass clear="30"/></extensions></wpt>
   <trk><trkseg><trkpt lat="48" lon="4"/><trkpt lat="48" lon="4.01"/></trkseg>

@@ -116,7 +116,7 @@ class GPXParser {
               if (active.has(start)) fail(active.get(start),end+' manquant');
               if ((start==='dn' && active.has('dt')) || (start==='dt' && active.has('dn')))
                   fail(wp,'neutralisation et transfert superposés');
-              if (start==='dz' && !(wp.speedLimit>0)) fail(wp,'vitesse absente');
+              if (start!=='dss' && !(wp.speedLimit>0)) fail(wp,'vitesse absente');
               active.set(start,wp);
           }
       }

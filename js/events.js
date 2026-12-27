@@ -182,6 +182,11 @@ window.RallyEvents = (() => {
         rrState.roadbook=roadbook;
         rrState.pilots=pilots;
         if(roadbook && get('rr-cfg-order')) get('rr-cfg-order').value='';
+        if(roadbook && get('rr-cfg-window') && !data.config?.['rr-cfg-window']) get('rr-cfg-window').value='legacy';
+        for(const [newKey,oldKey] of [['dt-grace','late-grace'],['dt-early','early-coef']]) {
+            if(get('rr-cfg-'+newKey) && data.config?.['rr-cfg-'+oldKey]!=null)
+                get('rr-cfg-'+newKey).value=data.config['rr-cfg-'+oldKey];
+        }
         for(const [id,value] of Object.entries(data.config || {})) {
             const field=get(id);
             if(id.startsWith('rr-cfg-') && field?.matches('#rr-config-form input,#rr-config-form select')) field.value=value;

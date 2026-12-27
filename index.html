@@ -837,20 +837,27 @@
                 <label for="rr-cfg-window">Sorties de neutralisation et de transfert</label>
                 <select id="rr-cfg-window" style="width:100%;margin:6px 0;padding:8px">
                     <option value="legacy">Historique · écart arrondi à la seconde</option>
-                    <option value="strict">Stricte · fin de fenêtre exclue</option>
+                    <option value="strict" selected>Stricte · fin de fenêtre exclue</option>
                 </select>
                 <small>En mode strict, pour 10 min et 60 s de tolérance, la sortie est libre de 10:00 inclus à 11:00 exclu. À 11:00, la pénalité est de 1 s. Chaque seconde entamée en avance est comptée.</small>
             </div>
             <div class="form-group" style="margin-bottom:20px">
-                <label for="rr-cfg-early-coef">Pénalité par seconde d’avance (s)</label>
+                <label for="rr-cfg-early-coef">Neutralisation · pénalité par seconde d’avance (s)</label>
                 <input type="number" min="0" id="rr-cfg-early-coef" value="5" style="padding:8px; border-radius:4px;">
             </div>
             <div class="form-group" style="margin-bottom:20px">
-                <label for="rr-cfg-late-grace">Tolérance de retard (s)</label>
+                <label for="rr-cfg-late-grace">Neutralisation · tolérance de retard (s)</label>
                 <input type="number" min="0" id="rr-cfg-late-grace" value="60" style="padding:8px; border-radius:4px;">
                 <small>Avec une tolérance nulle en mode strict, seule l’heure exacte est dans la fenêtre.</small>
             </div>
 
+            <fieldset><legend>Barèmes par zone</legend><label>Neutralisation · retard par seconde <input id="rr-cfg-late-rate" type="number" min="0" value="1" placeholder="Sans plafond"></label>
+<label>Neutralisation · maximum par zone <input id="rr-cfg-zone-max" type="number" min="0" value="" placeholder="Sans plafond"></label>
+<label>Transfert · tolérance de retard (s) <input id="rr-cfg-dt-grace" type="number" min="0" value="60" placeholder="Sans plafond"></label>
+<label>Transfert · avance par seconde <input id="rr-cfg-dt-early" type="number" min="0" value="5" placeholder="Sans plafond"></label>
+<label>Transfert · retard par seconde <input id="rr-cfg-dt-late" type="number" min="0" value="1" placeholder="Sans plafond"></label>
+<label>Transfert · maximum par zone <input id="rr-cfg-dt-max" type="number" min="0" value="" placeholder="Sans plafond"></label>
+</fieldset>
             <div class="rr-submit" style="display:flex; justify-content:flex-end; gap:10px; margin-top:15px;">
                 <button type="button" class="btn" id="btn-close-rr-config" style="background:var(--bg-card); border:none; padding:8px 20px;">Fermer</button>
                 <button type="button" class="btn btn-accent" id="btn-save-rr-config" style="border:none; color:white; padding:8px 20px;">Calculer</button>
