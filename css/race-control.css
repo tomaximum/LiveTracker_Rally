@@ -479,6 +479,11 @@
     #rc-replay #rc-clock {order:1;margin:0}
     #rc-replay h2 {font-size:14px}
 }
+/* Allow a full scrub gesture even with wide system fonts on small phones. */
+@container (max-width:340px) {
+    #rc-replay .rc-transport {flex-wrap:wrap;justify-content:space-between}
+    #rc-time {flex:0 0 100%;order:1}
+}
 @media (max-height:540px) and (min-width:560px) {
     #dashboard-container {padding:8px!important}
     #rc-replay {
@@ -503,6 +508,6 @@
 #rc-time {accent-color:var(--accent)}
 #rc-readings button:hover {background:var(--surface-hover)}
 #rc-readings b {color:var(--blue)}
-#rc-replay #rc-play:not(:disabled) {font-weight:700;padding-inline:12px}
+#rc-replay #rc-play:not(:disabled) {font-weight:700}
 #rc-play:not(:disabled):hover,.btn.btn-accent:hover,#wiz-launch #wiz-events:hover {filter:brightness(.94)}
 #offline-banner {background:var(--warning);color:var(--on-accent)}

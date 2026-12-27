@@ -30,7 +30,9 @@ with sync_playwright() as pw:
             return r.top>=0 && r.bottom<=innerHeight+1 && e.scrollWidth<=e.clientWidth+1 &&
                    e.scrollHeight<=e.clientHeight+1;
         }"""),page.viewport_size
-        assert q("#rc-time").bounding_box()["width"]>60
+        assert q("#rc-time").bounding_box()["width"]>60,page.viewport_size
+        if page.viewport_size["width"]==320:
+            assert q("#rc-time").bounding_box()["width"]>250
 
     for w,h in [(1400,800),(390,844),(844,390),(320,650),(768,1024),(1024,768),
                 (812,375),(667,375),(568,320),(1920,1080)]:
