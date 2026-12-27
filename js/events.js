@@ -114,7 +114,10 @@ window.RallyEvents = (() => {
             if (!record || typeof record.name!=='string' || typeof record.xml!=='string')
                 throw Error('GPX absent ou illisible');
             const parsed=GPXParser.parse(record.xml,{pilot});
-            if(pilot) ScoringEngine.validateTracks(parsed.trackPoints);
+            if(pilot) {
+                try { ScoringEngine.validateTracks(parsed.trackPoints); }
+                catch(error) { throw Error(record.name+' · '+error.message); }
+            }
             return {...parsed,name:record.name,_xml:record.xml,
                 liveId:pilot && typeof record.liveId==='string' ? record.liveId : undefined,
                 capturedAt:record.capturedAt,fromLive:record.fromLive===true};

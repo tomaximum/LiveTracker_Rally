@@ -274,6 +274,15 @@ test('Une archive désordonnée ou sans heure est rejetée avant création',asyn
     assert.throws(()=>w.RallyEvents.check(data),/Historique pilote/);
     assert.equal(w.RallyEvents.entries().length,1);
 });
+test('Archive : identifier le pilote dont le temps recule',async t=>{
+    const a=page(t), archive=a.RallySimulator.generate(a.RallySimulator.demo());
+    const p=archive.ranking.pilots[0];
+    p.name='Pilote test 42';
+    let index=0;
+    p.xml=p.xml.replace(/<time>[^<]+<\/time>/g,x=>++index===2?'<time>2001-01-01T00:00:00Z</time>':x);
+    await assert.rejects(a.RallyEvents.create('Erreur',archive),/Pilote test 42.*Heure/);
+    assert.equal(a.RallyEvents.entries().length,1);
+});
 test('Archives : points cachés, accord suspendu et retrait motivé atomique',async t=>{
     const a=page(t), archive=a.RallySimulator.generate(a.RallySimulator.demo(),2);
     const pilot=archive.ranking.pilots[0];
