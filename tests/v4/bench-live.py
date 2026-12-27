@@ -6,7 +6,7 @@ from time import perf_counter
 from playwright.sync_api import sync_playwright
 
 parser=argparse.ArgumentParser(description=__doc__)
-parser.add_argument('--pilots',type=int,choices=[50,100],default=50)
+parser.add_argument('--pilots',type=int,choices=[50,100,200],default=50)
 count=parser.parse_args().pilots
 root = Path(__file__).resolve().parents[2]
 with sync_playwright() as pw:

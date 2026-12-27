@@ -1,5 +1,9 @@
 # Historique des versions
 
+## 4.2.0-alpha.1 · Branche de consolidation
+
+Simulations jusqu’à 200 pilotes, affichage allégé du replay, contrôle des dates avant restauration et prise en compte des écritures GPS en cours dans les exports. Rattrapage accéléré des lots Telegram complets. Voir les [mesures et limites](docs/V42.md).
+
 ## 4.1.0 · 27 décembre 2026
 
 Invitations Telegram individuelles par dossard, diagnostic du bot, mode privé sur inscription et confirmation du groupe d’alertes. Le lien général reste disponible en mode ouvert. Pas de modification des règles de classement.

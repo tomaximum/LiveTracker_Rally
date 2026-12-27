@@ -409,3 +409,19 @@ test('Comparaison par ES indépendante du général, neutralisation, égalités 
     assert.match(csv[6],/;3;"C";2;.*;32;2$/);
     assert.equal(results.map(r=>r.name).join(''),'ABC');
 });
+
+test('Le replay ne redessine pas une position inchangée',t=>{
+    const {w,$,rc}=fixture(t);
+    let moves=0,styles=0;
+    w.L={latLngBounds:()=>({extend(){}}),layerGroup:()=>({addTo(){return this}}),
+        circleMarker:()=>({addTo(){return this},bindTooltip(){},setStyle(){styles++},setLatLng(){moves++}})};
+    w.rrState.map={map:{fitBounds(){},getZoom:()=>6,getCenter:()=>[46,2]},getColor:()=>'blue'};
+    w.rrState.pilots=[{gpx:{name:'A',trackPoints:points}}];
+    rc.refresh();
+    for(let i=0;i<2000;i+=100){$('time').value=i;$('time').oninput();}
+    assert.equal(moves,0);
+    assert.equal(styles,1);
+    $('time').value=2000;
+    $('time').oninput();
+    assert.equal(moves,1);
+});

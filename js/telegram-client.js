@@ -191,6 +191,8 @@ class TelegramClient {
             }
             this.pendingBatch=null;
             this.offset=nextOffset;
+            // Short pause only after a fully persisted full batch. Errors keep normal backoff.
+            if(this.catchingUp) delay=250;
             this.retryAfter=0;
             this.lastPollOk=true;
             this.lastPollAt=Date.now();

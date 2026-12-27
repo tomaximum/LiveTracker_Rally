@@ -386,4 +386,6 @@ if __name__=="__main__":
         exercise(browser,Path(tmp),390,50,34)
         if os.getenv("RALLY_100"):
             exercise(browser,Path(tmp),1280,100,68)
+        if os.getenv("RALLY_200"):
+            exercise(browser,Path(tmp),1440,200,134)
         browser.close()

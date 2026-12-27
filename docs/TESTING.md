@@ -28,6 +28,7 @@ La commande complète exécute douze suites avec au plus trois tâches simultan�
 | `python tests/v4/test_site.py` | Liste de publication, fichiers inattendus, références interdites et dimensions PNG |
 | `python tests/v4/desk.py` | Accueil, choix et persistance du thème, paramètres, filtres, rangs et exports sur quatre largeurs |
 | `RALLY_100=1 python tests/v4/browser.py` | 30, 50 et 100 concurrents, respectivement 20, 34 et 68 classés dans la simulation mixte |
+| `RALLY_200=1 python tests/v4/verify.py` | Validation étendue à 200 pilotes et 134 classés. Voir les [mesures](V42.md). |
 | `python tests/v4/offline.py` | Installation sous un sous-répertoire, reprise après fermeture et reconnexion |
 | `python tests/v4/layers.py` | Indépendance entre affichage et surveillance du parcours |
 | `python tests/v4/reconnect.py` | Réponses Telegram simulées, coupure, incidents et persistance |

@@ -263,3 +263,14 @@ test('Calcul interrompu : reprise unique, ancien onglet et journal atomique',asy
     assert.equal(f.document.getElementById('rr-recovery').hidden,true);
     assert.equal((await f.RallyEvents.sportRecords()).length,2);
 });
+
+test('Une archive désordonnée ou sans heure est rejetée avant création',async t=>{
+    const w=page(t);
+    const data=await w.RallyEvents.archive();
+    const point={lat:48,lng:4,ts:5};
+    data.pilots=[{...point,name:'A',id:'a',history:[point,{...point,ts:4}]}];
+    await assert.rejects(w.RallyEvents.create('Copie',data),/Historique pilote/);
+    delete data.pilots[0].history[1].ts;
+    assert.throws(()=>w.RallyEvents.check(data),/Historique pilote/);
+    assert.equal(w.RallyEvents.entries().length,1);
+});

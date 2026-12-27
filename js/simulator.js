@@ -38,7 +38,7 @@ window.RallySimulator=(()=>{
         });
     }
     function generate(roadbook,count=30,scenario='mixed') {
-        if(!Number.isInteger(count)||count<1||count>100) throw Error('Choisir de 1 à 100 pilotes.');
+        if(!Number.isInteger(count)||count<1||count>200) throw Error('Choisir de 1 à 200 pilotes.');
         const points=resample(roadbook.route);
         const kinds=['Normal','Rapide','Arrêt','Écart','Coupure','Abandon'];
         const pilots=Array.from({length:count},(_,n)=>{

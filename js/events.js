@@ -250,9 +250,12 @@ window.RallyEvents = (() => {
         decode(data.ranking);
         validateSport(data.sportLog ?? []);
         for(const item of data.routes) GPXParser.parse(item.xml);
+        const coordinates=p=>p && Number.isFinite(p.lat) && Number.isFinite(p.lng) &&
+            Math.abs(p.lat)<=90 && Math.abs(p.lng)<=180;
         for(const pilot of data.pilots) {
-            if(!Array.isArray(pilot.history) || typeof pilot.name!=='string' ||
-                ![pilot,...pilot.history].every(p=>Number.isFinite(p.lat)&&Number.isFinite(p.lng)&&Math.abs(p.lat)<=90&&Math.abs(p.lng)<=180))
+            if(!coordinates(pilot) || !Array.isArray(pilot.history) || typeof pilot.name!=='string' ||
+                !pilot.history.every((p,i)=>coordinates(p) && Number.isFinite(p.ts) &&
+                    (!i || p.ts>=pilot.history[i-1].ts)))
                 throw Error('Historique pilote invalide');
         }
         for(const group of [data.routes,data.pilots]) {
@@ -317,6 +320,7 @@ window.RallyEvents = (() => {
         function action(id,fn) {
             const button=get(id);
             button.onclick=async()=>{
+                get('event-error').textContent='';
                 button.disabled=true;
                 try {await fn();}
                 catch(e) {get('event-error').textContent=e.message;}
@@ -327,7 +331,15 @@ window.RallyEvents = (() => {
             await ready;
             const route=get('sim-course').value==='demo'?RallySimulator.demo():rrState.roadbook;
             if(!route) throw Error('Importez un roadbook dans Résultats.');
-            const data=RallySimulator.generate(route,Number(get('sim-count').value),get('sim-kind').value);
+            const count=Number(get('sim-count').value);
+            const kind=get('sim-kind').value;
+            const progress=get('sim-progress');
+            progress.textContent='Préparation de '+count+' traces…';
+            let data;
+            try {
+                await new Promise(resolve=>setTimeout(resolve,30));
+                data=RallySimulator.generate(route,count,kind);
+            } finally { progress.textContent=''; }
             const id=await create('Simulation · '+new Date().toLocaleString('fr-FR'),data);
             await switchTo(id);
         });

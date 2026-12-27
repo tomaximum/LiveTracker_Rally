@@ -6,7 +6,8 @@ const assert=require('node:assert/strict');
 const env={window:{},document:{addEventListener(){}}};
 vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../../js/race-control.js'),'utf8'),env);
 const {sample}=env.window.RaceControl;
-const count=100,size=50000;
+const count=Number(process.argv[2]||100),size=50000;
+assert.ok([100,200].includes(count));
 const pilots=Array.from({length:count},(_,n)=>Array.from({length:size},(_,i)=>({
     time:1700000000000+i*1728+n,lat:48+i*0.00001,lon:4+n/1000
 })));
@@ -15,7 +16,7 @@ const start=performance.now();
 for(let tick=0;tick<1000;tick++){
     const i=tick*7919%size;
     for(const pilot of pilots) {
-        const sampleAt=sample(pilot,1700000000000+i*1728+100);
+        const sampleAt=sample(pilot,1700000000000+i*1728+count);
         assert.equal(sampleAt.p,pilot[i]);
         reads++;
     }
