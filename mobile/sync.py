@@ -1,0 +1,87 @@
+"""Executable V5 protocol model. No real GPS, credentials or network transport."""
+import sqlite3
+import math
+from dataclasses import dataclass
+
+@dataclass(frozen=True)
+class Fix:
+    stream: str
+    seq: int
+    utc_ms: int
+    lat: float
+    lon: float
+    accuracy_m: float
+
+    def validate(self):
+        if not isinstance(self.stream,str) or not self.stream:
+            raise ValueError("flux absent")
+        if any(type(n) is not int or n<=0 for n in (self.seq,self.utc_ms)):
+            raise ValueError("séquence ou heure invalide")
+        if not all(type(n) in (float,int) and math.isfinite(n)
+                   for n in (self.lat,self.lon,self.accuracy_m)):
+            raise ValueError("mesure non numérique")
+        if abs(self.lat)>90 or abs(self.lon)>180 or self.accuracy_m<0:
+            raise ValueError("mesure hors limites")
+
+def database(path):
+    conn=sqlite3.connect(path)
+    conn.execute("PRAGMA synchronous=FULL")
+    conn.execute("""CREATE TABLE IF NOT EXISTS fixes(
+        stream TEXT, seq INTEGER, utc_ms INTEGER, lat REAL, lon REAL, accuracy_m REAL,
+        PRIMARY KEY(stream,seq))""")
+    return conn
+
+class Recorder:
+    """One writer. Keep the local track after ACK for recovery and GPX export."""
+    def __init__(self,path,stream):
+        self.db=database(path)
+        self.stream=stream
+        self.db.execute("""CREATE TABLE IF NOT EXISTS receipts(
+            stream TEXT, seq INTEGER, PRIMARY KEY(stream,seq))""")
+
+    def record(self,utc_ms,lat,lon,accuracy_m):
+        with self.db:
+            seq=self.db.execute("SELECT COALESCE(MAX(seq),0)+1 FROM fixes WHERE stream=?",
+                                (self.stream,)).fetchone()[0]
+            fix=Fix(self.stream,seq,utc_ms,lat,lon,accuracy_m)
+            fix.validate()
+            self.db.execute("INSERT INTO fixes VALUES(?,?,?,?,?,?)",
+                            (self.stream,seq,utc_ms,lat,lon,accuracy_m))
+        return fix
+
+    def batch(self):
+        return [Fix(*row) for row in self.db.execute("""SELECT f.* FROM fixes f
+            LEFT JOIN receipts r USING(stream,seq)
+            WHERE f.stream=? AND r.seq IS NULL ORDER BY f.seq LIMIT 100""",(self.stream,))]
+
+    def sync(self,send):
+        batch=self.batch()
+        if not batch:
+            return 0
+        # A timeout here leaves the entire batch eligible for a retry.
+        receipt=set(send(batch))
+        if not receipt <= {(p.stream,p.seq) for p in batch}:
+            raise ValueError("acquittement étranger au lot")
+        with self.db:
+            self.db.executemany("INSERT OR IGNORE INTO receipts VALUES(?,?)",receipt)
+        return len(receipt)
+
+class Receiver:
+    """The trusted scope comes from authentication, never from a client-supplied pilot id."""
+    def __init__(self,path):
+        self.db=database(path)
+
+    def accept(self,authorized_stream,batch):
+        if not 1<=len(batch)<=100:
+            raise ValueError("taille du lot")
+        with self.db:
+            for p in batch:
+                if not authorized_stream or p.stream!=authorized_stream:
+                    raise PermissionError("flux interdit")
+                p.validate()
+                values=(p.stream,p.seq,p.utc_ms,p.lat,p.lon,p.accuracy_m)
+                self.db.execute("INSERT OR IGNORE INTO fixes VALUES(?,?,?,?,?,?)",values)
+                if self.db.execute("SELECT * FROM fixes WHERE stream=? AND seq=?",
+                                   values[:2]).fetchone()!=values:
+                    raise ValueError("conflit de séquence")
+        return [(p.stream,p.seq) for p in batch]

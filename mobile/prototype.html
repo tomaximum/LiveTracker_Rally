@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rally Control · Prototype pilote</title>
+<style>
+*{box-sizing:border-box}
+body{--paper:#fffbf3;--ink:#36241f;--muted:#735743;--line:#dcccbc;--key:#923337;--contrast:white;--blue:#005d7a;--ground:#f0e2ce;background:var(--ground);color:var(--ink);font:15px/1.5 system-ui;margin:0}
+body.night{--paper:#101826;--ink:#f4f7ff;--muted:#afc0db;--line:#30425b;--key:#93b8ff;--contrast:#101826;--blue:#5be2c9;--ground:#1b2a40}
+main{max-width:440px;margin:auto;background:var(--paper);min-height:100dvh;padding:20px}
+header,section,footer{display:flex;gap:12px;align-items:center;justify-content:space-between}
+header b{font-style:italic;font-size:19px;letter-spacing:-.7px}small,span{color:var(--muted)}
+h1{font-size:28px;letter-spacing:-1px;margin:6px 0}
+h2{font-size:16px;margin:0;color:var(--blue)}
+section{padding:18px 0;border-bottom:1px solid var(--line);flex-wrap:wrap}
+section b{display:block;font-size:22px;font-variant-numeric:tabular-nums}
+aside{margin:18px 0;background:var(--ground);border-radius:16px;padding:18px}
+aside p{margin:8px 0 0}
+button{color:inherit;background:transparent;border:1px solid var(--line);padding:11px 14px;border-radius:10px;font:600 14px system-ui;cursor:pointer;min-height:44px}
+#action{background:var(--key);color:var(--contrast);width:100%;margin:16px 0;font-size:17px;padding:16px;border:0}
+footer button{flex:1}
+label{display:block;margin:12px 0}
+input{accent-color:var(--key)}
+dialog{background:var(--paper);color:inherit;border:1px solid var(--line);border-radius:15px;width:min(90vw,360px)}
+dialog::backdrop{background:#0008}
+small{display:block;margin:16px 0;font-size:12px}
+</style>
+<main>
+<header><b>Rally Control</b><button id="theme">Nocturne</button></header>
+<small>PROTOTYPE · GPS ET RÉSEAU SIMULÉS</small>
+<h1>Zagora · ES 02</h1>
+<span>Équipage 127 · Moto</span>
+<aside aria-live="polite"><h2 id="status"></h2><p id="detail"></p></aside>
+<section><div>Précision GPS<b>± 6 m</b></div><div>Batterie<b>82 %</b></div><div>Réseau<b id="connection"></b></div></section>
+<section><div>Enregistrés<b id="total"></b></div><div>À transmettre<b id="pending"></b></div><div>Reçus au PC<b id="received"></b></div></section>
+<button id="action"></button>
+<footer><button id="help">Assistance</button><button id="sos">SOS · exercice</button></footer>
+<small>Exercice uniquement. Aucune position réelle ni demande de secours ne sera envoyée.</small>
+<details open><summary>Scénario de test</summary>
+<label><input type="checkbox" id="offline"> Couper la 4G</label>
+<button id="jump">Simuler 40 minutes</button>
+<button id="reset">Réinitialiser</button>
+</details>
+<dialog id="promptBox"><form method="dialog"><h2 id="question"></h2><p id="info"></p>
+<footer><button value="cancel">Annuler</button><button value="yes">Confirmer</button></footer></form></dialog>
+</main>
+<script>
+const el=id=>document.getElementById(id);
+let recording=false,total=0,sent=0,choice='',notice='';
+const offline=()=>el('offline').checked;
+function paint(){
+ const queued=total-sent;
+ el('status').textContent=recording?(offline()?'GPS actif · hors réseau':queued?'Synchronisation en cours':'Suivi en cours'):total?'Suivi arrêté':'Prêt au départ';
+ el('detail').textContent=notice || (queued?'Le PC ne voit pas encore tous les points. Garder l’application ouverte pour la reprise.':recording?'Tous les relevés simulés ont été reçus.':'Le suivi commence uniquement après confirmation.');
+ el('connection').textContent=offline()?'Aucun':'4G';
+ el('total').textContent=total;el('received').textContent=sent;el('pending').textContent=queued;
+ el('action').textContent=recording?'Arrêter le suivi':total?'Reprendre le suivi':'Démarrer le suivi';
+ el('jump').disabled=!recording;
+}
+function tick(n){
+ if(recording) total+=n;
+ if(!offline()) sent=Math.min(total,sent+100*n);
+ paint();
+}
+function ask(type,title,text){
+ choice=type;el('question').textContent=title;el('info').textContent=text;
+ el('promptBox').returnValue='cancel';el('promptBox').showModal();
+}
+el('action').onclick=()=>ask('record',el('action').textContent+' ?',recording?'Les points en attente restent dans la file.':'En course, le GPS serait enregistré et transmis au PC même écran verrouillé. Ici, tout est simulé.');
+for(const id of ['sos','help']) el(id).onclick=()=>ask(id,el(id).textContent,offline()?'Sans réseau le PC ne peut pas recevoir cette alerte.':'Simulation uniquement. Aucun message ne partira.');
+el('promptBox').onclose=()=>{
+ if(el('promptBox').returnValue!=='yes')return;
+ if(choice==='record'){recording=!recording;notice='';}
+ else notice='Exercice · '+el(choice).textContent+' · aucun envoi effectué.';
+ paint();
+};
+el('theme').onclick=()=>el('theme').textContent=document.body.classList.toggle('night')?'Bivouac':'Nocturne';
+el('offline').onchange=()=>{notice='';paint()};
+el('jump').onclick=()=>tick(2400);
+el('reset').onclick=()=>{recording=false;total=sent=0;notice='';el('offline').checked=false;paint()};
+setInterval(()=>tick(1),1000);paint();
+</script></html>
