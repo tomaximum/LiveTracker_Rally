@@ -9,6 +9,19 @@ class ScoringEngine {
     constructor(roadbook, config) {
         this.roadbook = roadbook;
         this.config = config;
+        const rule=(config?.reglement ?? config)?.survitesse;
+        if(rule==null) return;
+        const nonNegative=n=>Number.isFinite(n) && n>=0;
+        if(rule.type==='personnel') {
+            if(rule.par_kmh!==true || !nonNegative(rule.par_s) || (rule.tolerance_kmh ?? 0)!==0)
+                throw Error('Barème personnel non pris en charge : coefficient par km/h requis, sans tolérance.');
+        } else if(rule.type==='temps_gagne') {
+            if(!Number.isFinite(rule.par_s) || rule.par_s<=0 || !Array.isArray(rule.paliers) ||
+                !rule.paliers.length || rule.paliers.some((p,i)=>!nonNegative(p?.au_dela_kmh) ||
+                    !Number.isFinite(p.multiplicateur) || p.multiplicateur<=0 ||
+                    (i>0 && p.au_dela_kmh<=rule.paliers[i-1].au_dela_kmh)))
+                throw Error('Barème temps gagné invalide : coefficient positif et paliers croissants requis.');
+        } else throw Error('Barème de survitesse non pris en charge : '+rule.type);
     }
 
     // Proposition séparée du score. La qualification appartient à la direction de course.
@@ -265,9 +278,11 @@ class ScoringEngine {
             }
             return Infinity;
         };
+        // Le prochain contrôle ne remplace la sortie que si elle manque sur toute la trace.
+        const validated=new Set(hits?.map(hit=>hit.index));
         const endOf=(start,role)=>{
             const index=wpts.findIndex((w,i)=>i>start && (w.roles || [w.type]).includes(role));
-            return index<0?Infinity:index;
+            return index<0 || validated.has(index) ? Infinity : index;
         };
         
         let inNeutral = false;
@@ -327,7 +342,7 @@ class ScoringEngine {
                     : 'Générale';
                 let over = v - limit;
                 let dtSeconds = (end - start) / 1000;
-                let pen = over * dtSeconds * (this.config.speedCoef ?? 1);
+                let pen = over * dtSeconds * (rules.survitesse?.par_s ?? this.config.speedCoef ?? 1);
                 if (lastPen && lastPen.type === 'OVERSPEED' && lastPen.limit === limit && start === lastPen.lastTime) {
                      lastPen.cost += pen;
                      lastPen.maxOver = Math.max(lastPen.maxOver, over);

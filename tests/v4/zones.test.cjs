@@ -72,3 +72,22 @@ test('Forfaits proposés à la direction, jamais appliqués au calcul',()=>{
     assert.equal(r.totalPenalties,0);
     assert.equal(r.score,0);
 });
+for(const [start,end] of [['dz','fz'],['dn','fn'],['dt','ft']]) {
+    for(const order of ['normal','sequentiel']) test(start+' : la sortie réelle prime sur un WP ultérieur franchi avant elle · '+order,()=>{
+        const wp=(x,type)=>({lat:0,lon:x/111195,clear:5,type,speedLimit:10});
+        const waypoints=[wp(100,start),wp(900,end),wp(500,'wpm')];
+        const tracks=[{lat:0,lon:0,time:1000},{lat:0,lon:1000/111195,time:101000}];
+        const r=new ScoringEngine({waypoints},{order,wptPenalties:{default:0}}).calculateCompetitor({tracks});
+        const p=r.penaltiesBox.find(p=>p.type==='OVERSPEED');
+        assert.equal(p.startTime,10500);
+        assert.equal(p.lastTime,90500);
+        assert.equal(Math.round(p.cost),2080);
+    });
+}
+test('Aucun remplacement silencieux d’un barème inconnu ou non implémenté',()=>{
+    for(const survitesse of [{type:'releves'},{type:'autre'},{type:'personnel',par_kmh:false,par_s:2},
+        {type:'temps_gagne',par_s:0,paliers:[]}])
+        assert.throws(()=>engine({reglement:{survitesse}}),/Barème/);
+    const cfg={speedLimit:20,reglement:{survitesse:{type:'personnel',par_kmh:true,par_s:2}}};
+    assert.equal(engine(cfg).calculateCompetitor({tracks:[point(0,0),point(10,1000)]}).totalPenalties,32);
+});

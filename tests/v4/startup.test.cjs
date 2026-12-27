@@ -40,7 +40,10 @@ test('Démarrage dans l’ordre HTML puis chargement d’une simulation complèt
     const original=w.RallyRules.serialize();
     const savedConfirm=w.confirm;
     w.confirm=()=>true;
+    find('rr-cfg-dz-start').value='entree';
     find('rr-copy-rds').click();
+    assert.equal(find('rr-cfg-coef').value,'10');
+    assert.equal(find('rr-cfg-dz-start').value,'sortie');
     assert.equal(find('rr-cfg-wp-wpp').value,'120');
     assert.equal(find('rr-cfg-wp-dn').value,'59940');
     find('rr-cfg-wp-wpp').value='333';
