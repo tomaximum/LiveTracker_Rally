@@ -228,7 +228,9 @@ with sync_playwright() as pw:
     assert b'rally-control/1' in archive.value.path().read_bytes()
     Site.enabled=True
     ctx.set_offline(False)
-    expect(find('#offline-banner')).to_be_hidden()
+    # Chromium peut conserver navigator.onLine=true après une navigation en
+    # cache. Sans événement online, attendre la sonde (15 s + 3,5 s de délai).
+    expect(find('#offline-banner')).to_be_hidden(timeout=22000)
     # Une éviction partielle doit retirer l'indication de disponibilité.
     page.keyboard.press('Escape')
     page.evaluate('''async()=> {
