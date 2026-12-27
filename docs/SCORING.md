@@ -1,4 +1,4 @@
-# Règles du moteur sportif · RC1
+# Règles du moteur sportif · 4.0.0
 
 Ce document décrit les conventions du logiciel. Le règlement particulier de l’épreuve doit confirmer leur emploi. Les sanctions indiquées dans les exemples ne constituent pas un barème fédéral.
 

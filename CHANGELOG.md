@@ -1,5 +1,11 @@
 # Historique des versions
 
+## 4.0.0 · 27 décembre 2026
+
+Première version V4 destinée à un usage individuel. Le moteur et les règles sportives restent ceux de la RC1. La version du cache change pour isoler les ressources de la V4. Les essais sur téléphones réels et le rapprochement avec un chronométrage indépendant restent à effectuer avant usage officiel.
+
+Avant de migrer, sauvegarder les GPX et consulter [la procédure de sécurité](SECURITY.md). La version 4.0.0 ne révoque pas les anciens accès.
+
 ## 4.0-rc.1 · préproduction locale
 
 - Lanceur Mac et serveur de test limité à la boucle locale. Le serveur ne donne accès qu’au paquet public temporaire.

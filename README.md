@@ -1,12 +1,14 @@
 # Rally Control · LiveTracker Rally
 
-**V4 RC1 — version candidate à tester.** Cette branche permet de préparer un roadbook, suivre des pilotes via Telegram, traiter les incidents et recalculer une épreuve à partir de traces GPX. Le classement fonctionne sans bot. Les résultats restent provisoires jusqu’au contrôle de l’organisation.
+**Version 4.0.0** · [Ouvrir Rally Control](https://tomaximum.github.io/LiveTracker_Rally/)
+
+Cette version permet de préparer un roadbook, suivre des pilotes via Telegram, traiter les incidents et recalculer une épreuve à partir de traces GPX. Le classement fonctionne sans bot. Les résultats restent provisoires jusqu’au contrôle de l’organisation.
 
 [Guide utilisateur](docs/USER_GUIDE.md) · [PC course](docs/RACE_CONTROL.md) · [Règles sportives](docs/SCORING.md) · [Dépannage](docs/TROUBLESHOOTING.md)
 
 ## Essayer en cinq minutes
 
-1. Télécharger le ZIP de la branche et le décompresser. Sur Mac avec Python 3, ouvrir **Lancer-Rally-Control.command**. Depuis le terminal, la commande équivalente est `python3 scripts/preview.py`. Sur Linux, installer ImageMagick. Le navigateur ouvre [la préproduction locale](http://127.0.0.1:8758/). Garder le terminal ouvert. Prévoir une connexion au premier chargement.
+1. Télécharger le ZIP de master et le décompresser. Sur Mac avec Python 3, ouvrir **Lancer-Rally-Control.command**. Depuis le terminal, la commande équivalente est `python3 scripts/preview.py`. Sur Linux, installer ImageMagick. Le navigateur ouvre [la préproduction locale](http://127.0.0.1:8758/). Garder le terminal ouvert. Prévoir une connexion au premier chargement.
 2. Ouvrir **Mes rallyes → Simulation indépendante**, choisir **Zagora fictif**, six pilotes et les six scénarios mélangés.
 3. Choisir **Créer et ouvrir la simulation**, puis **Calculer**. Conserver le mode scratch et valider.
 4. Vérifier les quatre classés et les deux dossiers à vérifier. Examiner une coupure, revenir au tableau puis télécharger une fiche PDF.
