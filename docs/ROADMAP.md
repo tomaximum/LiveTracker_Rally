@@ -2,7 +2,7 @@
 
 ## 1 · Telegram et accès organisateur
 
-La 4.0.2 reste la référence publique pendant les essais de la 4.1. Le premier lot sur la branche de développement concerne les invitations individuelles, la liaison au dossard, le diagnostic du bot et la confirmation du groupe d’alertes. Le suivi local dépend encore du navigateur. Les deux modes d’admission sont décrits dans le [guide](USER_GUIDE.md).
+La version 4.1 couvre les invitations individuelles, la liaison au dossard, le diagnostic du bot et la confirmation du groupe d’alertes. Le suivi local dépend encore du navigateur. Les deux modes d’admission sont décrits dans le [guide](USER_GUIDE.md).
 
 Avant de confier la collecte à un serveur, valider le parcours sur iPhone et Android avec un bot d’essai, deux pilotes, un groupe privé et une perte de réseau. Vérifier les heures de réception et d’observation, les partages arrêtés et les conflits de collecte. Tester le changement d’épreuve sans mélanger les identités.
 

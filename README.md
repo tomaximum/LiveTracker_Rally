@@ -1,6 +1,6 @@
 # Rally Control · LiveTracker Rally
 
-**Branche 4.1.0-beta.1** · [Production 4.0.2](https://tomaximum.github.io/LiveTracker_Rally/)
+**Version 4.1.0** · [Ouvrir la version en production](https://tomaximum.github.io/LiveTracker_Rally/)
 
 Cette version permet de préparer un roadbook, suivre des pilotes via Telegram, traiter les incidents et recalculer une épreuve à partir de traces GPX. Le classement fonctionne sans bot. Les résultats restent provisoires jusqu’au contrôle de l’organisation.
 

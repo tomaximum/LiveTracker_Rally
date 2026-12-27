@@ -74,7 +74,7 @@ def exercise(browser,width):
     assert page.evaluate("state.participants.get('tg_42').data.bib")=='127'
     assert page.evaluate("state.participants.get('tg_42').data.name")=='Tom <b>127</b>'
     assert q('#tg-list b').count()==0
-    expect(q('#tg-list')).to_contain_text('Direct récent')
+    expect(q('#tg-list')).to_contain_text('Direct récent · GPS')
     q('#tg-bib').fill('0127')
     q('#tg-name').fill('Doublon')
     q('#tg-invite').click()
@@ -83,6 +83,8 @@ def exercise(browser,width):
     page.evaluate('''()=>{const key=RallyEvents.scoped("rc-telegram-desk");
         const data=JSON.parse(localStorage.getItem(key));data.rows.at(-1).expires=Date.now()-1;
         localStorage.setItem(key,JSON.stringify(data))}''')
+    q('#tg-copy').click()
+    expect(q('#tg-share')).to_be_hidden()
     message(45,'/start '+expired)
     message(45)
     wait()

@@ -1,6 +1,6 @@
 # Historique des versions
 
-## 4.1.0-beta.1 · Branche de test
+## 4.1.0 · 27 décembre 2026
 
 Invitations Telegram individuelles par dossard, diagnostic du bot, mode privé sur inscription et confirmation du groupe d’alertes. Le lien général reste disponible en mode ouvert. Pas de modification des règles de classement.
 

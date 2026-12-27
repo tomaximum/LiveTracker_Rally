@@ -84,9 +84,9 @@ window.TelegramDesk = (() => {
         if(!row.uid) return active(row)?'À scanner':'Invitation expirée';
         const p=state.participants.get(row.uid)?.data;
         if(!p || p.lastUpdate<row.since) return 'Inscrit · GPS attendu';
+        if(collectionUncertain(p)) return 'Collecte à vérifier';
         if(!p.telegramUntil) return 'Position ponctuelle ou partage arrêté';
         if(p.telegramUntil<=Date.now()) return 'Partage expiré ou arrêté';
-        if(collectionUncertain(p)) return 'Collecte à vérifier';
         if(Date.now()-p.lastUpdate>(state.settings.offlineThresh||2)*60000) return 'Position ancienne';
         return 'Direct récent';
     }
@@ -133,7 +133,11 @@ window.TelegramDesk = (() => {
             const title=document.createElement('strong');
             title.textContent='N° '+row.bib+' · '+row.name;
             const label=document.createElement('span');
+            const pilot=row.uid && state.participants.get(row.uid)?.data;
             label.textContent=status(row);
+            if(pilot && pilot.lastUpdate>=row.since) {
+                label.textContent+=' · GPS '+new Date(pilot.lastUpdate).toLocaleTimeString('fr-FR');
+            }
             item.append(title,label);
             if(!row.uid && active(row) && username) item.append(button('QR',()=>showLink(row.code)));
             item.append(button(row.uid?'Dissocier':'Révoquer',()=>{
@@ -189,7 +193,10 @@ window.TelegramDesk = (() => {
         }
     }
     function safeRefresh(force=false) {
-        if(!force && el('tg-list').contains(document.activeElement)) return;
+        // Keep keyboard focus while the operator is using a row action.
+        if(!force && el('tg-list').contains(document.activeElement)) {
+            if(!shown || load().rows.some(r=>r.code===shown && active(r))) return;
+        }
         try {render();} catch {el('tg-error').textContent='Lecture des invitations impossible.';}
     }
     function close() {
@@ -243,6 +250,11 @@ window.TelegramDesk = (() => {
         });
         el('tg-copy').onclick=async()=>{
             const field=el('tg-link');
+            if(shown && !load().rows.some(r=>r.code===shown && active(r))) {
+                safeRefresh(true);
+                el('tg-error').textContent='Invitation expirée ou déjà utilisée.';
+                return;
+            }
             try {await navigator.clipboard.writeText(field.value);el('tg-error').textContent='Lien copié.';}
             catch {field.focus();field.select();el('tg-error').textContent='Copier le lien sélectionné.';}
         };

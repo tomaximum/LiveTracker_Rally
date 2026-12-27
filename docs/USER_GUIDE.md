@@ -39,7 +39,7 @@ Pour expliquer une différence, ouvrir **Journal sportif → Comparer deux calcu
 
 [Suivi en direct](RACE_CONTROL.md) · [Calculs](SCORING.md) · [Dépannage](TROUBLESHOOTING.md)
 
-## Pilotes et invitations Telegram · 4.1 bêta
+## Pilotes et invitations Telegram · 4.1
 
 1. Sur un seul poste de collecte, ouvrir le bon rallye. Configurer un bot dédié dans **Paramètres**, tester puis enregistrer. Laisser le navigateur ouvert. Ne pas utiliser le même bot dans deux rallyes actifs.
 2. Dans **Suivi en direct → Pilotes → ＋**, contrôler le nom du bot et le statut du suivi. Le diagnostic consulte le webhook sans le retirer. En présence d’un webhook, identifier son propriétaire avant toute modification. Le mode simulation ne permet pas de gérer le bot.
@@ -48,6 +48,6 @@ Pour expliquer une différence, ouvrir **Journal sportif → Comparer deux calcu
 5. Le pilote choisit **Démarrer**, puis partage sa **position en direct** dans la conversation privée du bot. Un simple envoi de position ne lance pas le suivi. Attendre deux observations successives et contrôler le dossard sur la carte. Un partage expiré, une position ancienne et une collecte incertaine sont des situations différentes.
 6. Pour configurer les alertes, ouvrir **Groupe des alertes** et préparer le lien. Garder la fenêtre ouverte. Choisir le groupe dans Telegram. Vérifier sur le PC son nom et son identifiant, puis confirmer dans les dix minutes. Le choix du groupe ne déclenche aucun message de test. Utiliser le test séparé des paramètres si nécessaire.
 
-**Dissocier** retire une inscription. En mode ouvert, le compte peut continuer à envoyer des positions. Les traces et la fiche déjà enregistrées restent conservées. Pour réattribuer un dossard, vérifier aussi la fiche du pilote précédent. Les invitations et leur filtre sont propres au navigateur et au rallye. Ils ne sont pas inclus dans une archive. Lors d’une migration, réactiver le filtre et recréer les invitations sur le nouveau poste avant d’ouvrir le suivi aux pilotes.
+**Dissocier** retire une inscription. En mode ouvert, le compte peut continuer à envoyer des positions. Les traces et la fiche déjà enregistrées restent conservées. Pour réattribuer un dossard, vérifier aussi la fiche du pilote précédent. Chaque pilote suivi affiche l’heure du dernier point GPS dans le fuseau du poste. Les invitations et leur filtre sont propres au navigateur et au rallye. Ils ne sont pas inclus dans une archive. Lors d’une migration, réactiver le filtre et recréer les invitations sur le nouveau poste avant d’ouvrir le suivi aux pilotes.
 
 Les indications de partage reposent sur les messages reçus. Une interruption du téléphone ou du réseau peut retarder un changement de statut. Conserver un moyen indépendant de joindre les participants.
