@@ -66,7 +66,14 @@ window.RaceControl = (() => {
             row.marker.setStyle({opacity:hit.finished ? 0.5 : 1,fillOpacity:hit.finished ? 0.35 : 1});
         }
     }
+    // Refit only an automatic overview. Manual pans, zooms and inspections take priority.
+    let overview=null;
+    function fitOverview(map,bounds) {
+        map.fitBounds(bounds,{padding:[30,30],maxZoom:16,animate:false});
+        overview={bounds,zoom:map.getZoom(),center:map.getCenter()};
+    }
     function rebuild(fit=false) {
+        overview=null;
         pause();
         layer?.remove();
         layer=null;
@@ -114,7 +121,7 @@ window.RaceControl = (() => {
         if (fit && rr.map?.map) {
             const bounds=L.latLngBounds([]);
             for(const r of rows) for(const p of r.points) bounds.extend([p.lat,p.lon ?? p.lng]);
-            rr.map.map.fitBounds(bounds,{padding:[30,30],maxZoom:16});
+            fitOverview(rr.map.map,bounds);
         }
         draw();
     }
@@ -445,8 +452,51 @@ window.RaceControl = (() => {
             byId('rc-cases').firstElementChild?.scrollIntoView?.({block:'nearest'});
         };
     }
+    function initReplayLayout() {
+        const panel=byId('rc-replay'), screen=byId('rc-screen');
+        const expand=byId('rc-expand'), main=byId('main-view');
+        if (!panel || !main) return;
+
+        // The dashboard scrolls. Its visible height excludes the toolbar and safe areas.
+        const resize=()=>{
+            if (main.clientHeight)
+                panel.style.setProperty('--replay-height',(main.clientHeight-12)+'px');
+            const map=window.rrState?.map?.map;
+            const frame=byId('main-map');
+            if (!map || !frame.clientWidth || !frame.clientHeight) return;
+            frame.style.setProperty('--layers-height',(frame.clientHeight-48)+'px');
+            frame.style.setProperty('--layers-width',(frame.clientWidth-24)+'px');
+            const refit=overview && map.getZoom()===overview.zoom &&
+                map.project(map.getCenter()).distanceTo(map.project(overview.center))<2;
+            map.invalidateSize({animate:false,debounceMoveend:true});
+            if (refit) fitOverview(map,overview.bounds);
+            else overview=null;
+        };
+        if (window.ResizeObserver) {
+            const observer=new ResizeObserver(resize);
+            observer.observe(main);
+            observer.observe(byId('main-map'));
+        } else window.addEventListener('resize',resize);
+        resize();
+
+        // Move the existing map and controls together to keep playback and zoom intact.
+        expand.onclick=()=>{
+            if (screen.open) return screen.close();
+            screen.append(panel);
+            expand.textContent='Réduire';
+            screen.showModal();
+            expand.focus({preventScroll:true});
+        };
+        screen.addEventListener('close',()=>{
+            screen.after(panel);
+            expand.textContent='Agrandir';
+            panel.scrollIntoView({block:'nearest'});
+            expand.focus({preventScroll:true});
+        });
+    }
     function init() {
         if (window.RallyEvents?.missing) return;
+        initReplayLayout();
         try {
             stored=localStorage.getItem(key);
             const saved=JSON.parse(stored ?? '[]');

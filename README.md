@@ -1,6 +1,6 @@
 # Rally Control · LiveTracker Rally
 
-**Version 4.0.0** · [Ouvrir Rally Control](https://tomaximum.github.io/LiveTracker_Rally/)
+**Version 4.0.1** · [Ouvrir Rally Control](https://tomaximum.github.io/LiveTracker_Rally/)
 
 Cette version permet de préparer un roadbook, suivre des pilotes via Telegram, traiter les incidents et recalculer une épreuve à partir de traces GPX. Le classement fonctionne sans bot. Les résultats restent provisoires jusqu’au contrôle de l’organisation.
 
@@ -24,6 +24,8 @@ Une simulation possède son propre stockage et sa collecte Telegram est arrêté
 | Calculer sans Telegram | Classement et replay | Scratch, régularité, précision, passages, écarts, PDF et CSV |
 | Suivre le terrain | Suivi en direct | Carte, recherche par dossard, alertes et dossiers d’incident |
 | Vérifier une décision | Journal sportif | Paramètres et résultats comparés entre deux calculs |
+
+Dans le replay, **Agrandir** masque les autres panneaux. **Réduire** ou Échap rétablit la vue initiale. **Calques** permet de choisir le fond de carte et les traces visibles. Faites défiler les relevés des pilotes horizontalement.
 
 ## Données et limites
 

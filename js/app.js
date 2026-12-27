@@ -38,7 +38,7 @@ const state = {
     wakeLock: null
 };
 
-const APP_VERSION = '4.0.0';
+const APP_VERSION = '4.0.1';
 
 const OFFLINE_TIMEOUT = 5 * 60 * 1000;
 

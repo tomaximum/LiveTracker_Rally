@@ -19,11 +19,12 @@ Sous Linux, ajouter les dépendances système Chromium si nécessaire avec `pyth
 
 ## Interpréter le résultat
 
-La commande complète exécute dix suites avec au plus trois tâches simultanées. Elle renvoie une erreur si une seule suite échoue. Pour isoler une anomalie, relancer la commande concernée.
+La commande complète exécute onze suites avec au plus trois tâches simultanées. Elle renvoie une erreur si une seule suite échoue. Pour isoler une anomalie, relancer la commande concernée.
 
 | Commande | Contrôle |
 | --- | --- |
 | `npm test` | Tests Node et scénario Leaflet |
+| `python tests/v4/replay.py` | Dimensions de la carte, rotation, zoom et mode agrandi |
 | `python tests/v4/test_site.py` | Liste de publication, fichiers inattendus, références interdites et dimensions PNG |
 | `python tests/v4/desk.py` | Accueil, paramètres, filtres, rangs et exports sur quatre largeurs |
 | `RALLY_100=1 python tests/v4/browser.py` | 30, 50 et 100 concurrents, respectivement 20, 34 et 68 classés dans la simulation mixte |

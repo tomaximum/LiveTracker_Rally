@@ -1,5 +1,9 @@
 # Historique des versions
 
+## 4.0.1 · 27 décembre 2026
+
+La carte du replay utilise la hauteur disponible. Les commandes passent sur le côté en paysage sur les écrans courts. Le mode agrandi conserve la lecture et le zoom manuel. Les fonds de carte et les traces sont regroupés dans Calques.
+
 ## 4.0.0 · 27 décembre 2026
 
 Première version V4 destinée à un usage individuel. Le moteur et les règles sportives restent ceux de la RC1. La version du cache change pour isoler les ressources de la V4. Les essais sur téléphones réels et le rapprochement avec un chronométrage indépendant restent à effectuer avant usage officiel.

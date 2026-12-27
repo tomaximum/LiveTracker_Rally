@@ -55,7 +55,7 @@ test('Replay : retrait du marqueur pendant un trou GPS',t=>{
     let count=0;
     w.L={latLngBounds:()=>({extend(){}}),layerGroup:()=>({addTo(){return this},removeLayer(){count--}}),
         circleMarker:()=>({addTo(){count++;return this},bindTooltip(){},setStyle(){},setLatLng(){}})};
-    w.rrState.map={map:{fitBounds(){}},getColor:()=>'blue'};
+    w.rrState.map={map:{fitBounds(){},getZoom:()=>6,getCenter:()=>[46,2]},getColor:()=>'blue'};
     w.rrState.pilots=[{gpx:{name:'A',trackPoints:points}}];
     rc.refresh();
     assert.equal(count,1);

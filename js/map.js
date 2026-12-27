@@ -48,28 +48,14 @@ class RallyMap {
 
         osm.addTo(this.map);
 
+        // A single collapsible menu leaves the course visible on small screens.
         this._overlays = Object.create(null);
-        this._activeLayer = 'osm';
-        this._baseLayers = { 'osm': osm, 'satellite': sat, 'topo': topo };
-
-        this._layerControl = L.control.layers(null, this._overlays, {
-            position: 'topright',
-            collapsed: false
+        this._layerControl = L.control.layers({Carte:osm, Satellite:sat, Topo:topo}, this._overlays, {
+            position:'topright', collapsed:true
         }).addTo(this.map);
-
-        // Bind custom UI buttons
-        const layerBtns = document.querySelectorAll('#rr-map-controls .map-ctrl-btn');
-        layerBtns.forEach(btn => {
-            btn.addEventListener('click', () => {
-                const layerKey = btn.dataset.rrlayer;
-                if (layerKey === this._activeLayer) return;
-                this.map.removeLayer(this._baseLayers[this._activeLayer]);
-                this._baseLayers[layerKey].addTo(this.map);
-                this._activeLayer = layerKey;
-                layerBtns.forEach(b => b.classList.remove('active'));
-                btn.classList.add('active');
-            });
-        });
+        const toggle=this._layerControl.getContainer().querySelector('.leaflet-control-layers-toggle');
+        toggle.title='Fonds de carte et traces';
+        toggle.setAttribute('aria-label',toggle.title);
 
         // ── Ré-appliquer les styles après un toggle du contrôle de couches ──
         this.map.on('overlayremove',e=>{

@@ -4,14 +4,14 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Rally Control v4.0.0 — Live Tracking & Scoring</title>
+  <title>Rally Control v4.0.1 — Live Tracking & Scoring</title>
   <meta name="description"
-    content="Version v4.0.0 · Suivi en direct et calcul automatique des classements rallye (GPX) sans serveur." />
+    content="Version v4.0.1 · Suivi en direct et calcul automatique des classements rallye (GPX) sans serveur." />
 
   <!-- Leaflet CSS -->
   <link rel="stylesheet" crossorigin="anonymous" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <!-- App CSS -->
-  <link rel="stylesheet" href="css/style.css?v=4.0.0" />
+  <link rel="stylesheet" href="css/style.css?v=4.0.1" />
   <!-- PWA -->
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" type="image/png" href="favicon.png" />
@@ -22,7 +22,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="LiveTrack" />
-  <link rel="stylesheet" href="css/race-control.css?v=4.0.0">
+  <link rel="stylesheet" href="css/race-control.css?v=4.0.1">
 </head>
 
 <body>
@@ -33,7 +33,7 @@
       <button id="mobile-menu-btn" aria-label="Ouvrir le menu" aria-controls="sidebar" class="btn" style="display:none;padding:5px 10px;font-size:18px">☰</button>
       <div class="logo">
         <div class="dot">RC</div>
-        Rally Control <span style="font-size:10px; opacity:0.6; margin-left:5px; font-weight:normal;" class="hide-mobile">v4.0.0</span>
+        Rally Control <span style="font-size:10px; opacity:0.6; margin-left:5px; font-weight:normal;" class="hide-mobile">v4.0.1</span>
       </div>
 
       <button id="event-open" class="btn" aria-haspopup="dialog" title="Gérer les rallyes">Rallyes</button>
@@ -167,7 +167,7 @@
       </div>
       <!-- Version Footer -->
       <div style="margin-top:auto;padding:12px;font-size:10px;color:var(--text-muted);border-top:1px solid var(--border);text-align:center;">
-        <em>Développé par Antigravity et Tomaximum — Version 4.0.0</em><br>
+        <em>Développé par Antigravity et Tomaximum — Version 4.0.1</em><br>
         <small>GNU GPL v3 ou ultérieure — <a href="LICENSE" style="color:var(--text-secondary)">Voir la licence</a></small>
       </div>
       </div> <!-- End tab-live -->
@@ -398,18 +398,23 @@
         </div>
 
 
-        <section class="rc-panel" aria-label="Replay des GPX">
+        <dialog id="rc-screen" aria-label="Replay agrandi"></dialog>
+        <section id="rc-replay" class="rc-panel" aria-label="Replay des GPX">
           <div id="rc-inspection" hidden>
             <strong id="rc-reason"></strong>
             <button type="button" id="rc-return">Revenir à la vue précédente</button>
           </div>
-          <div class="rc-row"><h2>Replay des traces</h2><output id="rc-clock"></output></div>
-          <div class="rc-row" style="margin:10px 0">
+          <div class="rc-row rc-heading">
+            <h2>Replay des traces</h2>
+            <output id="rc-clock"></output>
+            <button type="button" id="rc-expand" aria-haspopup="dialog">Agrandir</button>
+          </div>
+          <div class="rc-row rc-options">
             <select id="rc-pilot" aria-label="Pilote du replay"></select>
             <label><input id="rc-sync" type="checkbox"> Synchroniser au premier DSS</label>
             <select id="rc-jump" aria-label="Aller à un contrôle"></select>
           </div>
-          <div class="rc-row" style="margin-bottom:10px">
+          <div class="rc-row rc-transport">
             <button id="rc-home">Début</button><button id="rc-play">Lecture</button>
             <input id="rc-time" aria-label="Instant du replay" type="range" min="0" step="1" value="0">
             <select id="rc-speed" aria-label="Vitesse de lecture">
@@ -417,20 +422,11 @@
               <option value="10">×10</option><option value="20">×20</option><option value="50">×50</option><option value="100">×100</option>
             </select>
           </div>
+          <div id="rc-map-frame">
+            <div id="main-map" style="width:100%; height:100%; background:#111822; z-index:1;"></div>
+          </div>
           <div id="rc-readings"></div>
         </section>
-        <!-- Deuxième carte (Dashboard) -->
-        <div style="position:relative; width:100%; aspect-ratio:1/1; border-radius:8px; border:1px solid var(--border); overflow:hidden;">
-          <div id="main-map" style="width:100%; height:100%; background:#111822; z-index:1;"></div>
-          <!-- RR Map layer controls -->
-          <div id="rr-map-controls" style="position:absolute; top:10px; right:10px; z-index:1000;">
-            <div class="map-ctrl-group">
-              <button class="map-ctrl-btn active" data-rrlayer="osm">🗺️ Carte</button>
-              <button class="map-ctrl-btn" data-rrlayer="satellite">🛰️ Satellite</button>
-              <button class="map-ctrl-btn" data-rrlayer="topo">⛰️ Topo</button>
-            </div>
-          </div>
-        </div>
 
       </div> <!-- End dashboard-container -->
       
@@ -796,11 +792,11 @@
   <!-- ── Scripts (Consolidated & Cache-Busted) ─────────────────── -->
   <script crossorigin="anonymous" src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script crossorigin="anonymous" src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
-  <script src="js/geo.js?v=4.0.0"></script>
-  <script src="js/gpx.js?v=4.0.0"></script>
-  <script src="js/alerts.js?v=4.0.0"></script>
-  <script src="js/qrcode.min.js?v=4.0.0"></script>
-  <script src="js/telegram-client.js?v=4.0.0"></script>
+  <script src="js/geo.js?v=4.0.1"></script>
+  <script src="js/gpx.js?v=4.0.1"></script>
+  <script src="js/alerts.js?v=4.0.1"></script>
+  <script src="js/qrcode.min.js?v=4.0.1"></script>
+  <script src="js/telegram-client.js?v=4.0.1"></script>
   <dialog class="rc-panel" id="pilot-profile" aria-labelledby="profile-title">
     <div class="rc-row"><h2 id="profile-title">Fiche pilote</h2><form method="dialog" style="margin-left:auto"><button>Fermer</button></form></div>
     <div id="profile-telemetry"></div>
@@ -878,21 +874,21 @@
     <p id="li-error" role="alert"></p>
     <button id="li-apply">Copier</button>
   </dialog>
-  <script src="js/checks.js?v=4.0.0"></script>
-  <script src="js/rules.js?v=4.0.0"></script>
+  <script src="js/checks.js?v=4.0.1"></script>
+  <script src="js/rules.js?v=4.0.1"></script>
   <script src="js/live-import.js"></script>
   <script src="js/events.js"></script>
-  <script src="js/sport-log.js?v=4.0.0"></script>
+  <script src="js/sport-log.js?v=4.0.1"></script>
   <script src="js/simulator.js"></script>
-  <script src="js/storage.js?v=4.0.0"></script>
-  <script src="js/scoring.js?v=4.0.0"></script>
-  <script src="js/parser.js?v=4.0.0"></script>
-  <script src="js/mapCanvas.js?v=4.0.0"></script>
-  <script src="js/export.js?v=4.0.0"></script>
-  <script src="js/wizard.js?v=4.0.0"></script>
-  <script src="js/map.js?v=4.0.0"></script>
-  <script src="js/scoring-runner.js?v=4.0.0"></script>
-  <script src="js/rallyranking_bridge.js?v=4.0.0"></script>
+  <script src="js/storage.js?v=4.0.1"></script>
+  <script src="js/scoring.js?v=4.0.1"></script>
+  <script src="js/parser.js?v=4.0.1"></script>
+  <script src="js/mapCanvas.js?v=4.0.1"></script>
+  <script src="js/export.js?v=4.0.1"></script>
+  <script src="js/wizard.js?v=4.0.1"></script>
+  <script src="js/map.js?v=4.0.1"></script>
+  <script src="js/scoring-runner.js?v=4.0.1"></script>
+  <script src="js/rallyranking_bridge.js?v=4.0.1"></script>
   <dialog id="rc-manual" class="rc-panel" aria-labelledby="rc-manual-title">
     <div class="rc-row">
       <h2 id="rc-manual-title">Nouveau signalement</h2>
@@ -966,9 +962,9 @@
     </div>
     <div id="rc-cases"></div>
   </dialog>
-  <script src="js/race-control.js?v=4.0.0"></script>
-  <script src="js/app.js?v=4.0.0"></script>
-  <script src="js/offline.js?v=4.0.0"></script>
+  <script src="js/race-control.js?v=4.0.1"></script>
+  <script src="js/app.js?v=4.0.1"></script>
+  <script src="js/offline.js?v=4.0.1"></script>
 
   <!-- Clock update -->
   <script>
