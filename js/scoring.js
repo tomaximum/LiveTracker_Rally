@@ -1,4 +1,9 @@
-// Removed import
+/**
+ * Moteur sans accès au DOM, commun au Worker et au calcul local.
+ * Entrées ordonnées en millisecondes UTC. Les résultats exposent les durées
+ * en secondes. Une observation dans review exclut le pilote du tri automatique.
+ * Voir docs/SCORING.md pour les règles et les conventions provisoires.
+ */
 
 class ScoringEngine {
     constructor(roadbook, config) {

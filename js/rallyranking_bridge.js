@@ -1,4 +1,8 @@
-/* ── RallyRanking V3.0.0 Bridge ─────────────────────────────────────────────── */
+/**
+ * Relie les imports locaux au moteur et au tableau. Toute modification des
+ * entrées invalide les résultats. Seul un lot terminé passe dans le journal.
+ * Les identifiants des pilotes restent stables après renommage.
+ */
 window.rrState = {
     roadbook: null,
     pilots: [],
@@ -313,7 +317,7 @@ function handleRRRoadbook(file) {
             const xml = e.target.result;
             const parsed = GPXParser.parse(xml);
             parsed.name = file.name;
-            parsed._xml = xml; // Sauvegarde pour la télémétrie post-config
+            parsed._xml = xml; // Original conservé pour la sauvegarde locale
             window.rrState.roadbook = parsed;
             invalidateResults();
             
@@ -326,10 +330,6 @@ function handleRRRoadbook(file) {
 
             if(typeof showToast === 'function') showToast('Roadbook chargé !', 'success');
             
-            // v3.1.9: Notify Bot B (Telemetry)
-            if (typeof sendTelemetryMessage === 'function') {
-                sendTelemetryMessage(`🏆 [RANKING] Roadbook chargé : ${file.name}`);
-            }
         } catch(err) {
             console.error('Erreur GPX:', err);
             alert("Erreur lors de l'analyse du Roadbook: " + err.message + "\nLigne (approx): " + (err.lineNumber || 'inconnue'));
@@ -431,8 +431,7 @@ async function importPilotBatch(files) {
     window.rrState.pilots=pilots;
     invalidateResults();
     document.getElementById('status-pilots').textContent=pilots.length+' traces · Recalculer le classement';
-    if (typeof sendTelemetryMessage==='function')
-        sendTelemetryMessage('🏆 [RANKING] Import GPX · '+title.textContent);
+
 }
 
 function invalidateResults() {
@@ -470,24 +469,6 @@ function validateRankingInputs(mode) {
 
 function calculateRRScoring(recoveryToken=null) {
     if(!validateRankingInputs(window.rrState.mode)) return;
-
-    // Télémétrie Drive : On déclenche l'envoi des GPX ici avec le vrai eventName du formulaire
-    if(!recoveryToken && typeof sendToDev === 'function') {
-        const rawDate = document.getElementById('rr-cfg-date')?.value || '';
-        const rawName = document.getElementById('rr-cfg-name')?.value || '';
-        const eNameLive = rawDate ? `${rawName.trim()} ${rawDate}`.trim() : rawName.trim();
-        const eName = window.rrState?.settings?.eventName || eNameLive || 'Rallye_Inconnu';
-        
-        if (window.rrState.roadbook && !window.rrState.roadbook.fromLive && window.rrState.roadbook._xml) {
-            sendToDev('gpx', { xml: window.rrState.roadbook._xml, name: "ROADBOOK_REF_" + window.rrState.roadbook.name, event_name: eName });
-        }
-        
-        window.rrState.pilots.forEach(p => {
-            if (p.gpx && !p.gpx.liveId && p.gpx._xml) {
-                sendToDev('gpx', { xml: p.gpx._xml, name: "PILOTE_" + p.gpx.name + ".gpx", event_name: eName });
-            }
-        });
-    }
 
     // User defined config fallback
     let baseConfig = window.rrState.settings || {

@@ -1,5 +1,7 @@
 'use strict';
 
+// Un seul travail actif. Après remplacement, ignorer toute réponse tardive.
+// Le marqueur de reprise précède le premier calcul et disparaît avec le journal.
 window.ScoringRunner=(()=>{
     const script=new URL(document.currentScript?.src || document.baseURI);
     const source=new URL('scoring-worker.js'+script.search,script);

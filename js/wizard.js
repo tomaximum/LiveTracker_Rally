@@ -1,5 +1,5 @@
 /**
- * LiveTrack V2 - Onboarding Wizard & UI Navigation
+ * Accueil, configuration du bot et navigation entre suivi et classement.
  */
 'use strict';
 

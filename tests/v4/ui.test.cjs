@@ -7,10 +7,10 @@ const read=f=>fs.readFileSync(path.join(__dirname,'../..',f),'utf8');
 
 function screen() {
     const {window:w}=new JSDOM(read('index.html'),{runScripts:'outside-only'});
-    // Ne pas amorcer Leaflet, la télémétrie ni le polling.
+    // Ne pas amorcer Leaflet ni le polling.
     w.document.addEventListener=()=>{};
     w.setInterval=w.setTimeout=()=>{};
-    w.eval(read('js/app.js')+'\nObject.assign(window,{model:state,renderParticipantList,sendToDev,sendTelemetryMessage});');
+    w.eval(read('js/app.js')+'\nObject.assign(window,{model:state,renderParticipantList,sendSafetyAlert});');
     return w;
 }
 test('Filtre des incidents, noms accentués et priorité des alertes',()=>{
@@ -27,13 +27,13 @@ test('Filtre des incidents, noms accentués et priorité des alertes',()=>{
     assert.deepEqual(names(),['Paul']);
     w.close();
 });
-test('Transmission externe : aucun appel par défaut',async()=>{
+test('Aucune transmission développeur, y compris avec les anciens réglages activés',()=>{
     const w=screen();
-    let calls=0;
-    w.fetch=async()=>{calls++;return {ok:true}};
-    for (const type of ['stats','gpx','export']) assert.equal(await w.sendToDev(type,{}),false);
-    assert.equal(await w.sendTelemetryMessage('test'),false);
-    assert.equal(calls,0);
+    w.model.settings.shareStats=w.model.settings.shareArchives=true;
+    assert.equal(w.document.querySelector('script[src*="secrets.js"],#s-archive,#s-telemetry'),null);
+    for(const file of fs.readdirSync(path.join(__dirname,'../../js')).filter(f=>f.endsWith('.js') && f!=='secrets.js'))
+        assert.doesNotMatch(read('js/'+file),/sendToDev|sendTelemetryMessage|GDRIVE_WEBHOOK_URL|TELEGRAM_ADMIN_TOKEN|shareArchives|shareStats/);
+    assert.equal(typeof w.sendSafetyAlert,'function');
     w.close();
 });
 test('Accès au classement sans configuration Telegram',()=>{

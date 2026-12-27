@@ -331,3 +331,32 @@ test('Égalité au millième et rang partagé, indépendamment de l’ordre des 
         assert.deepEqual(rows.map(r=>r.rank),[1,1,3,3,5]);
     }
 });
+
+// Exemple chiffré du manuel. Trajet rectiligne à 20 m/s.
+// Le trou de 200 m dans le couloir perd 20 m de rayon à chaque extrémité.
+for (const [mode,expected] of [['time',2400],['regularity',400],['precision',2416]]) {
+    test('Rapprochement du manuel · deux spéciales, liaison et deux zones · '+mode,()=>{
+        const waypoints=[
+            ['dss',0],['dn',100],['fn',700],['wpm',800],['dz',1200],['fz',1205],
+            ['ass',1800],['dss',1850],['dt',1900],['ft',2200],['ass',3050]
+        ].map(([type,t])=>({
+            ...point(t*20+5,0),name:type,type,clear:5,
+            ...(type==='wpm'?{lat:1}:{}),
+            ...(type==='dn'?{neutralization:10}:{}),
+            ...(type==='dt'?{timecontrol:5}:{}),
+            ...(type==='dz'?{speedLimit:30}:{})
+        }));
+        const tracks=[-1,300,900,1100,1500,1820,2400,3051].map(t=>point(t*20,t));
+        const route=[-1,999,1009,3051].map(t=>({...point(t*20,t),segmentStart:t===1009}));
+        const engine=new ScoringEngine({waypoints,route},{mode,timeWindow:'strict',
+            maxTimeSeconds:2000,corridorTolerance:20,corridorCoef:2,wptPenalties:{default:90}});
+        const r=engine.calculateCompetitor({tracks});
+        assert.equal(r.review.length,0);
+        assert.equal(r.grossTime,3000);
+        assert.equal(r.neutralizedTime,900);
+        assert.equal(r.netTime,2100);
+        assert.equal(r.stages.length,2);
+        assert.equal(r.penaltiesBox.find(p=>p.type==='OVERSPEED').durationSeconds,5);
+        assert.equal(r.score,expected);
+    });
+}

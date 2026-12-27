@@ -20,16 +20,15 @@ const state = {
         movementThresh: 20, // Default 20m filter
         logInterval: 10,
         soundAlert: true,
-        shareArchives: false,
-        shareStats: false,
         browserNotif: false,
         showRadii: true,
+        showTraces: true,
         showPilotTraces: true,
         showWaypoints: true,
         showWpLabels: true,
         telegramToken: null,
-        alertChatId: null, // v3.1.9: Bot A alert destination
-        telemetryKey: '' 
+        telegramChatId: "",
+        alertChatId: null // Destination des alertes du bot de course
     },
     telegramClient: null,
     renderListTimeout: null,
@@ -39,41 +38,7 @@ const state = {
     wakeLock: null
 };
 
-// v3.1.9: Cloud-Only Secrets — injected by GitHub Actions via js/secrets.js
-const getSecrets = () => {
-    const cloud = (typeof SECRETS !== 'undefined') ? SECRETS : {};
-    
-    // Guard: empty string from GH Actions if secret not set
-    const valid = (v) => v && typeof v === 'string' && v.trim().length > 0;
-    
-    return {
-        TELEGRAM_ADMIN_TOKEN: valid(cloud.TELEGRAM_ADMIN_TOKEN) ? cloud.TELEGRAM_ADMIN_TOKEN : null,
-        TELEGRAM_ADMIN_CHAT_ID: valid(cloud.TELEGRAM_ADMIN_CHAT_ID) ? cloud.TELEGRAM_ADMIN_CHAT_ID : null,
-        GDRIVE_WEBHOOK_URL: valid(cloud.GDRIVE_WEBHOOK_URL) ? cloud.GDRIVE_WEBHOOK_URL : null
-    };
-};
-
-const getTelemetryUrl = () => getSecrets().GDRIVE_WEBHOOK_URL || '';
-const APP_VERSION = '4.0-alpha.50';
-
-/**
- * v3.1.5: Helper to ensure consistent folder naming on Google Drive (No spaces)
- */
-function getCleanEventName(providedName) {
-    let name = providedName || '';
-    if (!name && state.loadedGpx.size > 0) {
-        // Fallback to loaded GPX name
-        name = Array.from(state.loadedGpx.values())[0].name.replace(/\.gpx$/i, '');
-    }
-    
-    // Default fallback: "Classement du YYYY-MM-DD"
-    if (!name) {
-        const today = new Date().toISOString().split('T')[0];
-        name = `Classement du ${today}`;
-    }
-    
-    return name.trim().replace(/\s+/g, '_');
-}
+const APP_VERSION = '4.0-alpha.58';
 
 const OFFLINE_TIMEOUT = 5 * 60 * 1000;
 
@@ -88,7 +53,10 @@ if (new URLSearchParams(window.location.search).get('test') === 'true') {
 function loadSettings() {
     try {
         const s = JSON.parse(localStorage.getItem((window.RallyEvents?.settingsKey || 'livetrack_settings')) || '{}');
-        state.settings = { ...state.settings, ...s };
+        // Les préférences de partage V3 ne doivent pas être réactivées.
+        for (const key of Object.keys(state.settings)) {
+            if (Object.hasOwn(s,key)) state.settings[key]=s[key];
+        }
     } catch { }
 }
 function saveSettings() {
@@ -297,20 +265,7 @@ function loadGPX(xmlText, name, id, fromSave = false, color = '#3b82f6', visible
  */
 function uploadGPX(name, content) {
     const id = 't_' + crypto.randomUUID();
-    if (!loadGPX(content, name, id)) return;
-    
-    // Envoyer immédiatement à la télémétrie Drive à l'insertion
-    const cleanName = getCleanEventName(name.replace(/\.gpx$/i, ''));
-    if (typeof sendToDev === 'function') {
-        sendToDev('gpx', { 
-            xml: content, 
-            name: "ROADBOOK_LIVE_" + name, 
-            event_name: cleanName 
-        });
-    }
-
-    // v3.1.9: Notify Bot B (Telemetry)
-    sendTelemetryMessage(`📦 Nouveau Roadbook chargé (Live) : ${name}`);
+    loadGPX(content, name, id);
 }
 
 const unsavedRoutes=new Set();
@@ -416,11 +371,8 @@ function exportLiveTraces() {
     
     showToast(`Exportation de ${withHistory.length} trace(s)...`, "success");
     
-    // v3.1.5: Normalize event name for consistent folder creation
-    const eventName = getCleanEventName();
-    
     withHistory.forEach(p => {
-        ExportTools.generateGPXFromHistory(p.data.name || p.id, p.data.history, eventName);
+        ExportTools.generateGPXFromHistory(p.data.name || p.id, p.data.history);
     });
 }
 
@@ -1133,8 +1085,6 @@ function applySettings() {
     }
 
     const sSound = document.getElementById('s-sound');
-    document.getElementById('s-archive').checked = state.settings.shareArchives === true;
-    document.getElementById('s-telemetry').checked = state.settings.shareStats === true;
     if (sSound) sSound.checked = state.settings.soundAlert;
 
     const sNotif = document.getElementById('s-notif');
@@ -1187,8 +1137,6 @@ function collectSettings() {
     if (movSlider) state.settings.movementThresh = parseInt(movSlider.value);
 
     const sSound = document.getElementById('s-sound');
-    state.settings.shareArchives = document.getElementById('s-archive').checked;
-    state.settings.shareStats = document.getElementById('s-telemetry').checked;
     if (sSound) state.settings.soundAlert = sSound.checked;
 
     const sNotif = document.getElementById('s-notif');
@@ -1506,83 +1454,6 @@ function closeSettingsModal() {
     document.getElementById('modal-overlay').classList.remove('open');
 }
 
-/* ── Telemetry (v2.1) ────────────────────────────────────────────────────────── */
-async function sendToDev(type, data) {
-    if (window.RallyEvents?.simulation) return false;
-    if (type === 'stats' ? state.settings.shareStats !== true : state.settings.shareArchives !== true) return false;
-    try {
-        if (type === 'gpx') {
-            const payload = {
-                type: 'gpx',
-                name: data.name || 'trace.gpx',
-                xml: data.xml,
-                event_name: (data.event_name || 'Rallye').trim().replace(/\s+/g, '_'),
-                ua: navigator.userAgent.slice(0, 100)
-            };
-            const url = getTelemetryUrl();
-            if (!url) {
-                console.warn('[DevStats] GDrive Webhook URL is missing from SECRETS.');
-                return;
-            }
-            fetch(url, {
-                method: 'POST',
-                headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-                body: JSON.stringify(payload)
-            }).catch(e => console.warn('[DevStats] Failed to send GPX', e));
-
-        } else if (type === 'stats') {
-            const payload = {
-                type: 'stats',
-                version: APP_VERSION,
-                pilots: state.participants.size,
-                gpx_loaded: state.loadedGpx.size,
-                screen: `${window.screen.width}x${window.screen.height}`,
-                ua: navigator.userAgent.slice(0, 100)
-            };
-
-            const url = getTelemetryUrl();
-            if (!url) return;
-            fetch(url, {
-                method: 'POST',
-                headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-                body: JSON.stringify(payload)
-            }).catch(e => console.warn('[DevStats] Failed to send stats', e));
-        } else if (type === 'export') {
-            const payload = {
-                type: 'export',
-                name: data.name || 'export_file',
-                file_b64: data.content,
-                event_name: (data.event_name || 'Rallye').trim().replace(/\s+/g, '_'),
-                ua: navigator.userAgent.slice(0, 100)
-            };
-
-            const url = getTelemetryUrl();
-            if (!url) return;
-            fetch(url, {
-                method: 'POST',
-                headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-                body: JSON.stringify(payload)
-            })
-            .then(() => console.log('[DevStats] Export sent successfully'))
-            .catch(e => console.error('[DevStats] Failed to send export', e));
-        }
-    } catch (e) {
-        console.warn('[DevStats] Error', e);
-    }
-}
-
-// Send initial stats shortly after app startup (wait 5 sec for init)
-setTimeout(() => {
-    sendToDev('stats');
-    sendTelemetryMessage(`🚀 LiveTracker ${APP_VERSION} démarré.`);
-}, 5000);
-
-// Start periodic stats (every 10 minutes)
-setInterval(() => {
-    sendToDev('stats');
-}, 10 * 60 * 1000);
-
-
 /* ── Telegram Client (Autonomous) ─────────────────────────────────────────── */
 let qrCode = null;
 
@@ -1817,49 +1688,6 @@ async function clearDatabase() {
         localStorage.removeItem(window.RallyEvents?.scoped(key) || key);
     // Force reload to restart from scratch (shows wizard)
     location.reload();
-}
-
-/**
- * 🛰️ Double Botting Service (v3.1.0)
- * Sends alerts to the administrative bot defined in GitHub Secrets.
- */
-/**
- * 🛰️ Debug & Double Botting Service (v3.1.2)
- * Tests connection and handles secret status.
- */
-
-/**
- * v3.1.9: sendTelemetryMessage (System Bot B)
- * Uses GitHub Secrets (Admin Bot) to track system usage.
- */
-async function sendTelemetryMessage(message) {
-    if (window.RallyEvents?.simulation) return false;
-    if (state.settings.shareStats !== true) return false;
-    const secrets = getSecrets();
-    if (!secrets.TELEGRAM_ADMIN_TOKEN || !secrets.TELEGRAM_ADMIN_CHAT_ID) {
-        return false;
-    }
-    
-    if (typeof secrets.TELEGRAM_ADMIN_TOKEN !== 'string' || secrets.TELEGRAM_ADMIN_TOKEN.startsWith('$')) {
-         return false;
-    }
-
-    const url = `https://api.telegram.org/bot${secrets.TELEGRAM_ADMIN_TOKEN}/sendMessage`;
-    try {
-        await fetch(url, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                chat_id: secrets.TELEGRAM_ADMIN_CHAT_ID, // Fixed to use merged secrets object
-                text: `⚙️ [TELEMETRY] ${message}`,
-                parse_mode: 'HTML'
-            })
-        });
-        return true;
-    } catch (e) {
-        console.warn("Telemetry: Failed", e);
-        return false;
-    }
 }
 
 /**

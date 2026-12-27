@@ -1,0 +1,44 @@
+"""Construit un site statique dans un dossier neuf, sans copier le dépôt entier."""
+import argparse
+from pathlib import Path
+from shutil import copyfile, which
+from subprocess import run
+
+ROOT = Path(__file__).resolve().parents[1]
+ASSETS = (
+    "index.html", "LICENSE", "sw.js", "manifest.json", "favicon.png", "icons/icon-512.png",
+    "css/style.css", "css/race-control.css",
+    *("js/"+module+".js" for module in (
+        "alerts", "app", "checks", "events", "export", "geo", "gpx", "live-import", "map",
+        "mapCanvas", "offline", "parser", "qrcode.min", "race-control", "rallyranking_bridge",
+        "rules", "scoring", "scoring-runner", "scoring-worker", "simulator", "sport-log",
+        "storage", "telegram-client", "wizard"
+    ))
+)
+
+def build(source, destination):
+    destination.mkdir(parents=True, exist_ok=False)
+    for name in ASSETS:
+        src = source / name
+        if not src.is_file() or src.resolve()!=src:
+            raise ValueError(f"Fichier absent ou lien interdit : {name}")
+        if src.suffix in {".js", ".html", ".json", ".css"}:
+            body=src.read_text(encoding="utf-8")
+            for marker in ("secrets.js", "TELEGRAM_ADMIN_", "GDRIVE_WEBHOOK_URL", "sendToDev"):
+                if marker in body:
+                    raise ValueError(f"Référence interdite dans {name}")
+        target=destination / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        if name.endswith(".png"):
+            # Les originaux historiques sont des JPEG 1024 px avec une extension PNG.
+            size="512" if name.startswith("icons/") else "180"
+            run([which("magick") or "convert",str(src),"-strip","-resize",size+"x"+size,
+                 "PNG:"+str(target)],check=True)
+        else:
+            copyfile(src, target)
+    print(f"{len(ASSETS)} fichiers publics dans {destination}")
+
+if __name__=="__main__":
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("destination",type=Path)
+    build(ROOT,parser.parse_args().destination)

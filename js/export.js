@@ -1,12 +1,5 @@
-// Removed import
-
+/** Exports locaux. Les CSV détaillés utilisent les rangs du calcul complet. */
 class ExportTools {
-    // Ne pas construire une deuxième copie Base64 pour les exports locaux.
-    static shareEnabled() {
-        return typeof sendToDev==='function' && typeof state!=='undefined' &&
-            state.settings?.shareArchives===true && !window.RallyEvents?.simulation;
-    }
-
     static csvText(value) {
         const text=String(value ?? '');
         const prefix=/^[\s\u0000-\u001f]*[=+@-]/.test(text) ? "'" : '';
@@ -172,13 +165,6 @@ class ExportTools {
         document.body.removeChild(link);
         setTimeout(()=>URL.revokeObjectURL(url),3000);
 
-        if (this.shareEnabled()) {
-            sendToDev('export', {
-                name: filename,
-                content: btoa(unescape(encodeURIComponent(sc))),
-                event_name: engine.config.eventName || 'Rallye'
-            });
-        }
     }
 
     // Toutes les dimensions sont en mm. Les lignes sont mesurées avant le saut de page.
@@ -357,16 +343,6 @@ class ExportTools {
 
         doc.save(`Classement_${eventName.replace(/\s+/g, '_')}.pdf`);
 
-        if (this.shareEnabled()) {
-            const dataUri = doc.output('datauristring');
-            if (dataUri && dataUri.includes(',')) {
-                sendToDev('export', {
-                    name: `Classement_${eventName}.pdf`,
-                    content: dataUri.split(',')[1],
-                    event_name: eventName.replace(/\s+/g, '_')
-                });
-            }
-        }
     }
 
 
@@ -399,17 +375,6 @@ class ExportTools {
 
         doc.save(`Fiche_${competitorResult.name.replace(/\s+/g, '_')}.pdf`);
 
-        if (this.shareEnabled()) {
-            const dataUri = doc.output('datauristring');
-            if (dataUri && dataUri.includes(',')) {
-                const eName = eventInfo.name ? eventInfo.name.replace(/\s+/g, '_') : 'Rallye';
-                sendToDev('export', {
-                    name: `Fiche_${competitorResult.name.replace(/\s+/g, '_')}.pdf`,
-                    content: dataUri.split(',')[1],
-                    event_name: eName
-                });
-            }
-        }
     }
 
     /**
@@ -431,16 +396,6 @@ class ExportTools {
         const eventName = eventInfo.name ? eventInfo.name.replace(/\s+/g, '_') : 'Rallye';
         doc.save(`Toutes_Les_Fiches_${eventName}.pdf`);
 		
-        if (this.shareEnabled()) {
-            const dataUri = doc.output('datauristring');
-            if (dataUri && dataUri.includes(',')) {
-                sendToDev('export', {
-                    name: `Toutes_Les_Fiches_${eventName}.pdf`,
-                    content: dataUri.split(',')[1],
-                    event_name: eventName
-                });
-            }
-        }
     }
 
     /**
@@ -496,7 +451,7 @@ class ExportTools {
         return gpx;
     }
 
-    static generateGPXFromHistory(pilotName, history, eventName = 'Rallye') {
+    static generateGPXFromHistory(pilotName, history) {
         const gpx=this.historyXML(pilotName,history);
         if(!gpx) return null;
         const blob = new Blob([gpx], { type: 'application/gpx+xml' });
@@ -508,14 +463,6 @@ class ExportTools {
         link.click();
         document.body.removeChild(link);
         URL.revokeObjectURL(url);
-        // v2.5.0: Telemetry sync to Google Drive
-        if (this.shareEnabled()) {
-            sendToDev('gpx', { 
-                name: `LIVE_${pilotName.replace(/\s+/g, '_')}.gpx`, 
-                xml: gpx,
-                event_name: eventName.replace(/\s+/g, '_') 
-            });
-        }
 
         return gpx;
     }

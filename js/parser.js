@@ -1,3 +1,8 @@
+/**
+ * Lecteur commun du suivi et du classement. Les heures sont en millisecondes,
+ * les rayons en mètres, les vitesses en km/h et les durées de zone en minutes.
+ * Le lecteur conserve les ruptures de segments. Le moteur décide de l’admission.
+ */
 class GPXParser {
   static getAllElements(xml, nodeName) {
       // Une trace peut combiner un préfixe et le namespace GPX par défaut.
@@ -150,38 +155,27 @@ class GPXParser {
       });
   }
 
+  // Accepter les anciens exports sans préfixe et les préfixes XML libres.
+  // Une extension d’un autre fournisseur ne peut définir un barème sportif.
+  static isRallyField(node) {
+      return this.isGPX(node) ||
+          /^https?:\/\/(?:www\.)?openrally\.org\/xmlschemas\/GpxExtensions\/v[0-9.]+\/?$/i.test(node.namespaceURI);
+  }
+
+  static directGPX(parent,tag) {
+      return Array.from(parent.children).find(n=>n.localName===tag && this.isGPX(n));
+  }
+
   static getExtNode(wpt, tagName) {
-      const ext = wpt.getElementsByTagNameNS("*", "extensions")[0];
-      if (!ext) return null;
-
-      // 1. Essai avec le namespace wildcard
-      let nodes = wpt.getElementsByTagNameNS("*", tagName);
-      if (nodes.length > 0 && nodes[0].parentNode.nodeName !== 'wpt') return nodes[0];
-      
-      // 2. Essai sans prefix (si le xml utilise le namespace par défaut mal configuré)
-      nodes = wpt.getElementsByTagName(tagName);
-      if (nodes.length > 0 && nodes[0].parentNode.nodeName !== 'wpt') return nodes[0];
-
-      // 3. Essai explicite
-      nodes = wpt.getElementsByTagName(`openrally:${tagName}`);
-      if (nodes.length > 0) return nodes[0];
-
-      // 4. Fallback manuel en inspectant le nom local
-      const allExts = ext.getElementsByTagName("*");
-      for (let i = 0; i < allExts.length; i++) {
-          let nodeName = allExts[i].localName || allExts[i].nodeName;
-          if (nodeName.includes(":")) nodeName = nodeName.split(":")[1];
-          if (nodeName === tagName) return allExts[i];
-      }
-
-      return null;
+      const ext=this.directGPX(wpt,'extensions');
+      if(!ext) return null;
+      return Array.from(ext.children).find(node=>node.localName===tagName && this.isRallyField(node)) || null;
   }
 
   static extractWaypoints(xml, includeNotes = false) {
       const wpts = this.points(xml, "wpt");
       
-      const imperial = this.getAllElements(xml, 'units').find(n=>
-          this.isGPX(n) || /^https?:\/\/www\.openrally\.org\//i.test(n.namespaceURI))?.textContent.trim() === 'statute';
+      const imperial = this.getExtNode(xml.documentElement,'units')?.textContent.trim()==='statute';
       let parsedWpts = wpts.map((wpt,index) => {
           const numeric = value => {
               const raw = value?.trim();
@@ -191,9 +185,9 @@ class GPXParser {
           };
           const lat = numeric(wpt.getAttribute("lat"));
           const lon = numeric(wpt.getAttribute("lon"));
-          const nameNode = wpt.getElementsByTagNameNS("*", "name")[0];
+          const nameNode = this.directGPX(wpt,'name');
           const name = nameNode ? nameNode.textContent : "WPT";
-          const descNode = wpt.getElementsByTagNameNS("*", "desc")[0];
+          const descNode = this.directGPX(wpt,'desc');
           const desc = descNode ? descNode.textContent : "";
 
           const roles = new Set();
@@ -205,13 +199,14 @@ class GPXParser {
           let neutralization = null;
 
           // 1. Recherche du noeud OpenRally (ex: <openrally:dss open="800" clear="90">)
-          const ext = wpt.getElementsByTagNameNS("*", "extensions")[0];
-          let orNode = null;
+          const ext = this.directGPX(wpt,'extensions');
+
           
           if (ext) {
               const children = ext.children;
               for (let i = 0; i < children.length; i++) {
                   const child = children[i];
+                  if (!this.isRallyField(child)) continue;
                   const prefix = child.prefix || (child.nodeName.includes(':') ? child.nodeName.split(':')[0] : '');
                   const localName = child.localName ? child.localName.toLowerCase() : '';
                   const nodeNameLower = child.nodeName.toLowerCase();
@@ -223,7 +218,7 @@ class GPXParser {
 
                   // Si c'est un tag OpenRally décrivant le waypoint scoring
                   if ((prefix === 'openrally' || isKnownType) && (hasProps || isKnownType)) {
-                      orNode = child;
+
                       
                       // Gestion de priorité pour éviter qu'un "DZ" n'écrase un "DT" ou "DN"
                       let candidateType = localName === 'waypointextension' ? null : localName;
@@ -287,7 +282,7 @@ class GPXParser {
           const validTypes = ['dss', 'ass', 'dz', 'fz', 'wpm', 'wpe', 'wps', 'wpc', 'wpv', 'wpp', 'wpn', 'checkpoint', 'dn', 'fn', 'dt', 'ft'];
           const tPriorityGlobal = { 'dss': 100, 'ass': 100, 'dn': 90, 'dt': 90, 'fn': 90, 'ft': 90, 'checkpoint': 80, 'dz': 50, 'fz': 50 };
           
-          const symNode = wpt.getElementsByTagNameNS("*", "sym")[0];
+          const symNode = this.directGPX(wpt,'sym');
           if (symNode && symNode.textContent) {
               let symRaw = symNode.textContent.toLowerCase().trim();
               if (validTypes.includes(symRaw)) {
@@ -296,7 +291,7 @@ class GPXParser {
                   if (newPrio > curPrio) type = symRaw;
               }
           }
-          const stdTypeNode = wpt.getElementsByTagNameNS("*", "type")[0];
+          const stdTypeNode = this.directGPX(wpt,'type');
           if (stdTypeNode && stdTypeNode.textContent) {
               let typeRaw = stdTypeNode.textContent.toLowerCase().trim();
               if (validTypes.includes(typeRaw)) {
@@ -331,7 +326,7 @@ class GPXParser {
           if (!(Math.abs(lat)<=90 && Math.abs(lon)<=180) || !Number.isFinite(clear) || clear<=0)
               throw new Error(name + ' : position ou rayon invalide');
           roles.add(type || (isScoringWpt ? 'wpm' : 'note'));
-          const comment = this.getAllElements(wpt, "cmt")[0]?.textContent || "";
+          const comment = this.directGPX(wpt,'cmt')?.textContent || "";
           return {
               roles: [...roles], defaultClear, comment, lat, lon, name, desc, 
               type: type || 'wpm', 

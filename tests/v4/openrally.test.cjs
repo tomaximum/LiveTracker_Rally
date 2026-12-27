@@ -121,3 +121,20 @@ test('Relecture des traces exportées près du méridien de Greenwich',()=>{
     assert.equal(p.trackPoints[0].lon,-1e-7);
     assert.equal(p.route[0].lng,-1e-7);
 });
+
+test('Les champs tiers ne modifient ni contrôle, ni vitesse, ni durée OpenRally',()=>{
+    const source=xml.replace('xmlns:o=', 'xmlns:x="urn:tiers" xmlns:o=')
+        .replace('<o:dz ', '<x:timecontrol allowed="2"/><x:neutralization>3</x:neutralization><o:dz ')
+        .replace('</o:neutralization>', '</o:neutralization><x:ass clear="500"/><x:speed>120</x:speed>');
+    const p=read(source);
+    assert.deepEqual(p.waypoints[1],read(xml).waypoints[1]);
+    assert.equal(p.diagnostics.length,0);
+});
+test('Une vitesse tierce seule ne suffit pas à autoriser une zone DZ',()=>{
+    const p=read(xml.replace('<o:speed>30</o:speed>','<speed xmlns="urn:tiers">125</speed>'));
+    assert.ok(p.issues.some(i=>i.blocking && i.message.includes('vitesse absente')));
+});
+test('Une extension imbriquée ne change pas les unités du roadbook entier',()=>{
+    const p=read(xml.replace('<o:dss ', '<o:units>statute</o:units><o:dss '));
+    assert.equal(p.waypoints[1].speedLimit,30);
+});
