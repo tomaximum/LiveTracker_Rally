@@ -185,6 +185,7 @@ window.RallyEvents = (() => {
         rrState.roadbook=roadbook;
         rrState.pilots=pilots;
         if(roadbook && get('rr-cfg-order')) get('rr-cfg-order').value='';
+        if(roadbook && get('rr-cfg-dz-start') && !data.config?.['rr-cfg-dz-start']) get('rr-cfg-dz-start').value='entree';
         if(roadbook && get('rr-cfg-window') && !data.config?.['rr-cfg-window']) get('rr-cfg-window').value='legacy';
         for(const [newKey,oldKey] of [['dt-grace','late-grace'],['dt-early','early-coef']]) {
             if(get('rr-cfg-'+newKey) && data.config?.['rr-cfg-'+oldKey]!=null)

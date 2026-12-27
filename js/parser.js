@@ -133,7 +133,10 @@ class GPXParser {
       return trkpts.map((pt, index) => {
           const lat = this.coordinate(pt,'lat');
           const lon = this.coordinate(pt,'lon');
-          return {id:index,lat,lon,...this.pointTime(pt),segmentStart:index>0 && pt.parentNode!==trkpts[index-1].parentNode};
+          const speed=Array.from(pt.children || []).find(n=>n.localName==='speed' && this.isGPX(n));
+          const ms=speed?.textContent?.trim();
+          const measured=ms && Number.isFinite(Number(ms)) && Number(ms)>=0 ? {speedKmh:Number(ms)*3.6} : {};
+          return {id:index,lat,lon,...measured,...this.pointTime(pt),segmentStart:index>0 && pt.parentNode!==trkpts[index-1].parentNode};
       }).filter(pt => pilot || pt.time !== null);
   }
 

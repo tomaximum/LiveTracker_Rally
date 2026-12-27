@@ -243,6 +243,18 @@ function initRRBridge() {
         get('pass-time').value=get('pass-reason').value='';
     };
 
+    get('rr-copy-rds').onclick=()=>{
+        if(!confirm('Remplacer les pénalités de contrôle et les coefficients par une copie modifiable du modèle RDS ?')) return;
+        const model={'speed-mode':'temps_gagne',coef:1,'early-coef':1,'dt-early':1,'late-rate':0,'dt-late':0,
+            'reg-early':0,'reg-late':0,'corridor-coef':0};
+        for(const key of ['def','wpv','wpm','wpe','wps','wpc','cp']) model['wp-'+key]=900;
+        model['wp-wpn']=3600;
+        model['wp-wpp']=120;
+        for(const key of ['dss','ass','dz','fz','dn','fn','dt','ft']) model['wp-'+key]=59940;
+        for(const [key,value] of Object.entries(model)) get('rr-cfg-'+key).value=value;
+        get('rr-cfg-speed-mode').dispatchEvent(new Event('input',{bubbles:true}));
+    };
+
     function closeSettings() {
         configModal.classList.remove('open');
         const trigger=get(window.rrState.engine?'rr-recalculate':'rr-run');
@@ -319,6 +331,14 @@ function initRRBridge() {
                 referenceSource: source,
                 maxGapSeconds: getVal('rr-cfg-gap',0),
                 speedLimit: getVal('rr-cfg-speed', 0),
+                vitesse_categorie_kmh:getVal('rr-cfg-category',undefined),
+                temps_max_ms:getVal('rr-cfg-stage-max',0)*1000 || undefined,
+                penalite_max:getVal('rr-cfg-stage-cap',undefined),
+                debut_limite_dz:get('rr-cfg-dz-start').value,
+                regularite:mode==='regularity'?{reference_ms:Math.round(reference*1000),
+                    avance_par_s:getVal('rr-cfg-reg-early',0),retard_par_s:getVal('rr-cfg-reg-late',1)}:undefined,
+                survitesse:get('rr-cfg-speed-mode').value==='temps_gagne'?{type:'temps_gagne',
+                    par_s:getVal('rr-cfg-coef',1),paliers:[10,20,40,80].map((multiplicateur,i)=>({au_dela_kmh:i*5,multiplicateur}))}:undefined,
                 speedGracePeriod: 10,
                 speedCoef: Number(document.getElementById('rr-cfg-coef').value || 1),
                 timeWindow: document.getElementById('rr-cfg-window').value,
@@ -1077,7 +1097,8 @@ function renderPenaltyDetailsUI() {
         const title=document.createElement('h4');
         title.style.borderLeft='4px solid '+color;
         title.style.paddingLeft='8px';
-        title.textContent=r.name+' · Pénalités de parcours '+Math.round(r.totalPenalties)+' s';
+        title.textContent=r.name+' · Pénalités de parcours '+Math.round(r.totalPenalties)+' s'+
+            (r.totalBeforeLimit>r.totalPenalties?' · avant plafond '+r.totalBeforeLimit+' s':'');
         box.append(title);
         const fmt=t=>ExportTools.rankingDuration(t,window.rrState.engine,false);
         const clock=t=>Number.isFinite(t)?new Date(t).toISOString().slice(11,23):'--';
@@ -1097,7 +1118,7 @@ function renderPenaltyDetailsUI() {
         if(window.rrState.mode==='regularity') {
             const ref=document.createElement('p');
             ref.textContent='Référence '+fmt(window.rrState.engine.config.maxTimeSeconds)+
-                ' · Dépassement '+ExportTools.rankingDuration(r.timePenalty,window.rrState.engine,true);
+                ' · Pénalité de régularité '+ExportTools.rankingDuration(r.timePenalty,window.rrState.engine,true);
             box.append(ref);
         }
         for(const pen of r.penaltiesBox) {

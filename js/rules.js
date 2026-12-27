@@ -1,15 +1,19 @@
 'use strict';
 // Liste fermée des champs transférables. Aucun nom, identifiant ni GPX.
 window.RallyRules=(()=>{
-    const keys=['late-rate', 'zone-max', 'dt-grace', 'dt-early', 'dt-late', 'dt-max','order','mode','source','maxtime','gap','speed','coef','early-coef','late-grace','window',
+    const defaults={'stage-max':'','stage-cap':'',category:'','reg-early':'0','reg-late':'1','speed-mode':'personnel','dz-start':'entree'};
+    const keys=['late-rate', 'zone-max', 'dt-grace', 'dt-early', 'dt-late', 'dt-max',...Object.keys(defaults),'order','mode','source','maxtime','gap','speed','coef','early-coef','late-grace','window',
         'corridor-dist','corridor-coef',...['def','wpm','wpe','wpv','wps','wpn','wpc','wpp',
         'ass','dss','dz','fz','dn','fn','dt','ft','cp'].map(k=>'wp-'+k)];
-    const inherited=new Set(['zone-max','dt-max','wp-wpp','wp-dss','wp-fz','wp-dn','wp-fn','wp-dt','wp-ft']);
+    const inherited=new Set(['stage-max','stage-cap','category','zone-max','dt-max','wp-wpp','wp-dss','wp-fz','wp-dn','wp-fn','wp-dt','wp-ft']);
     const header='RallyControl-Reglement/2';
     const field=key=>document.getElementById('rr-cfg-'+key);
     const get=id=>document.getElementById('rules-'+id);
     function validate(key,value) {
         if(inherited.has(key) && value==='auto') return '';
+        if(key==='speed-mode' && ['personnel','temps_gagne'].includes(value)) return value;
+        if(key==='dz-start' && ['entree','sortie'].includes(value)) return value;
+        if(['speed-mode','dz-start'].includes(key) || (['stage-max','category'].includes(key) && !(Number(value)>0))) throw Error('Valeur invalide pour '+key);
         if(key==='order') {
             if(['normal','sequentiel'].includes(value)) return value;
             throw Error('Choisissez un ordre de validation.');
@@ -42,6 +46,7 @@ window.RallyRules=(()=>{
             'dt-grace':rules['late-grace'],'dt-early':rules['early-coef'],'dt-late':'1',
             'late-rate':'1','zone-max':'','dt-max':''
         });
+        if(!Object.keys(defaults).some(k=>Object.hasOwn(rules,k))) Object.assign(rules,defaults);
         const missing=keys.filter(k=>!Object.hasOwn(rules,k));
         if(missing.length) throw Error('Champs absents : '+missing.join(', '));
         return rules;
@@ -83,7 +88,7 @@ window.RallyRules=(()=>{
             const {rules,changes}=preview(text);
             for(const key of changes) {
                 const li=document.createElement('li');
-                const labels={'late-rate':'Neutralisation · retard par seconde','zone-max':'Neutralisation · maximum par zone','dt-grace':'Transfert · tolérance de retard (s)','dt-early':'Transfert · avance par seconde','dt-late':'Transfert · retard par seconde','dt-max':'Transfert · maximum par zone',order:'Ordre des waypoints',mode:'Classement',source:'Référence',maxtime:'Temps saisi',
+                const labels={'stage-max':'Temps maximum (s)','stage-cap':'Plafond des pénalités (s)','category':'Limite de catégorie (km/h)','reg-early':'Régularité · avance par seconde','reg-late':'Régularité · retard par seconde','speed-mode':'Survitesse','dz-start':'Limite DZ','late-rate':'Neutralisation · retard par seconde','zone-max':'Neutralisation · maximum par zone','dt-grace':'Transfert · tolérance de retard (s)','dt-early':'Transfert · avance par seconde','dt-late':'Transfert · retard par seconde','dt-max':'Transfert · maximum par zone',order:'Ordre des waypoints',mode:'Classement',source:'Référence',maxtime:'Temps saisi',
                     gap:'Coupure GPS (s)',speed:'Limite (km/h)',coef:'Coefficient vitesse',
                     window:'Fenêtre de sortie','early-coef':'Avance','late-grace':'Tolérance retard (s)',
                     'corridor-dist':'Couloir (m)','corridor-coef':'Coefficient hors piste',

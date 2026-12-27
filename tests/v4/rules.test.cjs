@@ -45,3 +45,13 @@ test('Le règlement v1 reprend le calcul historique et la v2 exige un choix expl
     assert.throws(()=>rules.parse(old+'window = strict'));
     assert.throws(()=>rules.parse(current.replace('window = strict','window = 1')));
 });
+test('Ancien règlement sans ordre et transfert des limites facultatives',t=>{
+    const {rules,get}=setup(t);
+    get('stage-cap').value='0';
+    get('category').value='110';
+    const txt=rules.serialize();
+    assert.equal(rules.parse(txt)['stage-cap'],'0');
+    assert.equal(rules.parse(txt).category,'110');
+    assert.equal(rules.parse(txt.replace('order = normal\n','')).order,'');
+    assert.throws(()=>rules.parse(txt.replace('category = 110','category = 0')));
+});
