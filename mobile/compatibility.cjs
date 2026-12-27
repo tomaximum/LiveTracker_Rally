@@ -10,7 +10,7 @@ import sys
 phone=Recorder(':memory:','device-private')
 for i in [1,1001,50001,51001]:
     phone.record(1700000000000+i,48,4+i/10000000,6)
-sys.stdout.buffer.write(phone.gpx())
+sys.stdout.buffer.write(phone.export_gpx(role='directeur'))
 `],{cwd:__dirname,encoding:'utf8'});
 assert.ok(!xml.includes('device-private'));
 const win=new JSDOM('',{runScripts:'outside-only'}).window;

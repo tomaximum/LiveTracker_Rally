@@ -23,7 +23,7 @@ def bench():
                         attempts+=1
                     reply=server.accept(stream,batch)
                     attempts+=1
-                    assert reply==[(stream,p.seq) for p in batch]
+                    assert reply['acceptees']==[p.seq for p in batch] and not reply['refusees']
             db=server.db
             rows=db.execute("""SELECT stream,count(*),min(seq),max(seq) FROM fixes
                                GROUP BY stream""").fetchall()

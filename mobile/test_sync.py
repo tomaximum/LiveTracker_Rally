@@ -53,27 +53,48 @@ class OfflineTest(unittest.TestCase):
         self.phone.record(2000,48,4,5)
         with self.assertRaises(ValueError):
             self.phone.sync(lambda batch:[('B',1)])
-        self.phone.sync(lambda batch:self.receive(batch[1:]))
-        self.assertEqual([p.seq for p in self.phone.batch()],[1])
-        self.assertEqual(self.phone.sync(self.receive),1)
+        with self.assertRaises(ValueError):
+            self.phone.sync(lambda batch:self.receive(batch[1:]))
+        with self.assertRaises(ValueError):
+            self.phone.sync(lambda batch:dict(self.receive(batch),acceptees=[1,1]))
+        self.assertEqual([p.seq for p in self.phone.batch()],[1,2])
+        self.assertEqual(self.phone.sync(self.receive),2)
 
     def test_gpx_with_unsent_points_and_gap(self):
         with self.assertRaises(ValueError):
-            self.phone.gpx()
+            self.phone.export_gpx(role='directeur')
         for ts in (1001,2001):
             self.phone.record(ts,48,3,7)
         self.phone.sync(self.receive)
         for ts in (40001,41001):
             self.phone.record(ts,48,4,8)
-        doc=ET.fromstring(self.phone.gpx())
+        doc=ET.fromstring(self.phone.export_gpx(role='directeur'))
         segments=doc.findall('.//{*}trkseg')
         self.assertEqual([len(s) for s in segments],[2,2])
         self.assertEqual(segments[0][0][0].text,'1970-01-01T00:00:01.001Z')
         self.assertEqual(len(self.phone.batch()),2)
         self.phone.record(39000,48,4,8)
-        with self.assertRaises(ValueError):
-            self.phone.gpx()
+        with self.assertWarns(RuntimeWarning):
+            data=self.phone.export_gpx(role='directeur')
+        self.assertEqual(len(ET.fromstring(data).findall('.//{*}trkseg')),3)
+        with self.assertRaises(PermissionError):
+            self.phone.export_gpx(role='pilote')
         self.assertEqual(len(self.phone.batch()),3)
+
+    def test_isolated_conflict(self):
+        fixes=[self.phone.record(1000+i,48,4,5) for i in range(250)]
+        self.receive([replace(fixes[121],lon=3)])
+        self.assertEqual(self.phone.sync(self.receive),249)
+        self.assertEqual(self.phone.batch(),[])
+        self.assertEqual(self.phone.db.execute('SELECT seq,cause FROM rejected').fetchall(),[(122,'conflit')])
+        self.assertEqual(self.phone.db.execute('SELECT count(*) FROM fixes').fetchone()[0],250)
+        self.assertEqual(self.phone.sync(self.receive),0)
+
+    def test_invalid_neighbor(self):
+        p=self.phone.record(1000,48,4,5)
+        r=self.receive([replace(p,seq=2,lat=91),p])
+        self.assertEqual(r['acceptees'],[1])
+        self.assertEqual(r['refusees'],[dict(seq=2,cause='invalide')])
 
     def test_invalid_fixes(self):
         for value in (float('nan'),91,-91):

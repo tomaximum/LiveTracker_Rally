@@ -23,7 +23,7 @@ Aucun capteur, compte, réseau ou service d’urgence n’est connecté. Le mod�
 | Opération | Conditions et effet |
 |---|---|
 | POST /v1/enrollments | Échanger un code temporaire contre une session limitée au flux assigné. Refuser réemploi, expiration ou révocation. |
-| POST /v1/streams/{stream}/fixes | 1 à 100 points, réponse après validation et écriture durable. Retourner les couples flux et séquence acceptés. |
+| POST /v1/streams/{stream}/fixes | 1 à 500 points, réponse après validation et écriture durable. Accusé position/0.1 par séquence, acceptée ou refusée. Les conflits et mesures invalides restent en base dans rejected, hors des renvois automatiques. Une réponse partielle ou en double laisse le lot en attente. |
 | GET /v1/streams/{stream}/status | Dernière réception, séquences manquantes, état d’autorisation. |
 | POST /v1/streams/{stream}/alerts | Identifiant unique, type, heure et dernière position avec son âge. Prioritaire même pendant le rattrapage. |
 | POST /v1/alerts/{id}/ack | Opérateur autorisé du rallye uniquement. Conserver heure, opérateur et décision. |
@@ -56,7 +56,7 @@ Prochain jalon matériel, trajet témoin de deux heures puis journée de dix heu
 
 ## Export de secours et charge
 
-Le modèle `Recorder.gpx()` produit un GPX 1.1 UTC avec millisecondes à partir de la base du téléphone, y compris les points non transmis. Il sépare les ruptures de séquence et les intervalles supérieurs à 30 secondes par défaut. Un recul d’horloge bloque l’export sans altérer la file. Le flux et les identifiants d’appareil ne sont pas exportés. Les lieux et horaires restent sensibles.
+Le modèle `Recorder.export_gpx(role='directeur')` produit un GPX 1.1 UTC avec millisecondes à partir de la base du téléphone, y compris les points non transmis. Il sépare les ruptures de séquence et les intervalles supérieurs à 30 secondes par défaut. Un recul d’horloge ouvre un segment et produit un avertissement sans modifier la file. Le rôle simulé doit venir du contrôle des droits côté serveur dans la future application. Le flux et les identifiants d’appareil ne sont pas exportés. Les lieux et horaires restent sensibles.
 
 Lancer `python3 mobile/bench.py` pour reproduire le rattrapage de 100 flux, chacun avec 40 minutes à 1 Hz et une réponse perdue. Résultat local du modèle SQLite, 2 500 lots acceptés et 240 000 observations distinctes après dédoublonnage. L’envoi est séquentiel. Ce résultat ne mesure ni les connexions simultanées ni une infrastructure distante.
 

@@ -3,6 +3,8 @@ import sqlite3
 import xml.etree.ElementTree as ET
 from datetime import datetime, timezone
 import math
+import time
+import warnings
 from dataclasses import dataclass
 
 @dataclass(frozen=True)
@@ -41,6 +43,9 @@ class Recorder:
         self.db.execute("""CREATE TABLE IF NOT EXISTS receipts(
             stream TEXT, seq INTEGER, PRIMARY KEY(stream,seq))""")
 
+        self.db.execute("""CREATE TABLE IF NOT EXISTS rejected(
+            stream TEXT, seq INTEGER, cause TEXT NOT NULL, PRIMARY KEY(stream,seq))""")
+
     def record(self,utc_ms,lat,lon,accuracy_m):
         with self.db:
             seq=self.db.execute("SELECT COALESCE(MAX(seq),0)+1 FROM fixes WHERE stream=?",
@@ -51,8 +56,10 @@ class Recorder:
                             (self.stream,seq,utc_ms,lat,lon,accuracy_m))
         return fix
 
-    def gpx(self,max_gap_ms=30000):
+    def export_gpx(self, *, role, max_gap_ms=30000):
         """Export recorded points, including pending fixes, without device identifiers."""
+        if role!='directeur':
+            raise PermissionError("export réservé au directeur de course")
         if max_gap_ms<=0:
             raise ValueError("seuil de rupture invalide")
         root=ET.Element('gpx',version='1.1',creator='Rally Control',
@@ -62,8 +69,8 @@ class Recorder:
         for seq,ts,lat,lon in self.db.execute(
                 'SELECT seq,utc_ms,lat,lon FROM fixes WHERE stream=? ORDER BY seq',(self.stream,)):
             if previous is not None and ts<=previous[1]:
-                raise ValueError("horodatage non croissant, vérifier les mesures brutes")
-            if previous is None or seq!=previous[0]+1 or ts-previous[1]>max_gap_ms:
+                warnings.warn("Heure non croissante, nouveau segment GPS", RuntimeWarning)
+            if previous is None or seq!=previous[0]+1 or ts<=previous[1] or ts-previous[1]>max_gap_ms:
                 segment=ET.SubElement(track,'trkseg')
             point=ET.SubElement(segment,'trkpt',lat=str(lat),lon=str(lon))
             instant=datetime.fromtimestamp(ts/1000,timezone.utc)
@@ -76,19 +83,33 @@ class Recorder:
     def batch(self):
         return [Fix(*row) for row in self.db.execute("""SELECT f.* FROM fixes f
             LEFT JOIN receipts r USING(stream,seq)
-            WHERE f.stream=? AND r.seq IS NULL ORDER BY f.seq LIMIT 100""",(self.stream,))]
+            LEFT JOIN rejected q USING(stream,seq)
+            WHERE f.stream=? AND r.seq IS NULL AND q.seq IS NULL ORDER BY f.seq LIMIT 500""",(self.stream,))]
 
     def sync(self,send):
         batch=self.batch()
         if not batch:
             return 0
         # A timeout here leaves the entire batch eligible for a retry.
-        receipt=set(send(batch))
-        if not receipt <= {(p.stream,p.seq) for p in batch}:
-            raise ValueError("acquittement étranger au lot")
+        receipt=send(batch)
+        if (not isinstance(receipt,dict) or receipt.get('contrat')!='position/0.1'
+                or receipt.get('flux')!=self.stream or type(receipt.get('recue_ms')) is not int
+                or receipt['recue_ms']<=0):
+            raise ValueError("accusé invalide ou étranger")
+        good,bad=receipt.get('acceptees'),receipt.get('refusees')
+        if not isinstance(good,list) or not isinstance(bad,list) or any(
+                not isinstance(e,dict) or e.get('cause') not in ('invalide','conflit') for e in bad):
+            raise ValueError("réponse illisible")
+        ids=good+[e.get('seq') for e in bad]
+        if (any(type(i) is not int for i in ids) or len(ids)!=len(batch)
+                or set(ids)!={p.seq for p in batch}):
+            raise ValueError("accusé incomplet, en double ou étranger")
         with self.db:
-            self.db.executemany("INSERT OR IGNORE INTO receipts VALUES(?,?)",receipt)
-        return len(receipt)
+            self.db.executemany("INSERT OR IGNORE INTO receipts VALUES(?,?)",
+                                [(self.stream,i) for i in good])
+            self.db.executemany("INSERT OR IGNORE INTO rejected VALUES(?,?,?)",
+                                [(self.stream,e['seq'],e['cause']) for e in bad])
+        return len(good)
 
 class Receiver:
     """The trusted scope comes from authentication, never from a client-supplied pilot id."""
@@ -96,16 +117,28 @@ class Receiver:
         self.db=database(path)
 
     def accept(self,authorized_stream,batch):
-        if not 1<=len(batch)<=100:
+        if not 1<=len(batch)<=500:
             raise ValueError("taille du lot")
+        if not authorized_stream or any(p.stream!=authorized_stream for p in batch):
+            raise PermissionError("flux interdit")
+        if any(type(p.seq) is not int or p.seq<=0 for p in batch) or len({p.seq for p in batch})!=len(batch):
+            raise ValueError("séquence invalide ou dupliquée")
+        accepted,rejected=[],[]
         with self.db:
             for p in batch:
-                if not authorized_stream or p.stream!=authorized_stream:
-                    raise PermissionError("flux interdit")
-                p.validate()
+                try:
+                    p.validate()
+                    if max(p.seq,p.utc_ms)>2**63-1:
+                        raise ValueError("dépassement")
+                except (ValueError,OverflowError):
+                    rejected.append(dict(seq=p.seq,cause='invalide'))
+                    continue
                 values=(p.stream,p.seq,p.utc_ms,p.lat,p.lon,p.accuracy_m)
                 self.db.execute("INSERT OR IGNORE INTO fixes VALUES(?,?,?,?,?,?)",values)
                 if self.db.execute("SELECT * FROM fixes WHERE stream=? AND seq=?",
                                    values[:2]).fetchone()!=values:
-                    raise ValueError("conflit de séquence")
-        return [(p.stream,p.seq) for p in batch]
+                    rejected.append(dict(seq=p.seq,cause='conflit'))
+                else:
+                    accepted.append(p.seq)
+        return dict(contrat='position/0.1',flux=authorized_stream,recue_ms=time.time_ns()//1000000,
+                    acceptees=accepted,refusees=rejected)
