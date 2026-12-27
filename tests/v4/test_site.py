@@ -1,6 +1,7 @@
 """Contrôle du paquet public dans un espace temporaire sans secrets réels."""
 from pathlib import Path
 import tempfile
+import json
 import sys
 import re
 from shutil import copyfile
@@ -38,3 +39,15 @@ with tempfile.TemporaryDirectory() as tmp:
     else:
         raise AssertionError("Une référence à un secret doit interrompre la construction")
 print("Liste de publication et contrôle de confidentialité OK")
+
+# Cohérence des documents et des versions réellement distribuées.
+version=json.loads((ROOT/"package.json").read_text())["version"]
+assert version==json.loads((ROOT/"package-lock.json").read_text())["version"]
+display=version.replace("4.0.0-","4.0-")
+for path in ("sw.js","js/app.js","index.html"):
+    assert display in (ROOT/path).read_text(),path
+for page in [ROOT/name for name in ("README.md","CHANGELOG.md","CONTRIBUTING.md","SECURITY.md")]+list((ROOT/"docs").glob("*.md")):
+    for link in re.findall(r"\]\(([^)]+)\)",page.read_text(encoding="utf-8")):
+        if not link.startswith(("https://","http://","#")):
+            assert (page.parent/link.split("#")[0]).is_file(),(page,link)
+print("Versions et liens locaux OK")

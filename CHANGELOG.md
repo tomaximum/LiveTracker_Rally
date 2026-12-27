@@ -1,85 +1,26 @@
-# 🚀 Journal des Modifications (CHANGELOG)
+# Historique des versions
 
-## [3.1.10] - 2026-04-21 (Stable)
-- **GPX Parser** : Fallback dynamique — si le GPX ne contient pas de tracé (`<trk>`), une route est automatiquement générée en reliant les waypoints.
-- **Scoring Engine** : Autorise le calcul de corridor sur les tracés générés (avec avertissement sur la précision).
+## 4.0-rc.1 · préproduction locale
 
----
+- Lanceur Mac et serveur de test limité à la boucle locale. Le serveur ne donne accès qu’au paquet public temporaire.
+- Vérification du site réellement servi, des icônes et du classement de six pilotes. Les essais terrain restent à effectuer.
 
-## [3.1.9] - 2026-04-21 (Final)
+## 4.0-alpha.58 · préparation de la préproduction
 
-### Alertes de Sécurité
-- Nouveau champ **"ID Chat Alertes Tracking"** dans les Paramètres. Si renseigné, les alertes de sécurité (SOS, immobilité) sont envoyées directement via votre bot Telegram.
+- **51** Retrait du bot administrateur, du webhook et des transferts de GPX, statistiques et exports au développeur. Maintien du bot de course configuré localement.
+- **52–53** Séparation de la préproduction et de Pages dans le workflow V4. Publication limitée aux fichiers nécessaires, contrôlée par une recette automatisée.
+- **54–57** Documentation des modules, du stockage, de la sécurité, du déploiement et des parcours utilisateur. Harmonisation de la mention GNU GPL v3 ou ultérieure.
+- **58** Isolation des champs sportifs GPX et OpenRally face aux extensions tierces. Vérifications de la vitesse, des durées et des unités.
+- **Migration** Les options historiques d’envoi au développeur ne sont plus proposées. Sauvegarder l’épreuve et le règlement avant de changer de version. Révoquer les anciens accès exposés selon [SECURITY.md](SECURITY.md).
 
-### Fix Critique : Déploiement
-- **Correction `deploy.yml`** : Correction d'un bug d'injection des secrets au déploiement (heredoc YAML mal indenté → remplacé par `printf`).
+## 4.0-alpha.35 à 50
 
-### UI Paramètres
-- Bouton **🧪 Tester** inline sur la ligne du Token Telegram
-- Bouton **🧪 Tester** inline sur le Chat ID Alertes
-- Bouton **✖️ Supprimer** sur le Chat ID Alertes (homogène avec le Token)
+Identité stable des pilotes, traitement en arrière-plan, reprise après interruption, vérification des heures GPX, choix de la fenêtre de sortie, rangs partagés, tableau mobile, accès direct au classement et filtres du PC course.
 
----
+## 4.0-alpha.1 à 34
 
-## [3.1.8] - 2026-04-21 (testing)
-- **Fix Telegram** : Correction d'un bug empêchant l'envoi des alertes dans certains cas.
-- **Normalisation Drive** : Correction du nommage des dossiers Google Drive.
-- **Nom Événement** : Initialisation dynamique du nom par défaut à `Classement_du_YYYY-MM-DD` dans le module Scoring.
+Lecteur GPX commun, moteur par spéciale, événements, incidents, stockage local, simulations, contrôles des traces, replay, PDF et CSV détaillés, comparaison des calculs.
 
----
+## 3.1.10
 
-## [3.0.0] - 2026-04-21 (Stable Release)
-- **Release Majeure** : Passage officiel en version 3.0 Stable.
-- **Licence** : Migration officielle vers la licence **GNU GPL v3**.
-- **Scoring Engine** : Finalisation du mode "Précision Rally" avec gestion affinée des corridors et waypoints.
-- **Scoring Engine** : Suppression des faux-positifs hors-piste en début et fin de roadbook.
-- **Interface** : Refonte des étiquettes de waypoints avec nomenclature officielle (WPM, WPE, WPV, WPS, WPN, WPP…).
-- **Cartographie** : Intégration du type WPP avec couleur magenta distinctive.
-- **UI** : Optimisation de la hauteur de carte pour lisibilité terrain.
-- **Documentation** : README professionnel orienté utilisateur final.
-
----
-
-## [2.9.x] - 2026-04-20
-- **Scoring Engine** : Correction bug activation corridor en mode Précision.
-- **Scoring Engine** : Fallback intelligent — si le GPX Roadbook n'a pas de trace `<trk>`, les waypoints sont reliés pour former le corridor.
-- **Versioning** : Passage au versioning incrémental pour garantir le cache-busting.
-
----
-
-## [2.8.x] - 2026-04-20
-- **GPX Parser** : Support étendu des tags OpenRally (`openrally:neutralization`, `openrally:dt`, priorité `DN/DT > DZ`).
-- **Scoring Neutra** : Pénalités paramétrables pour sortie des zones de neutralisation/transfert.
-- **Corrections Parseur** : Unités temps (secondes→minutes), priorité balises symboles, multi-attributs.
-
----
-
-## [2.7.0] - Stable (Telemetry V2 & Mobile)
-- **Télémétrie** : Clé API secrète, envoi GPX vers Drive.
-- **Mobile First** : Panneau escamotable, Safe Areas iOS/Android.
-- **Persistance** : Sauvegarde locale IndexedDB.
-
----
-
-## [2.0.0] - 2026-04-04
-- Version majeure "Cloud Native" finalisée.
-- Thème Premium Dark V2, 100% statique, optimisé GitHub Pages.
-
----
-
-## [1.3.x] - 2026-04-03
-- Alertes interactives, filtrage GPS (`movementThresh`), détection hors-ligne.
-- Séparation token/BDD, bouton suppression token.
-
----
-
-## [1.1.0] - 2026-04-03
-- Suppression complète du serveur Python, passage 100% Cloud Only.
-
----
-
-## [1.0.0] - 2026-04-03
-- Version de référence initiale.
-
----
-*Dernière mise à jour : 21/04/2026 — v3.1.10*
+Base historique de la V4. Les procédures de déploiement antérieures sont remplacées dans cette branche. Les changements détaillés sont conservés dans le [journal V4](docs/V4.md).

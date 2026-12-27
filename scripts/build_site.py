@@ -32,8 +32,13 @@ def build(source, destination):
         if name.endswith(".png"):
             # Les originaux historiques sont des JPEG 1024 px avec une extension PNG.
             size="512" if name.startswith("icons/") else "180"
-            run([which("magick") or "convert",str(src),"-strip","-resize",size+"x"+size,
-                 "PNG:"+str(target)],check=True)
+            tool=which("magick") or which("convert")
+            if which("sips") and not which("magick"):
+                run(["sips","-s","format","png","-Z",size,str(src),"--out",str(target)],check=True)
+            elif tool:
+                run([tool,str(src),"-strip","-resize",size+"x"+size,"PNG:"+str(target)],check=True)
+            else:
+                raise RuntimeError("Installer ImageMagick ou utiliser sips sur macOS.")
         else:
             copyfile(src, target)
     print(f"{len(ASSETS)} fichiers publics dans {destination}")

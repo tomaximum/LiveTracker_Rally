@@ -1,0 +1,10 @@
+# Contribuer à Rally Control
+
+1. Partir de la branche de développement convenue. Vérifier le workflow actif sur la branche cible avant tout envoi. Les anciennes branches peuvent encore publier directement sur Pages.
+2. Documenter le problème avec un GPX synthétique minimal, les réglages, le résultat attendu et le résultat obtenu. Exclure les données réelles et les jetons.
+3. Séparer lecture XML, géométrie, calcul et rendu. Éviter les accès au DOM dans le moteur. Conserver les unités et les identifiants stables. Une modification du format de sauvegarde nécessite un test de migration.
+4. Ajouter un test qui échoue avant la correction. Lancer la [recette](docs/TESTING.md), notamment les parcours hors connexion lors d’un changement des scripts ou du cache.
+5. Pour ajouter un fichier public, mettre à jour le chargement HTML si nécessaire, la liste du service worker et celle de la construction. Vérifier les chemins sous un sous-répertoire. Aligner la version dans index.html, js/app.js, sw.js, package.json et package-lock.json.
+6. Dans la demande de fusion, préciser les changements de barème, le comportement des anciennes archives, les tests effectués, les risques et le retour arrière. Conserver le fichier LICENSE et les mentions des composants tiers.
+
+Les messages visibles restent en français. Préférer un commentaire expliquant une convention métier, une unité ou un cas limite à une paraphrase ligne par ligne. Ne jamais consigner de jeton dans un message d’erreur.
