@@ -19,7 +19,7 @@ Sous Linux, ajouter les dépendances système Chromium si nécessaire avec `pyth
 
 ## Interpréter le résultat
 
-La commande complète exécute onze suites avec au plus trois tâches simultanées. Elle renvoie une erreur si une seule suite échoue. Pour isoler une anomalie, relancer la commande concernée.
+La commande complète exécute douze suites avec au plus trois tâches simultanées. Elle renvoie une erreur si une seule suite échoue. Pour isoler une anomalie, relancer la commande concernée.
 
 | Commande | Contrôle |
 | --- | --- |
@@ -31,6 +31,7 @@ La commande complète exécute onze suites avec au plus trois tâches simultané
 | `python tests/v4/offline.py` | Installation sous un sous-répertoire, reprise après fermeture et reconnexion |
 | `python tests/v4/layers.py` | Indépendance entre affichage et surveillance du parcours |
 | `python tests/v4/reconnect.py` | Réponses Telegram simulées, coupure, incidents et persistance |
+| `python tests/v4/telegram.py` | Invitations à usage unique, filtrage, groupe, conflit webhook et rechargement sur deux largeurs |
 | `python tests/v4/pdf.py` | Texte, pagination et limites de page A4 |
 | `python tests/v4/preview.py` | Lancement du serveur de préproduction et simulation sur le paquet public |
 | `python tests/v4/worker.py` | Comparaison Worker/local, remplacement, annulation et 864 000 positions synthétiques |

@@ -5,7 +5,7 @@
 1. Désigner le poste qui collecte les messages. Ne pas lancer deux lecteurs simultanés du même bot. Préparer une liste indépendante des engagés, le canal de secours et la procédure d’intervention de l’organisation.
 2. Sur Telegram, ouvrir le compte officiel @BotFather et créer un bot dédié avec `/newbot`. Conserver le jeton sur le poste autorisé. Ne jamais le distribuer aux pilotes.
 3. Dans **Suivi en direct**, suivre le guide, saisir le jeton, tester la connexion puis terminer. Si le bot existe déjà, utiliser **Paramètres**. Les invitations et le QR code sont disponibles dans la gestion des pilotes.
-4. Faire ouvrir la conversation avec le bot à chaque pilote. Demander un partage de position en direct et contrôler deux mises à jour successives, puis une nouvelle remontée après verrouillage du téléphone. Vérifier le dossard et l’identité. Une position envoyée une seule fois ne suffit pas.
+4. Préparer les [invitations Telegram](USER_GUIDE.md) et choisir le mode d’admission. Faire ouvrir la conversation avec le bot à chaque pilote. Demander un partage de position en direct et contrôler deux mises à jour successives, puis une nouvelle remontée après verrouillage du téléphone. Vérifier le dossard et l’identité. Une position envoyée une seule fois ne suffit pas.
 5. Pour les notifications du PC, renseigner séparément la destination des alertes et faire un essai convenu avec les destinataires. Cette destination ne limite pas la collecte à un groupe.
 6. Importer le parcours dans **Suivi direct**. Dans **Parcours et calques**, distinguer la visibilité de la carte et la surveillance des écarts. Tester l’effet du seuil en mètres, du délai d’immobilité et de la perte de signal. Ces réglages ne fixent pas les pénalités sportives.
 

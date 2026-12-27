@@ -116,7 +116,7 @@ function pilotFields(id,data) {
     return {
         id: id,
         name: data.name,
-        alias:data.alias, bib:data.bib, category:data.category,
+        telegramUntil:data.telegramUntil, alias:data.alias, bib:data.bib, category:data.category,
         lat: data.lat,
         lng: data.lng,
         lastUpdate: data.lastUpdate,

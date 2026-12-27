@@ -12,7 +12,7 @@ ASSETS = (
         "alerts", "app", "checks", "events", "export", "geo", "gpx", "live-import", "map",
         "mapCanvas", "offline", "parser", "qrcode.min", "race-control", "rallyranking_bridge",
         "rules", "scoring", "scoring-runner", "scoring-worker", "simulator", "sport-log",
-        "storage", "telegram-client", "wizard"
+        "storage", "telegram-desk", "telegram-client", "wizard"
     ))
 )
 

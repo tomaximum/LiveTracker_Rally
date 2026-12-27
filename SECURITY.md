@@ -12,7 +12,7 @@ Le déploiement historique pouvait écrire le jeton du bot administrateur, une d
 ## Modèle de confiance
 
 - Le bot de course reste un accès direct depuis le navigateur. Son jeton se trouve dans localStorage et peut être lu par les scripts exécutés sur cette origine. Utiliser un profil dédié, verrouiller le poste et éviter les extensions inutiles. Le masquage du champ ne chiffre pas la valeur.
-- Les mises à jour de localisation reçues par le bot sont associées à l’expéditeur. La destination des alertes ne filtre pas les expéditeurs du suivi. Contrôler les identités avant d’associer des traces à des concurrents.
+- Les mises à jour de localisation reçues par le bot sont associées à l’expéditeur. La destination des alertes ne filtre pas les expéditeurs du suivi. Activer le mode privé sur inscription pour limiter les positions acceptées. Un lien individuel est une autorisation temporaire à garder confidentielle. Contrôler les identités avant d’associer des traces à des concurrents.
 - Les bibliothèques distantes s’exécutent dans la page. Les fournisseurs de fonds de carte voient les requêtes de tuiles. Isoler les environnements sur des origines distinctes, y compris pour les essais.
 - Le stockage local et le journal ne constituent pas une preuve inviolable. Restreindre l’accès aux archives et aux exports. Définir qui peut les consulter et quand les effacer.
 - Les fichiers du paquet sont sélectionnés explicitement. Les vérifications de marqueurs connus complètent la revue humaine et ne détectent pas tous les secrets possibles.

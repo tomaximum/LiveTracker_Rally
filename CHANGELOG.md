@@ -1,5 +1,9 @@
 # Historique des versions
 
+## 4.1.0-beta.1 · Branche de test
+
+Invitations Telegram individuelles par dossard, diagnostic du bot, mode privé sur inscription et confirmation du groupe d’alertes. Le lien général reste disponible en mode ouvert. Pas de modification des règles de classement.
+
 ## 4.0.2 · 27 décembre 2026
 
 Bivouac est le thème par défaut. Nocturne est disponible sur l’accueil et dans les paramètres. Le choix reste local au navigateur et s’applique aussi au fond de carte standard.

@@ -140,6 +140,7 @@ class TelegramClient {
                 if(update.update_id<this.offset || processed.has(update.update_id)) continue;
                 processed.add(update.update_id);
                 const msg = update.message || update.edited_message;
+                if(update.message?.text) window.TelegramDesk?.claim(msg);
                 
                 if (msg?.location && msg.from?.id != null &&
                     Number.isFinite(msg.location.latitude) && Math.abs(msg.location.latitude)<=90 &&
@@ -165,12 +166,18 @@ class TelegramClient {
                         color: this.getColor(idx),
                         avatar: this.getAvatar(idx),
                         source: "telegram",
+                        telegramUntil:msg.location.live_period && Number.isFinite(msg.date)
+                            ? (msg.date+msg.location.live_period)*1000 : null,
                         updateId: update.update_id,
                         receivedTime,
                         sourceTime: Number.isFinite(sourceTime) ? sourceTime : null,
                         lastUpdate: Number.isFinite(sourceTime) ? sourceTime : receivedTime
                     };
 
+                    if(window.TelegramDesk && !window.TelegramDesk.identify(participant,msg)) {
+                        nextOffset=Math.max(nextOffset,update.update_id+1);
+                        continue;
+                    }
                     const saved=await this.onPositionUpdate(participant);
                     if (saved===false) failed.add(participant.id);
                     else if (saved===true) failed.delete(participant.id);
@@ -242,8 +249,8 @@ function mergeObservation(previous, data, threshold) {
     const displaySpeed = last && ts > last.ts
         ? Math.round(haversineDistance(last,point)*3600/(ts-last.ts)) : 0;
     return {...data, history, displaySpeed,
-        name:previous?.alias || data.name, alias:previous?.alias,
-        bib:previous?.bib, category:previous?.category, hidden:previous?.hidden ?? data.hidden ?? false,
+        name:previous?.alias || data.name, alias:previous?.alias ?? data.alias,
+        bib:previous?.bib || data.bib, category:previous?.category, hidden:previous?.hidden ?? data.hidden ?? false,
         movementAnchor:moved ? {lat:point.lat,lng:point.lng} : {lat:anchor.lat,lng:anchor.lng},
         lastMoved:moved ? ts : previous.lastMoved ?? ts};
 }

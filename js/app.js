@@ -38,7 +38,7 @@ const state = {
     wakeLock: null
 };
 
-const APP_VERSION = '4.0.2';
+const APP_VERSION = '4.1.0-beta.1';
 
 const OFFLINE_TIMEOUT = 5 * 60 * 1000;
 
@@ -763,6 +763,13 @@ function openProfile(id) {
         const bib=get('profile-bib').value.trim();
         const alias=get('profile-name').value.trim();
         if(!alias) {get('profile-error').textContent='Nom requis';return;}
+        const association=TelegramDesk.load().rows.find(row=>row.uid===id);
+        if(association && association.bib!==bib) {
+            get('profile-error').textContent='Dissocier ce dossard dans Pilotes · Telegram avant de le modifier.';return;
+        }
+        if(TelegramDesk.reserved(bib,id)) {
+            get('profile-error').textContent='Dossard réservé par une invitation';return;
+        }
         if(bib && [...state.participants.values()].some(p=>p!==current&&p.data.bib&&Number(p.data.bib)===Number(bib))) {
             get('profile-error').textContent='Dossard déjà attribué';return;
         }
@@ -1148,10 +1155,15 @@ function collectSettings() {
     syncRouteOptions();
 
     const sToken = document.getElementById('s-token');
+    const oldBot=state.settings.telegramToken?.split(':')[0];
     if (sToken) state.settings.telegramToken = sToken.value.trim();
 
     const sAlertChat = document.getElementById('s-alert-chat-id');
     if (sAlertChat) state.settings.alertChatId = sAlertChat.value.trim();
+    if(oldBot && oldBot!==state.settings.telegramToken?.split(':')[0]) {
+        state.settings.alertChatId=null;
+        if(!state.settings.telegramToken) TelegramDesk.clear();
+    }
 
 
 
@@ -1455,51 +1467,8 @@ function closeSettingsModal() {
 }
 
 /* ── Telegram Client (Autonomous) ─────────────────────────────────────────── */
-let qrCode = null;
-
-async function openPilotsModal() {
-    document.getElementById('modal-pilots-overlay').classList.add('open');
-
-    // Try to generate QR code if we have a token
-    if (state.settings.telegramToken) {
-        fetchBotInfo(state.settings.telegramToken);
-    }
-}
-
-async function fetchBotInfo(token) {
-    try {
-        const res = await fetch(`https://api.telegram.org/bot${token}/getMe`);
-        const data = await res.json();
-        if (data.ok && data.result.username) {
-            const link = `https://t.me/${data.result.username}`;
-
-            document.getElementById('qr-code-img').style.display = 'none';
-            document.getElementById('qr-placeholder').style.display = 'none';
-
-            const box = document.getElementById('qr-code-box');
-            box.innerHTML = '';
-            qrCode = new QRCode(box, {
-                text: link,
-                width: 200,
-                height: 200,
-                colorDark: "#000000",
-                colorLight: "#ffffff",
-                correctLevel: QRCode.CorrectLevel.H
-            });
-        } else {
-            console.error("fetchBotInfo logic failed. Telegram API response:", data);
-            throw new Error();
-        }
-    } catch (e) {
-        console.error("fetchBotInfo Error:", e);
-        document.getElementById('qr-placeholder').style.display = 'flex';
-        document.getElementById('qr-placeholder').textContent = 'Token invalide ou erreur réseau.';
-    }
-}
-
-function closePilotsModal() {
-    document.getElementById('modal-pilots-overlay').classList.remove('open');
-}
+function openPilotsModal() { return TelegramDesk.open(); }
+function closePilotsModal() { TelegramDesk.close(); }
 
 /* ── GPX Library API ────────────────────────────────────────────────────────── */
 async function fetchGPXLibrary() {
@@ -1665,6 +1634,8 @@ function updatePilotTraces() {
 
 function clearTelegramToken() {
     if (!confirm("Voulez-vous vraiment supprimer le Token Telegram ? Cela arrêtera le suivi en direct.")) return;
+    TelegramDesk.clear();
+    state.settings.alertChatId=null;
     state.settings.telegramToken = '';
     state.settings.telegramChatId = '';
     saveSettings();
@@ -1674,7 +1645,7 @@ function clearTelegramToken() {
     }
     const sTokenInput = document.getElementById('s-token');
     if (sTokenInput) sTokenInput.value = '';
-    const sChatIdInput = document.getElementById('s-chatid');
+    const sChatIdInput = document.getElementById('s-alert-chat-id');
     if (sChatIdInput) sChatIdInput.value = '';
     showToast("Configuration Telegram supprimée", "success");
 }
@@ -1683,6 +1654,7 @@ async function clearDatabase() {
     if (!confirm("Voulez-vous vraiment vider toutes les données (traces, pilotes, classements, journal sportif et incidents) ET réinitialiser la configuration Telegram pour l'assistant ?")) return;
 
     state.telegramClient?.stop();
+    TelegramDesk.clear();
     await dbClearAll();
     for (const key of ['livetrack_gpx','livetrack_settings','livetrack_results','livetrack_incidents_v4'])
         localStorage.removeItem(window.RallyEvents?.scoped(key) || key);

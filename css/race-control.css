@@ -511,3 +511,26 @@
 #rc-replay #rc-play:not(:disabled) {font-weight:700}
 #rc-play:not(:disabled):hover,.btn.btn-accent:hover,#wiz-launch #wiz-events:hover {filter:brightness(.94)}
 #offline-banner {background:var(--warning);color:var(--on-accent)}
+
+/* Telegram onboarding */
+#tg-desk {display:grid;gap:12px;font:14px/1.5 system-ui;overflow-wrap:anywhere;margin-bottom:16px}
+#tg-desk > *,#tg-form label {min-width:0}
+#tg-desk [hidden] {display:none!important}
+#tg-desk button {justify-content:center;min-height:36px}
+#tg-count {background:var(--accent-dim);border-radius:8px;padding:10px;font-weight:600}
+#tg-form {display:grid;gap:8px;grid-template-columns:85px minmax(0,1fr)}
+#tg-form button {grid-column:1/-1}
+#tg-form input {font-size:16px;margin-top:4px}
+#tg-share {text-align:center;display:grid;gap:8px}
+#qr-code-box {background:white;padding:16px;border-radius:8px;justify-self:center;max-width:100%}
+#qr-code-box :is(canvas,img) {max-width:100%;height:auto}
+#tg-list {list-style:none}
+#tg-list li {border-top:1px solid var(--border);padding:10px 0;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+#tg-list strong {width:100%}
+#tg-list span {flex:auto;color:var(--text-secondary)}
+#tg-error {color:var(--accent)}
+@media(max-width:500px){#modal-pilots {padding:14px}}
+#tg-desk summary {cursor:pointer;font-weight:600}
+#tg-desk details > * {margin:5px 0}
+#tg-desk a {display:block;color:var(--blue)}
+#tg-approve {white-space:normal;max-width:100%;overflow-wrap:anywhere}

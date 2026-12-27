@@ -4,14 +4,14 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Rally Control v4.0.2 — Live Tracking & Scoring</title>
+  <title>Rally Control v4.1.0-beta.1 — Live Tracking & Scoring</title>
   <meta name="description"
-    content="Version v4.0.2 · Suivi en direct et calcul automatique des classements rallye (GPX) sans serveur." />
+    content="Version v4.1.0-beta.1 · Suivi en direct et calcul automatique des classements rallye (GPX) sans serveur." />
 
   <!-- Leaflet CSS -->
   <link rel="stylesheet" crossorigin="anonymous" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <!-- App CSS -->
-  <link rel="stylesheet" href="css/style.css?v=4.0.2" />
+  <link rel="stylesheet" href="css/style.css?v=4.1.0-beta.1" />
   <!-- PWA -->
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" type="image/png" href="favicon.png" />
@@ -51,7 +51,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="LiveTrack" />
-  <link rel="stylesheet" href="css/race-control.css?v=4.0.2">
+  <link rel="stylesheet" href="css/race-control.css?v=4.1.0-beta.1">
 </head>
 
 <body>
@@ -62,7 +62,7 @@
       <button id="mobile-menu-btn" aria-label="Ouvrir le menu" aria-controls="sidebar" class="btn" style="display:none;padding:5px 10px;font-size:18px">☰</button>
       <div class="logo">
         <div class="dot">RC</div>
-        Rally Control <span style="font-size:10px; opacity:0.6; margin-left:5px; font-weight:normal;" class="hide-mobile">v4.0.2</span>
+        Rally Control <span style="font-size:10px; opacity:0.6; margin-left:5px; font-weight:normal;" class="hide-mobile">v4.1.0-beta.1</span>
       </div>
 
       <button id="event-open" class="btn" aria-haspopup="dialog" title="Gérer les rallyes">Rallyes</button>
@@ -151,7 +151,7 @@
         <div class="sidebar-header">
           Pilotes
           <span class="stat-count" id="stat-pilots">0</span>
-          <button class="btn btn-icon-add" id="btn-add-pilot" title="Gérer Pilotes">➕</button>
+          <button class="btn btn-icon-add" id="btn-add-pilot" title="Pilotes et invitations Telegram" aria-label="Pilotes et invitations Telegram">＋</button>
         </div>
         <div style="display:flex;gap:6px;align-items:center;padding:8px 12px;flex-wrap:wrap">
           <input type="search" id="pilot-search" placeholder="Nom, dossard, catégorie…" aria-label="Rechercher un pilote"
@@ -196,7 +196,7 @@
       </div>
       <!-- Version Footer -->
       <div style="margin-top:auto;padding:12px;font-size:10px;color:var(--text-muted);border-top:1px solid var(--border);text-align:center;">
-        <em>Développé par Antigravity et Tomaximum — Version 4.0.2</em><br>
+        <em>Développé par Antigravity et Tomaximum — Version 4.1.0-beta.1</em><br>
         <small>GNU GPL v3 ou ultérieure — <a href="LICENSE" style="color:var(--text-secondary)">Voir la licence</a></small>
       </div>
       </div> <!-- End tab-live -->
@@ -606,25 +606,37 @@
   <!-- ── Participants Modal ─────────────────────────────────────── -->
   <div id="modal-pilots-overlay" class="modal-overlay-generic">
     <div id="modal-pilots" class="modal-box">
-      <div class="modal-title">👥 Gestion des Pilotes</div>
-
-      <div class="modal-section">
-        <div class="modal-section-title">Invitation Telegram (Automatique)</div>
-        <div class="info-box" style="text-align:center">
-          <p style="margin-bottom:10px">Demandez à vos pilotes de scanner ce QR Code avec leur appareil photo ou
-            l'application Telegram, puis de cliquer sur <strong>Démarrer</strong> et partager leur "Position en direct".
-          </p>
-          <div id="qr-code-box"
-            style="background:white;padding:10px;border-radius:8px;display:inline-block;margin:10px 0;">
-            <img src="#" id="qr-code-img" alt="QR Code" style="width:200px;height:200px;display:none" />
-            <div id="qr-placeholder"
-              style="width:200px;height:200px;background:#eee;color:#333;display:flex;align-items:center;justify-content:center;font-size:12px;text-align:center;padding:20px">
-              Configurez votre bot Telegram dans les paramètres pour afficher le QR Code.</div>
-          </div>
-          <p style="font-size:11px;color:var(--text-muted)">Le QR code permet à vos pilotes de rejoindre directement votre bot.</p>
+      <div class="modal-title">Pilotes · Telegram</div>
+      <div id="tg-desk">
+        <strong id="tg-bot" role="status"></strong>
+        <div id="tg-health"></div>
+        <button class="btn" type="button" id="tg-refresh">Vérifier le bot</button>
+        <details>
+          <summary>Groupe des alertes</summary>
+          <p>Choisissez le groupe dans Telegram puis vérifiez son nom et son identifiant ici avant confirmation. Ce lien expire après 10 minutes.</p>
+          <button type="button" class="btn" id="tg-group" disabled>Préparer le lien du groupe</button>
+          <a id="tg-choose" hidden target="_blank" rel="noopener noreferrer">Choisir dans Telegram</a>
+          <button type="button" class="btn" id="tg-approve" hidden></button>
+          <p id="tg-destination"></p>
+        </details>
+        <p id="tg-count"></p>
+        <label><input id="tg-restricted" type="checkbox"> Accepter uniquement les inscrits en conversation privée</label>
+        <form id="tg-form">
+          <label>Dossard<input id="tg-bib" required maxlength="4" type="text" inputmode="numeric" pattern="[0-9]{1,4}" placeholder="127"></label>
+          <label>Pilote<input id="tg-name" type="text" required maxlength="80" placeholder="Nom du pilote"></label>
+          <button class="btn btn-accent" id="tg-invite" disabled>Créer une invitation</button>
+        </form>
+        <button id="tg-general" class="btn" type="button" hidden>Afficher le QR général</button>
+        <div id="tg-share" hidden>
+          <strong id="tg-caption"></strong>
+          <div id="qr-code-box"></div>
+          <input id="tg-link" type="text" aria-label="Lien Telegram" readonly>
+          <button type="button" id="tg-copy" class="btn">Copier le lien</button>
+          <p>Scanner, appuyer sur <b>Démarrer</b>, puis choisir <b>Localisation → Partager en direct</b> dans Telegram.</p>
         </div>
+        <output id="tg-error" role="status"></output>
+        <ul id="tg-list"></ul>
       </div>
-
       <div style="display:flex;justify-content:flex-end;">
         <button class="btn" id="btn-pilots-close">Fermer</button>
       </div>
@@ -836,11 +848,12 @@
   <!-- ── Scripts (Consolidated & Cache-Busted) ─────────────────── -->
   <script crossorigin="anonymous" src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script crossorigin="anonymous" src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
-  <script src="js/geo.js?v=4.0.2"></script>
-  <script src="js/gpx.js?v=4.0.2"></script>
-  <script src="js/alerts.js?v=4.0.2"></script>
-  <script src="js/qrcode.min.js?v=4.0.2"></script>
-  <script src="js/telegram-client.js?v=4.0.2"></script>
+  <script src="js/geo.js?v=4.1.0-beta.1"></script>
+  <script src="js/gpx.js?v=4.1.0-beta.1"></script>
+  <script src="js/alerts.js?v=4.1.0-beta.1"></script>
+  <script src="js/qrcode.min.js?v=4.1.0-beta.1"></script>
+  <script src="js/telegram-desk.js?v=4.1.0-beta.1"></script>
+  <script src="js/telegram-client.js?v=4.1.0-beta.1"></script>
   <dialog class="rc-panel" id="pilot-profile" aria-labelledby="profile-title">
     <div class="rc-row"><h2 id="profile-title">Fiche pilote</h2><form method="dialog" style="margin-left:auto"><button>Fermer</button></form></div>
     <div id="profile-telemetry"></div>
@@ -918,21 +931,21 @@
     <p id="li-error" role="alert"></p>
     <button id="li-apply">Copier</button>
   </dialog>
-  <script src="js/checks.js?v=4.0.2"></script>
-  <script src="js/rules.js?v=4.0.2"></script>
+  <script src="js/checks.js?v=4.1.0-beta.1"></script>
+  <script src="js/rules.js?v=4.1.0-beta.1"></script>
   <script src="js/live-import.js"></script>
   <script src="js/events.js"></script>
-  <script src="js/sport-log.js?v=4.0.2"></script>
+  <script src="js/sport-log.js?v=4.1.0-beta.1"></script>
   <script src="js/simulator.js"></script>
-  <script src="js/storage.js?v=4.0.2"></script>
-  <script src="js/scoring.js?v=4.0.2"></script>
-  <script src="js/parser.js?v=4.0.2"></script>
-  <script src="js/mapCanvas.js?v=4.0.2"></script>
-  <script src="js/export.js?v=4.0.2"></script>
-  <script src="js/wizard.js?v=4.0.2"></script>
-  <script src="js/map.js?v=4.0.2"></script>
-  <script src="js/scoring-runner.js?v=4.0.2"></script>
-  <script src="js/rallyranking_bridge.js?v=4.0.2"></script>
+  <script src="js/storage.js?v=4.1.0-beta.1"></script>
+  <script src="js/scoring.js?v=4.1.0-beta.1"></script>
+  <script src="js/parser.js?v=4.1.0-beta.1"></script>
+  <script src="js/mapCanvas.js?v=4.1.0-beta.1"></script>
+  <script src="js/export.js?v=4.1.0-beta.1"></script>
+  <script src="js/wizard.js?v=4.1.0-beta.1"></script>
+  <script src="js/map.js?v=4.1.0-beta.1"></script>
+  <script src="js/scoring-runner.js?v=4.1.0-beta.1"></script>
+  <script src="js/rallyranking_bridge.js?v=4.1.0-beta.1"></script>
   <dialog id="rc-manual" class="rc-panel" aria-labelledby="rc-manual-title">
     <div class="rc-row">
       <h2 id="rc-manual-title">Nouveau signalement</h2>
@@ -1006,9 +1019,9 @@
     </div>
     <div id="rc-cases"></div>
   </dialog>
-  <script src="js/race-control.js?v=4.0.2"></script>
-  <script src="js/app.js?v=4.0.2"></script>
-  <script src="js/offline.js?v=4.0.2"></script>
+  <script src="js/race-control.js?v=4.1.0-beta.1"></script>
+  <script src="js/app.js?v=4.1.0-beta.1"></script>
+  <script src="js/offline.js?v=4.1.0-beta.1"></script>
 
   <!-- Clock update -->
   <script>
