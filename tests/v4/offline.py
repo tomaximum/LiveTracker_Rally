@@ -13,6 +13,9 @@ class Site(BaseHTTPRequestHandler):
     enabled=True
     def log_message(self,*args):
         pass
+    def do_HEAD(self):
+        self.send_response(200 if Site.enabled and self.path=='/rally/manifest.json' else 503)
+        self.end_headers()
     def do_GET(self):
         path=urlparse(self.path).path
         if not Site.enabled or not path.startswith('/rally/'):
@@ -68,6 +71,13 @@ with sync_playwright() as pw:
     find('#sim-start').click()
     page.wait_for_url('**/?rally=*')
     expect(find('#dashboard-container')).to_be_visible()
+    # Le navigateur peut se déclarer connecté alors que le serveur est indisponible.
+    Site.enabled=False
+    page.reload()
+    expect(find('#offline-banner')).to_contain_text('Site inaccessible')
+    expect(find('#offline-banner')).to_be_visible()
+    Site.enabled=True
+    expect(find('#offline-banner')).to_be_hidden(timeout=10000)
     Site.enabled=False
     ctx.set_offline(True)
     expect(find('#offline-banner')).to_be_visible()

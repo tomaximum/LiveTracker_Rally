@@ -9,13 +9,39 @@
         status.textContent=text;
         status.dataset.ready=String(ready);
     }
-    function network() {
-        banner.hidden=navigator.onLine!==false;
-        document.body.classList.toggle('no-network',!banner.hidden);
-        if(banner.hidden) {
+    const disconnected=banner.textContent;
+    let probe=0, retryProbe;
+    function network(retrying=false) {
+        const id=++probe;
+        clearTimeout(retryProbe);
+        const offline=navigator.onLine===false;
+        const wasOffline=document.body.classList.contains('no-network');
+        document.body.classList.toggle('no-network',offline);
+        if(retrying!==true || offline) {
+            banner.textContent=disconnected;
+            banner.hidden=!offline;
+        }
+        if(offline) return;
+        if(wasOffline) {
             for(const map of [window.rrState?.map?.map,typeof state==='object'?state.map:null])
                 map?.eachLayer(layer=>{if(layer instanceof L.TileLayer) layer.redraw();});
         }
+        // Après rechargement depuis le cache, Chromium peut annoncer un réseau
+        // actif sans accès au site. HEAD passe hors du cache GET du service worker.
+        if(!sw?.controller) return;
+        const controller=new AbortController();
+        const timer=setTimeout(()=>controller.abort(),3500);
+        fetch('./manifest.json',{method:'HEAD',cache:'no-store',credentials:'omit',
+            referrerPolicy:'no-referrer',signal:controller.signal})
+            .then(response=>{
+                if(!response.ok && ![405,501].includes(response.status)) throw Error('Site indisponible');
+                if(id===probe) banner.hidden=true;
+            }).catch(()=>{
+                if(id!==probe) return;
+                banner.textContent='Site inaccessible · version en cache · vérifier la connexion et le suivi';
+                banner.hidden=false;
+                retryProbe=setTimeout(()=>network(true),retrying===true?15000:3000);
+            }).finally(()=>clearTimeout(timer));
     }
     function verify(action) {
         const repair=action===true;
