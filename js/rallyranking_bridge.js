@@ -207,25 +207,50 @@ function initRRBridge() {
         list.replaceChildren();
         pilots.forEach(({gpx},i)=>{
             pilot.add(new Option(gpx.name,i));
-            for(const a of gpx.passes || []) {
+            for(const a of [...(gpx.passes || []),...(gpx.suspendedPasses || [])]) {
                 const li=document.createElement('li');
-                li.textContent=gpx.name+' · WP '+a.waypoint+' · '+new Date(a.time).toISOString()+' · '+a.author+' · '+a.reason;
+                li.textContent=(gpx.suspendedPasses?.includes(a)?'Hors trace · suspendu · ':'')+gpx.name+' · WP '+a.waypoint+' · '+new Date(a.time).toISOString()+' · '+a.author+' · '+a.reason;
                 const cancel=document.createElement('button');
                 cancel.type='button';
                 cancel.textContent='Retirer';
-                cancel.onclick=()=>{
-                    if(!confirm('Retirer cet accord du prochain calcul ?')) return;
-                    gpx.passes=gpx.passes.filter(p=>p!==a);
-                    invalidateResults();
-                    renderPasses();
+                cancel.onclick=async()=>{
+                    const author=prompt('Nom du directeur de course')?.trim();
+                    if(!author) return;
+                    const reason=prompt('Motif du retrait de l’accord')?.trim();
+                    if(!reason) return;
+                    cancel.disabled=true;
+                    try {
+                        await window.RallyEvents.withdraw(gpx,a,author,reason);
+                        window.ScoringRunner?.cancel();
+                        clearRanking();
+                        renderPasses();
+                    } catch(error) { alert(error.message); cancel.disabled=false; }
                 };
                 li.append(cancel);
                 list.append(li);
             }
         });
+        const hidden=get('hidden-controls');
+        hidden.replaceChildren();
         roadbook?.waypoints.forEach((w,i)=>{
-            if(!(w.roles || [w.type]).some(r=>['dss','ass','dz','fz','dn','fn','dt','ft'].includes(r))
-                && w.dans_roadbook!==false && !w.hidden) wp.add(new Option((i+1)+' · '+w.name,i+1));
+            if((w.roles || [w.type]).some(r=>['dss','ass','dz','fz','dn','fn','dt','ft'].includes(r))) return;
+            const label=document.createElement('label'), box=document.createElement('input');
+            label.style.display='block';
+            box.type='checkbox';
+            box.checked=!!w.hidden || w.dans_roadbook===false;
+            box.disabled=w.dans_roadbook===false;
+            box.onchange=()=>{
+                if(box.checked && pilots.some(({gpx})=>[...(gpx.passes||[]),...(gpx.suspendedPasses||[])].some(a=>a.waypoint===i+1))) {
+                    box.checked=false;
+                    return alert('Retirez d’abord les accords pour ce point.');
+                }
+                w.hidden=box.checked;
+                invalidateResults();
+                renderPasses();
+            };
+            label.append(box,' '+(i+1)+' · '+w.name);
+            hidden.append(label);
+            if(!box.checked) wp.add(new Option((i+1)+' · '+w.name,i+1));
         });
     }
     get('pass-add').onclick=()=>{
@@ -236,7 +261,7 @@ function initRRBridge() {
         if(!gpx || !waypoint || !author || !reason || !Number.isFinite(time) ||
             time<gpx.trackPoints[0].time || time>gpx.trackPoints.at(-1).time)
             return alert('Vérifiez le pilote, le waypoint, l’heure UTC dans la trace, votre nom et le motif.');
-        if(gpx.passes?.some(p=>p.waypoint===waypoint)) return alert('Accord déjà enregistré pour ce point.');
+        if([...(gpx.passes || []),...(gpx.suspendedPasses || [])].some(p=>p.waypoint===waypoint)) return alert('Accord déjà enregistré pour ce point.');
         (gpx.passes ??= []).push({waypoint,time,author,reason});
         invalidateResults();
         renderPasses();
@@ -371,8 +396,11 @@ function handleRRRoadbook(file) {
             const parsed = GPXParser.parse(xml);
             parsed.name = file.name;
             parsed._xml = xml; // Original conservé pour la sauvegarde locale
-            if(window.rrState.roadbook?._xml!==xml)
-                for(const {gpx} of window.rrState.pilots) delete gpx.passes;
+            if(window.rrState.roadbook?._xml!==xml) {
+                if(window.rrState.pilots.some(p=>p.gpx.passes?.length || p.gpx.suspendedPasses?.length) &&
+                   !confirm('Changer de roadbook effacera les accords de la session. Continuer ?')) return;
+                for(const {gpx} of window.rrState.pilots) { delete gpx.passes; delete gpx.suspendedPasses; }
+            } else parsed.waypoints.forEach((w,i)=>w.hidden=!!window.rrState.roadbook.waypoints[i]?.hidden);
             window.rrState.roadbook = parsed;
             invalidateResults();
             
@@ -474,6 +502,7 @@ async function importPilotBatch(files) {
         else if (replace.has(name)) {
             const index=existing.get(name);
             pilot.gpx.pilotId=pilots[index].gpx.pilotId;
+            window.LiveImport.carryPasses(pilots[index].gpx,pilot.gpx);
             pilots[index]=pilot;
         }
         else skip(pilot.raw,'Trace précédente conservée');
@@ -485,7 +514,7 @@ async function importPilotBatch(files) {
     if (!added && !replace.size) return;
     window.rrState.pilots=pilots;
     invalidateResults();
-    document.getElementById('status-pilots').textContent=pilots.length+' traces · Recalculer le classement';
+    document.getElementById('status-pilots').textContent=pilots.length+' traces · Recalculer le classement'+window.LiveImport.warning(pilots);
 
 }
 
@@ -537,6 +566,7 @@ function calculateRRScoring(recoveryToken=null) {
     const config = {
         ...baseConfig,
         order:document.getElementById('rr-cfg-order').value,
+        hiddenWaypoints:window.rrState.roadbook.waypoints.flatMap((w,i)=>w.hidden?[i+1]:[]),
         mode: window.rrState.mode, 
         maxTimeSeconds: baseConfig.maxTimeSeconds ?? 0
     };

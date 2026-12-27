@@ -237,9 +237,11 @@ class ScoringEngine {
         let neutralLimit = null;
         let zoneEnd=Infinity, neutralEnd=Infinity;
         const rds=(this.config.reglement ?? this.config).survitesse?.type==='temps_gagne';
+        // Le prochain contrôle ne remplace la sortie que si elle manque sur toute la trace.
+        const validated=new Set(hits?.map(hit=>hit.index));
         const endOf=(start,role)=>{
             const index=wpts.findIndex((w,i)=>i>start && (w.roles || [w.type]).includes(role));
-            return index<0?Infinity:index;
+            return index<0 || validated.has(index) ? Infinity : index;
         };
         
         let inNeutral = false;
