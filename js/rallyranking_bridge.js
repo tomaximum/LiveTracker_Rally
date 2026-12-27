@@ -347,6 +347,14 @@ function initRRBridge() {
                 speedGracePeriod: 10,
                 speedCoef: Number(document.getElementById('rr-cfg-coef').value || 1),
                 timeWindow: document.getElementById('rr-cfg-window').value,
+                zones_horaires:{
+                    neutralisation:{tolerance_ms:getVal('rr-cfg-late-grace',60)*1000,
+                        avance_par_s:getVal('rr-cfg-early-coef',5),retard_par_s:getVal('rr-cfg-late-rate',1),
+                        maximum:getVal('rr-cfg-zone-max',undefined)},
+                    transfert:{tolerance_ms:getVal('rr-cfg-dt-grace',60)*1000,
+                        avance_par_s:getVal('rr-cfg-dt-early',5),retard_par_s:getVal('rr-cfg-dt-late',1),
+                        maximum:getVal('rr-cfg-dt-max',undefined)}
+                },
                 earlyNeutralRate: getVal('rr-cfg-early-coef', 5),
                 lateNeutralGrace: getVal('rr-cfg-late-grace', 60),
                 corridorTolerance: getVal('rr-cfg-corridor-dist', 20),
