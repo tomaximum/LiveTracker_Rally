@@ -86,11 +86,13 @@ class ScoringEngine {
         };
     }
 
-    // Règlement provisoire : refuser les instants ambigus sans réordonner la trace.
+    // Une rupture d'horloge entre segments est conservée pour examen.
+    // Dans le même segment, l'ordre reste strictement croissant.
     static validateTracks(tracks) {
         if (!Array.isArray(tracks) || tracks.length < 2) {
             throw new RangeError("Deux positions GPS horodatées au minimum sont nécessaires.");
         }
+        const resets=[];
         let previous = -Infinity;
         for (const [i, pt] of tracks.entries()) {
             const lon = pt && GeoTools._getLon(pt);
@@ -98,11 +100,13 @@ class ScoringEngine {
                 !Number.isFinite(lon) || Math.abs(lon) > 180) {
                 throw new RangeError("Coordonnées GPS invalides au point " + (i + 1));
             }
-            if (!Number.isFinite(pt.time) || pt.time <= previous) {
+            if (!Number.isFinite(pt.time) || (pt.time <= previous && !pt.segmentStart)) {
                 throw new RangeError("Heure absente, invalide ou non croissante au point " + (i + 1));
             }
+            if(pt.time<=previous) resets.push({point:i+1,before:previous,after:pt.time,segment:true,clockReset:true});
             previous = pt.time;
         }
+        return resets;
     }
 
     isGap(a, b) {
@@ -235,7 +239,13 @@ class ScoringEngine {
     }
 
     calculateCompetitor(competitor) {
-        ScoringEngine.validateTracks(competitor.tracks);
+        const resets=ScoringEngine.validateTracks(competitor.tracks);
+        if(resets.length) {
+            // Les plages peuvent se chevaucher. Aucun temps ni score n'est déduit.
+            return {review:resets.map(g=>'Horloge non croissante au point '+g.point+' · vérifier les segments'),
+                gaps:resets,firstGap:resets[0],wpLog:[],stages:[],penaltiesBox:[],score:null,
+                grossTime:null,netTime:null,neutralizedTime:null,totalPenalties:null};
+        }
         let tracks = competitor.tracks;
         let wpts = this.roadbook.waypoints;
 

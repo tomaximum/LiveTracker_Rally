@@ -727,6 +727,7 @@ function renderReview(items) {
             const side=target.value;
             const onGap=side==='before'||side==='after';
             picker.hidden=!onGap || gaps.length<2;
+            const ambiguous=gaps.some(g=>g.clockReset);
             let instant=end,description='Dernier relevé GPS';
             if(onGap) {
                 if(!point.validity.valid) {
@@ -737,18 +738,20 @@ function renderReview(items) {
                 const gap=gaps[point.valueAsNumber-1];
                 instant=gap[side];
                 description=(side==='before'?'Avant':'Après')+' la coupure '+point.value+' / '+gaps.length+
-                    ' · '+((gap.after-gap.before)/1000).toLocaleString('fr-FR')+' s · '+ExportTools.gapCause(gap);
+                    ' · '+(gap.clockReset?'':((gap.after-gap.before)/1000).toLocaleString('fr-FR')+' s · ')+ExportTools.gapCause(gap);
             } else if(side==='wp') {
                 instant=observed.time;
                 description='WP '+observed.number+' · '+observed.name+' · Passage observé';
             }
             button.disabled=false;
+            if(ambiguous) button.textContent='Localiser · '+name;
             const message=description+' · '+ExportTools.pdfStamp(instant)+' UTC';
             summary.textContent=message;
             button.onclick=()=>{
-                window.RaceControl.inspect(name,instant,message,button);
+                if(!ambiguous) window.RaceControl.inspect(name,instant,message,button);
                 const trace=window.rrState.pilots.find(p=>p.gpx.name===name)?.gpx.trackPoints;
-                const pos=side==='wp'?window.rrState.roadbook.waypoints[observed.number-1]:
+                const pos=ambiguous ? (onGap?trace?.[gaps[point.valueAsNumber-1].point-(side==='before'?2:1)]:trace?.at(-1)):
+                    side==='wp'?window.rrState.roadbook.waypoints[observed.number-1]:
                     trace?.find(p=>p.time===instant);
                 if(pos) window.rrState.map?.map.setView([pos.lat,pos.lon ?? pos.lng],15,{animate:false});
             };

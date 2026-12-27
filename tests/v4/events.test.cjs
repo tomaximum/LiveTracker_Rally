@@ -305,3 +305,20 @@ test('Archives : points cachés, accord suspendu et retrait motivé atomique',as
     assert.equal(saved.ranking.roadbook.hiddenWaypoints[0],4);
     assert.match(saved.sportLog.at(-1).reason,/Retrait WP 2.*Erreur de numéro/);
 });
+test('Trace de secours : préserver les deux segments, refuser le classement automatique',async t=>{
+    const a=page(t), archive=a.RallySimulator.generate(a.RallySimulator.demo(),1);
+    const p=archive.ranking.pilots[0];
+    const seg=times=>'<trkseg>'+times.map(s=>'<trkpt lat="48" lon="4"><time>2026-01-01T10:00:'+s+'Z</time></trkpt>').join('')+'</trkseg>';
+    p.xml='<gpx><trk>'+seg(['20','21'])+seg(['10','11'])+'</trk></gpx>';
+    const id=await a.RallyEvents.create('Recul',archive);
+    const b=page(t,a,id);
+    await b.RallyEvents.restore();
+    const tracks=b.rrState.pilots[0].gpx.trackPoints;
+    assert.equal(tracks[2].time-tracks[1].time,-11000);
+    const result=b.run('new ScoringEngine({waypoints:[]},{}).calculateCompetitor({tracks:rrState.pilots[0].gpx.trackPoints})');
+    assert.equal(result.score,null);
+    assert.equal(result.netTime,null);
+    assert.equal(result.firstGap.point,3);
+    assert.match(result.review[0],/point 3/);
+    assert.equal((await b.RallyEvents.archive()).ranking.pilots[0].xml,p.xml);
+});

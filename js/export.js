@@ -69,6 +69,7 @@ class ExportTools {
     }
 
     static gapCause(gap) {
+        if(gap.clockReset) return 'Rupture d’horloge entre segments';
         if(!gap.segment) return 'Seuil de temps dépassé';
         return gap.timeout?'Nouveau segment GPX et seuil dépassé':'Nouveau segment GPX';
     }
@@ -112,13 +113,13 @@ class ExportTools {
             for(const r of review) {
                 for(const [i,gap] of r.gaps.entries())
                     add(r,[i+1,this.gapCause(gap),gap.point-1,gap.point,stamp(gap.before),stamp(gap.after),
-                        (gap.after-gap.before)/1000,engine.config.maxGapSeconds>0?engine.config.maxGapSeconds:null]);
+                        gap.clockReset?null:(gap.after-gap.before)/1000,engine.config.maxGapSeconds>0?engine.config.maxGapSeconds:null]);
             }
         } else if(kind==='review') {
             for(const r of review) {
                 for(const [i,reason] of r.reasons.entries()) {
                     const gap=i===0?r.gap:null;
-                    add(r,[reason,stamp(gap?.before),stamp(gap?.after),gap?(gap.after-gap.before)/1000:null]);
+                    add(r,[reason,stamp(gap?.before),stamp(gap?.after),gap && !gap.clockReset?(gap.after-gap.before)/1000:null]);
                 }
             }
         } else for(const r of results) {

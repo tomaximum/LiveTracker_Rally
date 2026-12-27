@@ -360,3 +360,15 @@ for (const [mode,expected] of [['time',2400],['regularity',400],['precision',241
         assert.equal(r.score,expected);
     });
 }
+test('Worker et calcul direct isolent sans trier un retour d’horloge entre segments',()=>{
+    const tracks=[point(0,20),point(1,21),{...point(2,10),segmentStart:true},point(3,11)];
+    const direct=score(tracks);
+    const self={location:{search:''},postMessage(msg){this.reply=msg;}};
+    vm.runInNewContext(src.join('\n')+'\n'+fs.readFileSync('js/scoring-worker.js','utf8'),{window:{},self,importScripts(){}});
+    self.onmessage({data:{type:'init',roadbook:{waypoints:[]},config:{mode:'scratch'}}});
+    self.onmessage({data:{type:'pilot',index:0,tracks}});
+    assert.equal(JSON.stringify(self.reply.result),JSON.stringify(direct));
+    assert.equal(direct.score,null);
+    assert.equal(direct.firstGap.clockReset,true);
+    assert.throws(()=>score(tracks.map(p=>({...p,segmentStart:false}))),/point 3/);
+});
