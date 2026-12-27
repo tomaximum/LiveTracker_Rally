@@ -100,6 +100,11 @@ window.RaceControl = (() => {
             const result=results.get(gpx.name);
             const points=gpx.trackPoints;
             if (!points?.length) continue;
+            // Une recherche temporelle par dichotomie serait ambiguë après le recul.
+            if(points.some((p,i)=>i && p.segmentStart && p.time<=points[i-1].time)) {
+                box.append(element('p',gpx.name+' · Horloge à vérifier, replay indisponible'));
+                continue;
+            }
             const offset=sync?result?.stages?.[0]?.start:0;
             if (offset==null) continue;
             const item=element('button','');
