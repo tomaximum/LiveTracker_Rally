@@ -35,7 +35,7 @@ class RallyMap {
 
         const osm = L.tileLayer(
             'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
-            { attribution: '© OpenStreetMap contributors', maxZoom: 19 }
+            { className:'rc-streets', attribution: '© OpenStreetMap contributors', maxZoom: 19 }
         );
         const sat = L.tileLayer(
             'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
@@ -93,7 +93,7 @@ class RallyMap {
         }
         if (routeLatLngs.some(segment => segment.length > 1)) {
             L.polyline(routeLatLngs, {
-                color: '#1565C0',
+                color: 'var(--accent)',
                 weight: 5,
                 opacity: 1,
                 lineJoin: 'round',

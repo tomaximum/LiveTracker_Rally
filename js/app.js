@@ -38,7 +38,7 @@ const state = {
     wakeLock: null
 };
 
-const APP_VERSION = '4.0.1';
+const APP_VERSION = '4.0.2';
 
 const OFFLINE_TIMEOUT = 5 * 60 * 1000;
 
@@ -97,7 +97,7 @@ function initMap() {
 
     const osmLayer = L.tileLayer(
         'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
-        { attribution: '© OpenStreetMap', maxZoom: 19 }
+        { className:'rc-streets', attribution: '© OpenStreetMap', maxZoom: 19 }
     );
 
     const satelliteLayer = L.tileLayer(
@@ -557,21 +557,21 @@ function buildPopup(data) {
     const lastUpdate = data.lastUpdate || lastMoved;
     const timeSince = formatTimeSince(lastUpdate);
     
-    const statusInfo = collectionUncertain(data) ? {label:statusLabel(data),dot:'#ffca53'}
-        : status === 'offline'   ? { label: 'Hors Ligne', dot: '#6b7280' }
-        : status === 'immobile'               ? { label: 'Immobile',   dot: '#ef4444' }
-        : status === 'off_route'              ? { label: 'Hors trace', dot: '#f59e0b' }
-        : { label: 'OK', dot: '#10b981' };
+    const statusInfo = collectionUncertain(data) ? {label:statusLabel(data),dot:'var(--warning)'}
+        : status === 'offline'   ? { label: 'Hors Ligne', dot: 'var(--text-muted)' }
+        : status === 'immobile'               ? { label: 'Immobile',   dot: 'var(--red)' }
+        : status === 'off_route'              ? { label: 'Hors trace', dot: 'var(--warning)' }
+        : { label: 'OK', dot: 'var(--green)' };
 
     const accentBar = `border-left:3px solid ${statusInfo.dot};`;
-    const sep = `border-bottom:1px solid rgba(255,255,255,0.06);`;
+    const sep = `border-bottom:1px solid var(--border);`;
 
     return `
-        <div style="min-width:190px; font-family:'Inter',sans-serif; color:#e2e8f0; ${accentBar} border-radius:10px; overflow:hidden;">
-            <div style="display:flex; align-items:center; gap:10px; padding:12px 14px; background:rgba(255,255,255,0.05); ${sep}">
+        <div style="min-width:190px; font-family:'Inter',sans-serif; color:var(--text-primary); ${accentBar} border-radius:10px; overflow:hidden;">
+            <div style="display:flex; align-items:center; gap:10px; padding:12px 14px; background:var(--bg-card); ${sep}">
                 <span style="font-size:22px; line-height:1;">${textForMarkup(avatar || '🏍️')}</span>
                 <div>
-                    <div style="font-size:13px; font-weight:700; color:#f8fafc;">${textForMarkup(name)}</div>
+                    <div style="font-size:13px; font-weight:700; color:var(--text-primary);">${textForMarkup(name)}</div>
                     <div style="display:flex; align-items:center; gap:5px; margin-top:2px;">
                         <span style="width:7px;height:7px;border-radius:50%;background:${statusInfo.dot};display:inline-block;"></span>
                         <span style="font-size:10px; color:${statusInfo.dot}; font-weight:600; text-transform:uppercase; letter-spacing:.06em;">${statusInfo.label}</span>
@@ -580,15 +580,15 @@ function buildPopup(data) {
             </div>
             <div style="padding:10px 14px; display:flex; flex-direction:column; gap:6px;">
                 <div style="display:flex; justify-content:space-between; align-items:center; ${sep} padding-bottom:6px;">
-                    <span style="font-size:11px; color:#94a3b8;">Derni\u00e8re pos.</span>
+                    <span style="font-size:11px; color:var(--text-secondary);">Derni\u00e8re pos.</span>
                     <span style="font-size:12px; font-weight:600;">${timeSince}</span>
                 </div>
                 <div style="display:flex; justify-content:space-between; align-items:center;">
-                    <span style="font-size:11px; color:#94a3b8;">Vitesse</span>
-                    <span style="font-size:14px; font-weight:700; color:#f59e0b;">${collectionUncertain(data) || status==='offline' || !Number.isFinite(displaySpeed) ? '—' : displaySpeed+' km/h'}</span>
+                    <span style="font-size:11px; color:var(--text-secondary);">Vitesse</span>
+                    <span style="font-size:14px; font-weight:700; color:var(--blue);">${collectionUncertain(data) || status==='offline' || !Number.isFinite(displaySpeed) ? '—' : displaySpeed+' km/h'}</span>
                 </div>
             </div>
-            <div style="padding:4px 14px 8px; font-size:9px; color:#475569; font-family:'JetBrains Mono',monospace; text-align:right;">
+            <div style="padding:4px 14px 8px; font-size:9px; color:var(--text-muted); font-family:'JetBrains Mono',monospace; text-align:right;">
                 ${lat.toFixed(5)}, ${lng.toFixed(5)}
             </div>
         </div>
@@ -970,8 +970,8 @@ function updateWakeLockUI(active) {
     
     if (active) {
         btn.classList.add('active');
-        btn.style.background = '#f59e0b';
-        btn.style.color = '#fff';
+        btn.style.background = 'var(--accent)';
+        btn.style.color = 'var(--on-accent)';
         btn.title = "Désactiver le maintien de l'écran";
         showToast("Écran : Maintien activé 📱🔒");
     } else {
@@ -1338,12 +1338,12 @@ function initUI() {
 
             if (!token) {
                 statusEl.textContent = '⚠️ Renseignez d\'abord le Token Telegram.';
-                statusEl.style.color = '#f59e0b';
+                statusEl.style.color = 'var(--warning)';
                 return;
             }
             if (!chatId) {
                 statusEl.textContent = '⚠️ Entrez un ID de chat à tester.';
-                statusEl.style.color = '#f59e0b';
+                statusEl.style.color = 'var(--warning)';
                 return;
             }
 

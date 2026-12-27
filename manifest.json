@@ -4,8 +4,8 @@
   "description": "Suivi GPS en temps réel pour rallye",
   "start_url": "./index.html",
   "display": "standalone",
-  "background_color": "#0f172a",
-  "theme_color": "#3b82f6",
+  "background_color": "#fffbf3",
+  "theme_color": "#fffbf3",
   "icons": [
     {
       "src": "icons/icon-512.png",

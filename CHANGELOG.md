@@ -1,5 +1,9 @@
 # Historique des versions
 
+## 4.0.2 · 27 décembre 2026
+
+Bivouac est le thème par défaut. Nocturne est disponible sur l’accueil et dans les paramètres. Le choix reste local au navigateur et s’applique aussi au fond de carte standard.
+
 ## 4.0.1 · 27 décembre 2026
 
 La carte du replay utilise la hauteur disponible. Les commandes passent sur le côté en paysage sur les écrans courts. Le mode agrandi conserve la lecture et le zoom manuel. Les fonds de carte et les traces sont regroupés dans Calques.

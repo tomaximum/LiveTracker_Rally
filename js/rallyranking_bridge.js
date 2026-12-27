@@ -322,7 +322,7 @@ function handleRRRoadbook(file) {
             invalidateResults();
             
             document.getElementById('status-roadbook').textContent = `✅ ${file.name} (${parsed.waypoints.length} WP)` + (parsed.diagnostics.length ? " — À vérifier : " + parsed.diagnostics.join(" • ") : "");
-            document.getElementById('status-roadbook').style.color = parsed.diagnostics.length ? '#fbbf24' : '#34d399';
+            document.getElementById('status-roadbook').style.color = parsed.diagnostics.length ? 'var(--warning)' : 'var(--green)';
             
             if(window.rrState.map) {
                 window.rrState.map.renderRoadbook(parsed.waypoints, parsed.route || []);
@@ -825,7 +825,7 @@ function renderRRTable() {
     window.rrState.results.forEach((r, i) => {
         const gap=ExportTools.rankingGap(r.score,leader,i===0,window.rrState.engine);
         const tr = document.createElement('tr');
-        tr.style.borderBottom = '1px solid #1a2234';
+        tr.style.borderBottom = '1px solid var(--border)';
         tr.style.cursor = 'pointer';
 
         let color = window.rrState.map ? window.rrState.map.getColor(r.name) : '#3498db';
@@ -842,7 +842,7 @@ function renderRRTable() {
             </td>
             <td>${formatT(r.netTime)}</td>
             <td>${isRegul ? duration(r.timePenalty) : '—'}</td>
-            <td style="padding:12px; color: ${r.totalPenalties > 0 ? '#ef4444' : 'var(--accent)'}">
+            <td style="padding:12px; color: ${r.totalPenalties > 0 ? 'var(--red)' : 'var(--text-secondary)'}">
                 ${isRegul ? Math.round(r.totalPenalties || 0) + 's' : '+' + formatT(r.totalPenalties || 0)}
             </td>
             <td style="padding:12px; font-weight:bold; color:var(--text-bright);">
@@ -915,7 +915,7 @@ function renderRRTable() {
             const input = document.createElement('input');
             input.type = 'text';
             input.value = oldName;
-            input.style = 'background:var(--bg); color:white; border:1px solid var(--border); padding:2px; margin-left:5px;';
+            input.style = 'background:var(--bg); color:var(--text-primary); border:1px solid var(--border); padding:2px; margin-left:5px;';
             nameSpan.replaceWith(input);
             input.focus();
             input.select();
