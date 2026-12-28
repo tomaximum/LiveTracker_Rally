@@ -1,6 +1,8 @@
 # Historique des versions
 
-## 4.2.0-alpha.1 · Branche de consolidation
+## 4.2.0 · 28 décembre 2026
+
+Version non encore validée sur une épreuve réelle. Comparer ses résultats à un classement connu avant tout usage officiel. Exporter les rallyes en cours avant la mise à jour.
 
 **Règles de calcul modifiées.** Un même rallye peut donner un résultat différent de la 4.1. Voir [passer de la 4.1 à la 4.2](docs/SCORING.md#passer-de-la-41-à-la-42).
 

@@ -7,7 +7,7 @@ Suivi de rallye-raid et classement à partir de traces GPX, dans le navigateur e
 | Branche | Rôle |
 | --- | --- |
 | `master` | Production. Chaque envoi publie le site après réussite des tests |
-| `testing` | Préparation de la version suivante, **4.2.0-alpha.1**. Aucune publication |
+| `testing` | Préparation de la version suivante. Aucune publication |
 | `stable` | Archive de l’ancienne V3 |
 
 Le numéro affiché dans l’application indique la version réellement utilisée.
