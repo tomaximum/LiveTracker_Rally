@@ -1,5 +1,9 @@
 # Historique des versions
 
+## 4.2.1 · 28 décembre 2026
+
+**Mes rallyes.** Ouvrir, créer ou restaurer un rallye sans bot Telegram affiche directement son classement. L’accueil revenait par-dessus à chaque fois. Aucune règle de calcul modifiée.
+
 ## 4.2.0 · 28 décembre 2026
 
 Version non encore validée sur une épreuve réelle. Comparer ses résultats à un classement connu avant tout usage officiel. Exporter les rallyes en cours avant la mise à jour.

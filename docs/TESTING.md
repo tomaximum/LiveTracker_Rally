@@ -19,7 +19,7 @@ Sous Linux, ajouter les dépendances système Chromium si nécessaire avec `pyth
 
 ## Interpréter le résultat
 
-La commande complète exécute treize suites avec au plus trois tâches simultanées. Elle renvoie une erreur si une seule suite échoue. Pour isoler une anomalie, relancer la commande concernée.
+La commande complète exécute quatorze suites avec au plus trois tâches simultanées. Elle renvoie une erreur si une seule suite échoue. Pour isoler une anomalie, relancer la commande concernée.
 
 | Commande | Contrôle |
 | --- | --- |
@@ -33,6 +33,7 @@ La commande complète exécute treize suites avec au plus trois tâches simultan
 | `python tests/v4/layers.py` | Indépendance entre affichage et surveillance du parcours |
 | `python tests/v4/reconnect.py` | Réponses Telegram simulées, coupure, incidents et persistance |
 | `python tests/v4/alerts.py` | Arrêt puis perte de signal, confirmation hors trace, incidents, choix du mode d’accès et assistant |
+| `python tests/v4/open.py` | Ouverture, création et rechargement d’un rallye avec ou sans bot |
 | `python tests/v4/telegram.py` | Invitations à usage unique, filtrage, groupe, conflit webhook et rechargement sur deux largeurs |
 | `python tests/v4/pdf.py` | Texte, pagination et limites de page A4 |
 | `python tests/v4/preview.py` | Lancement du serveur de préproduction et simulation sur le paquet public |
@@ -42,7 +43,7 @@ Les tests automatiques ne contactent pas un bot réel. Un test local vert et une
 
 ## Schéma OpenRally
 
-Utiliser une copie identifiée du [schéma officiel cross-country](https://github.com/openrally/openrally/blob/master/cross-country/openrally.xsd) en version 1.0.3. Archiver sa révision avec la recette. Ce contrôle séparé exige le fichier XSD et ne fait pas partie des treize suites.
+Utiliser une copie identifiée du [schéma officiel cross-country](https://github.com/openrally/openrally/blob/master/cross-country/openrally.xsd) en version 1.0.3. Archiver sa révision avec la recette. Ce contrôle séparé exige le fichier XSD et ne fait pas partie des quatorze suites.
 
 ```sh
 python tests/v4/test_xsd.py openrally.xsd

@@ -336,6 +336,8 @@ window.RallyEvents = (() => {
         const url=new URL(location.href);
         if(id===base.id) url.searchParams.delete('rally');
         else url.searchParams.set('rally',id);
+        // L'accueil ne doit pas recouvrir un rallye ouvert depuis cet onglet.
+        try { sessionStorage.setItem('rally-opened',id); } catch {}
         location.assign(url.href);
     }
     let ready;
@@ -357,7 +359,13 @@ window.RallyEvents = (() => {
         get('event-open').textContent=current.name;
         get('wiz-events').onclick=get('event-open').onclick=()=>get('event-dialog').showModal();
         get('event-sim').hidden=!simulation;
-        if(simulation) ready.then(()=>{
+        // Avec un bot configuré, l'assistant laisse déjà la place au suivi.
+        let opened=false;
+        try {
+            opened=!missing && sessionStorage.getItem('rally-opened')===current.id &&
+                !JSON.parse(localStorage.getItem(settingsKey) || '{}').telegramToken?.trim();
+        } catch {}
+        if(simulation || opened) ready.then(()=>{
             window.Wizard.hideOverlayOnly();
             window.Wizard.switchTab('tab-results');
         });
