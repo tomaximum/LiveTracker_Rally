@@ -267,7 +267,10 @@ window.TelegramDesk = (() => {
         el('tg-mode-open').onclick=()=>choose(false);
         el('tg-link').onclick=e=>e.target.select();
         window.addEventListener('storage',e=>{
-            if(e.key===key() && el('modal-pilots-overlay').classList.contains('open')) safeRefresh(true);
+            if(e.key!==key()) return;
+            // Un autre onglet a pu choisir le mode : ne pas laisser un bandeau périmé l'annuler.
+            askMode();
+            if(el('modal-pilots-overlay').classList.contains('open')) safeRefresh(true);
         });
         el('tg-copy').onclick=async()=>{
             const field=el('tg-link');
