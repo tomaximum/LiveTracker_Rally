@@ -117,6 +117,37 @@ with sync_playwright() as pw:
     expect(q('#relay-status')).to_contain_text('rien n’est transmis')
     sent.clear()
     assert page.evaluate("()=>AdminRelay.message('x')") is False and not sent
+    # Adresse réglée sur GitHub : active partout, annoncée, et refusable sur un appareil.
+    ctx=browser.new_context(viewport=dict(width=320,height=820),service_workers='block')
+    ctx.route('**/*',serve)
+    ctx.route('https://script.google.com/**',script)
+    html=(root/'index.html').read_text().replace('name="rally-relay" content=""',f'name="rally-relay" content="{URL}"')
+    ctx.route('https://rally.test/',lambda r:r.fulfill(body=html,content_type='text/html'))
+    page=ctx.new_page()
+    page.set_default_timeout(12000)
+    page.on('pageerror',lambda e:errors.append(str(e)))
+    q=page.locator
+    page.goto('https://rally.test/')
+    expect(q('#relay-notice')).to_be_visible()
+    assert q('#relay-notice').evaluate('e=>e.scrollWidth<=e.clientWidth')
+    if os.getenv('SHOT'): page.screenshot(path=os.environ['SHOT']+'.notice.png')
+    assert page.evaluate("()=>AdminRelay.message('x')") is True and len(sent)==1
+    q('#relay-ok').click()
+    page.reload()
+    expect(q('#relay-notice')).to_be_hidden()
+    assert page.evaluate("()=>AdminRelay.active()") is True
+    page.evaluate("localStorage.removeItem('rally_admin_relay_seen')")
+    page.reload()
+    q('#relay-refuse').click()
+    page.reload()
+    expect(q('#relay-notice')).to_be_hidden()
+    sent.clear()
+    assert page.evaluate("()=>AdminRelay.message('x')") is False and not sent
+    q('#btn-wiz-results').click()
+    page.evaluate('openSettingsModal()')
+    q('#relay-save').click()
+    expect(q('#relay-status')).to_contain_text('message de test envoyé')
+    assert page.evaluate("()=>AdminRelay.active() && !localStorage.getItem('rally_admin_relay')")
     assert not errors,errors
     browser.close()
 print('Relais administrateur : activation, copies, messages, panne et silence OK')

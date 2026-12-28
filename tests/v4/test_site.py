@@ -31,6 +31,18 @@ with tempfile.TemporaryDirectory() as tmp:
         if not path.startswith("https://"):
             assert path in ASSETS,path
     assert {s.split("?")[0] for s in re.findall(r"'((?:js|css)/[^']+)'",(site/"sw.js").read_text())}<=set(ASSETS)
+    # L'adresse du relais n'apparaît que si elle est fournie, et renouvelle le cache.
+    assert (site/"index.html").read_text()==(ROOT/"index.html").read_text()
+    relay="https://script.google.com/macros/s/AKmock/exec"
+    build(src,base/"relay",relay)
+    assert f'<meta name="rally-relay" content="{relay}">' in (base/"relay/index.html").read_text()
+    assert (base/"relay/sw.js").read_text()!=(site/"sw.js").read_text()
+    for i,bad in enumerate(("123:jeton",relay+'"><script>',relay.replace("google","exemple"))):
+        try:
+            build(src,base/f"bad-relay{i}",bad)
+        except ValueError:
+            continue
+        raise AssertionError("Adresse de relais invalide acceptée")
     (src/"index.html").write_text('<script src="js/secrets.js"></script>')
     try:
         build(src,base/"bad")

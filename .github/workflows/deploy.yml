@@ -38,6 +38,9 @@ jobs:
           export JSPDF_FILE="$RUNNER_TEMP/pdf/node_modules/jspdf/dist/jspdf.umd.min.js"
           python tests/v4/verify.py
       - name: Construire uniquement les fichiers publics
+        env:
+          # Publié avec le site de production. Ne jamais y mettre un jeton de bot.
+          RELAY_URL: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' && secrets.RELAY_URL || '' }}
         run: python scripts/build_site.py _site
       - name: Préparer une préproduction isolée, sans modifier Pages
         if: github.ref != 'refs/heads/master' || github.event_name != 'push'

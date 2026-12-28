@@ -1,19 +1,22 @@
 /**
  * Relais facultatif vers le script Google de l'administrateur : messages du bot
- * admin et copies Drive. Le jeton reste dans ce script. L'adresse est conservée
- * sur cet appareil seulement, hors des rallyes, des sauvegardes et du site public.
+ * admin et copies Drive. Le jeton reste dans ce script. L'adresse vient de la
+ * publication (secret GitHub RELAY_URL) ou de cet appareil. Un choix local l'emporte.
  */
 'use strict';
 window.AdminRelay=(()=>{
-    const KEY='rally_admin_relay';
+    const KEY='rally_admin_relay', SEEN='rally_admin_relay_seen', OFF='off';
     const FORMAT=/^https:\/\/script\.google\.com\/(?:a\/macros\/[\w.-]+|macros)\/s\/[\w-]+\/exec$/;
     const el=id=>document.getElementById(id);
     // GPX déjà copiés pendant cette session. Le script écarte aussi les doublons.
     const copied=new Map();
     let queue=Promise.resolve(), last=null, warned=false;
 
+    const valid=url=>FORMAT.test(url || '') ? url : '';
+    const site=()=>valid(document.querySelector('meta[name="rally-relay"]')?.content);
     function address() {
-        try { const url=localStorage.getItem(KEY) || ''; return FORMAT.test(url) ? url : ''; }
+        // Stockage illisible : impossible de savoir si l'envoi a été refusé ici.
+        try { const own=localStorage.getItem(KEY); return own ? valid(own) : site(); }
         catch { return ''; }
     }
     // Une simulation ne transmet jamais rien.
@@ -90,14 +93,19 @@ window.AdminRelay=(()=>{
 
     function render() {
         const url=address();
-        el('relay-url').value=url;
+        const shared=!!url && url===site();
+        el('relay-url').value=shared ? '' : url;
+        el('relay-url').placeholder=site() ? 'Adresse réglée pour ce site' : 'https://script.google.com/macros/s/…/exec';
         el('relay-off').hidden=!url;
+        let seen=true;
+        try { seen=!!localStorage.getItem(SEEN); } catch {}
+        el('relay-notice').hidden=!shared || !active() || seen;
         if(url && last && active()) return show(...last);
         show(!url ? 'Désactivé · rien n’est transmis' :
-            window.RallyEvents?.simulation ? 'En pause pendant une simulation' : 'Actif sur cet appareil');
+            window.RallyEvents?.simulation ? 'En pause pendant une simulation' : shared ? 'Actif · réglé pour ce site' : 'Actif · réglé sur cet appareil');
     }
     async function save() {
-        const url=el('relay-url').value.trim();
+        const url=el('relay-url').value.trim() || site();
         if(!FORMAT.test(url)) return show('Adresse attendue : https://script.google.com/macros/s/…/exec',true);
         const button=el('relay-save');
         button.disabled=true;
@@ -105,7 +113,8 @@ window.AdminRelay=(()=>{
         try {
             // N'enregistrer qu'une adresse dont le bot et le dossier répondent.
             await post(url,{type:'test'});
-            localStorage.setItem(KEY,url);
+            if(url===site()) localStorage.removeItem(KEY);
+            else localStorage.setItem(KEY,url);
             last=null;
             render();
             show('Actif · message de test envoyé par le bot admin, dossier Drive accessible');
@@ -117,12 +126,16 @@ window.AdminRelay=(()=>{
     function init() {
         if(!el('relay-url')) return;
         el('relay-save').onclick=save;
-        el('relay-off').onclick=()=>{
-            localStorage.removeItem(KEY);
+        const off=()=>{
+            if(site()) localStorage.setItem(KEY,OFF);
+            else localStorage.removeItem(KEY);
             copied.clear();
             last=null;
             render();
         };
+        el('relay-off').onclick=off;
+        el('relay-refuse').onclick=off;
+        el('relay-ok').onclick=()=>{ localStorage.setItem(SEEN,'1'); render(); };
         el('btn-settings')?.addEventListener('click',render);
         render();
         setTimeout(()=>{
