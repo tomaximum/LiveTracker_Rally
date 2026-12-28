@@ -10,10 +10,21 @@ const AlertType = {
     BACK_ON_ROUTE: 'back_on_route'
 };
 
+// Arrêt mesuré au dernier relevé, en ms. En dessous d'une minute, l'écart entre
+// deux relevés ne suffit pas à distinguer un arrêt d'un déplacement lent.
+const STOP_BEFORE_LOSS_MS = 60000;
+function stoppedBeforeLoss(p) {
+    const duration = p?.lastUpdate - p?.lastMoved;
+    return duration >= STOP_BEFORE_LOSS_MS ? duration : 0;
+}
+
+const DEFAULT_OFF_ROUTE_COUNT = 3;
+
 class AlertEngine {
     constructor(settings) {
-        this.settings = settings; // { offRouteThresh (m), immobileThresh (min) }
+        this.settings = settings; // { offRouteThresh (m), offRouteCount (relevés), immobileThresh (min) }
         this.activeAlerts = new Map(); // participantId → Set of AlertType
+        this.offRoutePending = new Map(); // participantId → { count, ts, dist } avant confirmation
         this.onAlert = null;   // callback(alert)
         this.onResolve = null; // callback(alert)
     }
@@ -36,11 +47,23 @@ class AlertEngine {
         const active = this.activeAlerts.get(pid);
 
         // ── Off-route check ──────────────────────────────────────────────────
+        // Sans parcours surveillé, un début d'écart n'a plus de sens. null = parcours non évalué ici.
+        if (routePoints && routePoints.length < 2) this.offRoutePending.delete(pid);
         if (routePoints && routePoints.length > 1) {
             const dist = minDistanceToRoute({ lat: participant.lat, lng: participant.lng }, routePoints);
             const thresh = this.settings.offRouteThresh;
 
-            if (dist > thresh && !active.has(AlertType.OFF_ROUTE)) {
+            // Compter les relevés distincts. Un relevé en retard ne change pas la dernière position.
+            const required = this.settings.offRouteCount || DEFAULT_OFF_ROUTE_COUNT;
+            const ts = participant.lastUpdate ?? now;
+            let pending = this.offRoutePending.get(pid);
+            if (dist <= thresh) this.offRoutePending.delete(pid);
+            else if (!pending || ts > pending.ts) {
+                pending = { count: (pending?.count || 0) + 1, ts, dist: Math.round(dist) };
+                this.offRoutePending.set(pid, pending);
+            }
+
+            if (dist > thresh && pending.count >= required && !active.has(AlertType.OFF_ROUTE)) {
                 active.add(AlertType.OFF_ROUTE);
                 const alert = {
                     type: AlertType.OFF_ROUTE,
@@ -114,13 +137,19 @@ class AlertEngine {
 
         if (isOffline && !active.has(AlertType.OFFLINE)) {
             active.add(AlertType.OFFLINE);
+            const stopped = stoppedBeforeLoss(participant);
+            const offRoute = this.offRouteAtLoss(pid);
             const alert = {
                 type: AlertType.OFFLINE,
                 participantId: pid,
                 participantName: name,
-                message: `⚪ ${name} est Hors Ligne (Signal perdu)`,
+                message: (stopped
+                    ? `🔴 ${name} · signal perdu après un arrêt d'au moins ${Math.floor(stopped / 60000)} min`
+                    : `⚪ ${name} est Hors Ligne (Signal perdu)`) +
+                    (offRoute ? ` · dernier relevé à ${offRoute} m de la trace` : ''),
+                stopped: stopped > 0,
                 ts: now,
-                color: '#94a3b8'
+                color: stopped ? '#ef4444' : '#94a3b8'
             };
             this.onAlert && this.onAlert(alert,participant);
             return alert;
@@ -138,6 +167,11 @@ class AlertEngine {
             return alert;
         }
         return null;
+    }
+
+    /** Distance du dernier relevé hors trace, même si l'écart n'était pas encore confirmé. */
+    offRouteAtLoss(pid) {
+        return this.offRoutePending.get(pid)?.dist || 0;
     }
 
     getActiveAlertsForParticipant(pid) {
@@ -161,10 +195,12 @@ class AlertEngine {
 
     clearParticipant(pid) {
         this.activeAlerts.delete(pid);
+        this.offRoutePending.delete(pid);
     }
 
     clearAll() {
         this.activeAlerts.clear();
+        this.offRoutePending.clear();
     }
 }
 

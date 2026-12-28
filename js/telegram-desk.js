@@ -11,7 +11,7 @@ window.TelegramDesk = (() => {
     let username='', request=0, refreshTimer, shown='';
     function load() {
         const data=JSON.parse(localStorage.getItem(key())||'null');
-        if(!data || data.bot!==botId()) return {bot:botId(),rows:[],restricted:!!data?.restricted};
+        if(!data || data.bot!==botId()) return {bot:botId(),rows:[],restricted:!!data?.restricted,chosen:!!data?.chosen};
         return data;
     }
     function write(data) {
@@ -149,6 +149,24 @@ window.TelegramDesk = (() => {
             list.append(item);
         }
     }
+    // Le mode ouvert reste possible, mais seulement après un choix explicite.
+    function askMode() {
+        const box=el('tg-mode');
+        if(!box) return;
+        let data=null;
+        try { data=validBot() && load(); } catch {}
+        box.hidden=!data || data.restricted || data.chosen===true;
+    }
+    function setMode(restricted,token=state.settings.telegramToken) {
+        const bot=String(token||'').split(':')[0];
+        const data=JSON.parse(localStorage.getItem(key())||'null');
+        write({...(data?.bot===bot?data:{bot,rows:[]}),restricted,chosen:true});
+        askMode();
+    }
+    function chooseMode(restricted) {
+        if(restricted && !confirm('Ignorer les prochaines positions des comptes non inscrits, y compris les pilotes déjà visibles ?')) return;
+        setMode(restricted);
+    }
     async function open() {
         close();
         el('modal-pilots-overlay').classList.add('open');
@@ -237,13 +255,16 @@ window.TelegramDesk = (() => {
         };
         el('tg-general').onclick=()=>safe(()=>showLink());
         el('tg-restricted').onchange=e=>safe(()=>{
-            const data=load();
             const next=e.target.checked;
-            e.target.checked=data.restricted;
-            if(next && !confirm('Ignorer les prochaines positions des comptes non inscrits, y compris les pilotes déjà visibles ?')) return;
-            data.restricted=next;
-            write(data);
+            e.target.checked=load().restricted;
+            chooseMode(next);
         });
+        const choose=restricted=>{
+            try { chooseMode(restricted); }
+            catch { showToast('Choix non enregistré. Vérifier le stockage local.','error'); }
+        };
+        el('tg-mode-private').onclick=()=>choose(true);
+        el('tg-mode-open').onclick=()=>choose(false);
         el('tg-link').onclick=e=>e.target.select();
         window.addEventListener('storage',e=>{
             if(e.key===key() && el('modal-pilots-overlay').classList.contains('open')) safeRefresh(true);
@@ -260,5 +281,5 @@ window.TelegramDesk = (() => {
         };
         el('tg-refresh').onclick=open;
     });
-    return {open,close,claim,identify,reserved,load,clear:()=>localStorage.removeItem(key())};
+    return {open,close,claim,identify,reserved,load,askMode,setMode,clear:()=>localStorage.removeItem(key())};
 })();

@@ -235,6 +235,7 @@ window.RaceControl = (() => {
         if(active) return;
         const c={pid:alert.participantId,type,step:0,message:alert.message,signalActive:true,
             log:[{ts:alert.ts,text:'Détection'}]};
+        if(alert.stopped) c.stopped=true;
         if (pilot) {
             c.bib=pilot.bib;
             c.name=pilot.name;
@@ -310,7 +311,8 @@ window.RaceControl = (() => {
         const fragment=document.createDocumentFragment();
         let replacement,shown=0,hiddenUrgent=0;
         const numbered=cases.map((c,index)=>({c,number:cases.length-index}));
-        numbered.sort((a,b)=>a.c.step-b.c.step);
+        // À étape égale, un silence après un arrêt passe devant.
+        numbered.sort((a,b)=>a.c.step-b.c.step || Number(b.c.stopped===true)-Number(a.c.stopped===true));
         for (const {c,number} of numbered) {
             if(c.step===0) hiddenUrgent++;
             if (c.step===3 && !byId('rc-closed').checked) continue;
@@ -324,7 +326,7 @@ window.RaceControl = (() => {
             item.incident=c;
             item.dataset.step=c.step;
             const bib=c.bib || live?.bib;
-            const heading=['INC-'+number,bib?'N° '+bib:'',c.channel || categories[c.type],steps[c.step]].filter(Boolean).join(' · ');
+            const heading=['INC-'+number,bib?'N° '+bib:'',c.channel || (c.stopped===true?'Arrêté puis hors ligne':categories[c.type]),steps[c.step]].filter(Boolean).join(' · ');
             item.append(element('small',heading));
             if(c.type==='manual') {
                 item.append(element('h3',c.name || 'Rallye'),element('p',c.message,'rc-description'));

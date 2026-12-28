@@ -7,7 +7,7 @@
 3. Dans **Suivi en direct**, suivre le guide, saisir le jeton, tester la connexion puis terminer. Si le bot existe déjà, utiliser **Paramètres**. Les invitations et le QR code sont disponibles dans la gestion des pilotes.
 4. Préparer les [invitations Telegram](USER_GUIDE.md) et choisir le mode d’admission. Faire ouvrir la conversation avec le bot à chaque pilote. Demander un partage de position en direct et contrôler deux mises à jour successives, puis une nouvelle remontée après verrouillage du téléphone. Vérifier le dossard et l’identité. Une position envoyée une seule fois ne suffit pas.
 5. Pour les notifications du PC, renseigner séparément la destination des alertes et faire un essai convenu avec les destinataires. Cette destination ne limite pas la collecte à un groupe.
-6. Importer le parcours dans **Suivi direct**. Dans **Parcours et calques**, distinguer la visibilité de la carte et la surveillance des écarts. Tester l’effet du seuil en mètres, du délai d’immobilité et de la perte de signal. Ces réglages ne fixent pas les pénalités sportives.
+6. Importer le parcours dans **Suivi direct**. Dans **Parcours et calques**, distinguer la visibilité de la carte et la surveillance des écarts. Tester l’effet du seuil en mètres, du nombre de relevés de confirmation, du délai d’immobilité et de la perte de signal. Ces réglages ne fixent pas les pénalités sportives.
 
 ## Pendant l’épreuve
 
@@ -17,6 +17,8 @@ Surveiller simultanément l’état de la collecte et l’âge du dernier relev�
 | --- | --- |
 | Plusieurs pilotes deviennent incertains ensemble | Vérifier le réseau du PC et le statut Telegram avant toute conclusion individuelle |
 | Un pilote reste hors ligne | Relever l’heure et la dernière position connues, puis appliquer le protocole de contact prévu |
+| « Arrêté … min puis signal perdu » | Traiter en premier. Le pilote était arrêté depuis au moins une minute à son dernier relevé. Une arrivée, un ravitaillement ou un partage coupé donnent le même signal. Rapprocher de la position et contacter le pilote |
+| Hors ligne avec mention « hors trace » | Le dernier relevé reçu était hors du parcours surveillé, même si l’écart n’était pas encore confirmé |
 | Immobilité ou hors trace | Contrôler l’ancienneté, le parcours surveillé et les relevés voisins |
 | Réception différée | Attendre la fin du rattrapage et contrôler l’ordre des observations |
 | Signalement radio ou téléphonique | Ouvrir Incidents, choisir + Signaler et consigner source, opérateur, lieu et faits |

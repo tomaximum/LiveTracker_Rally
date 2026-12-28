@@ -4,6 +4,8 @@
 
 Simulations jusqu’à 200 pilotes, affichage allégé du replay, contrôle des dates avant restauration et prise en compte des écritures GPS en cours dans les exports. Rattrapage accéléré des lots Telegram complets. Voir les [mesures et limites](docs/V42.md).
 
+Alertes pilotes : une perte de signal après un arrêt d’au moins une minute est distinguée et placée en tête de liste. L’alerte hors trace attend trois relevés consécutifs par défaut, réglables de 1 à 10. Un écart non confirmé est indiqué si le signal est perdu. Le mode d’accès des pilotes demande un choix explicite. Retrait de la mention SOS, sans fonction associée.
+
 ## 4.1.0 · 27 décembre 2026
 
 Invitations Telegram individuelles par dossard, diagnostic du bot, mode privé sur inscription et confirmation du groupe d’alertes. Le lien général reste disponible en mode ouvert. Pas de modification des règles de classement.

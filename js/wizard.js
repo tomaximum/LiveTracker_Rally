@@ -218,6 +218,18 @@ window.Wizard = {
             this.goToStep(2);
             return;
         }
+        const mode = document.querySelector('input[name="wiz-mode"]:checked');
+        const error = document.getElementById('wiz-mode-error');
+        if (!mode) {
+            error.textContent = 'Choisissez qui peut apparaître dans le suivi.';
+            return;
+        }
+        try {
+            window.TelegramDesk.setMode(mode.value === 'private', token);
+        } catch {
+            error.textContent = 'Choix non enregistré. Vérifier le stockage local.';
+            return;
+        }
         this.hide();
         // Force refresh to apply settings if needed, or just let app.js handle it
         location.reload(); 

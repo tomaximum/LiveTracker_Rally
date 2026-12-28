@@ -280,6 +280,11 @@
           <span id="feed-status" role="status">Suivi non connecté</span>
           <button type="button" id="feed-retry" hidden>Réessayer</button>
         </div>
+        <div id="tg-mode" role="status" hidden>
+          <span>Toute personne qui envoie sa position au bot apparaît dans le suivi.</span>
+          <button type="button" id="tg-mode-private">Inscrits seulement</button>
+          <button type="button" id="tg-mode-open">Laisser ouvert</button>
+        </div>
         <div id="leaflet-map"></div>
 
         <!-- Map layer controls -->
@@ -492,6 +497,17 @@
         </div>
 
         <div class="form-group">
+          <label for="s-offroute-count">Confirmation de l'écart</label>
+          <div class="range-row">
+            <input type="range" id="s-offroute-count" min="1" max="10" step="1" value="3" />
+            <span class="range-val" id="s-offroute-count-val">3 relevés</span>
+          </div>
+          <div style="font-size:11px;color:var(--text-muted);margin-top:4px">
+            Relevés consécutifs hors trace avant l'alerte. Si le signal est perdu avant, l'écart est indiqué dans l'alerte de perte de signal.
+          </div>
+        </div>
+
+        <div class="form-group">
           <label>Immobilité prolongée</label>
           <div class="range-row">
             <input type="range" id="s-immobile" min="1" max="60" step="1" value="5" />
@@ -562,7 +578,7 @@
           </div>
           <div id="alert-chat-test-status" style="font-size:11px;margin-top:5px;display:none;"></div>
           <div style="font-size:11px;color:var(--text-muted);margin-top:4px">
-            Si renseigné, recevez les SOS et alertes d'immobilité via votre Bot Tracking.
+            Si renseigné, ce chat reçoit les alertes automatiques (immobilité, écart de trace, perte de signal). L'application n'a pas de bouton SOS : prévoyez un moyen d'appel indépendant.
           </div>
         </div>
 
@@ -702,6 +718,12 @@
             Votre assistant est configuré. Les pilotes peuvent maintenant s'y connecter.<br><br>
             Dans l'application (Menu Paramètres ⚙️ > Gestion des Pilotes 👥), un <strong>QR Code</strong> est disponible pour que vos pilotes rejoignent votre bot.
           </p>
+          <fieldset id="wiz-mode">
+            <legend>Qui peut apparaître dans le suivi ?</legend>
+            <label><input type="radio" name="wiz-mode" value="private"> <span><strong>Inscrits seulement</strong> · une invitation par pilote. Conseillé pour une épreuve.</span></label>
+            <label><input type="radio" name="wiz-mode" value="open"> <span><strong>Ouvert</strong> · toute personne qui envoie sa position au bot.</span></label>
+          </fieldset>
+          <p id="wiz-mode-error" role="alert"></p>
         </div>
       </div>
 

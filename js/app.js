@@ -15,6 +15,7 @@ const state = {
     alertLog: [],           // [{...alert}]
     settings: {
         offRouteThresh: 200,
+        offRouteCount: 3, // Relevés consécutifs avant l'alerte hors trace
         immobileThresh: 5,
         offlineThresh: 2, // Default 2 min
         movementThresh: 20, // Default 20m filter
@@ -430,9 +431,26 @@ function visibleStatus(data) {
     return data.status==='ok' && collectionUncertain(data) ? 'unverified' : data.status;
 }
 
+// Silence après un arrêt : à traiter avant un silence en mouvement.
+function lostAfterStop(data) {
+    return data.status==='offline' ? stoppedBeforeLoss(data) : 0;
+}
+
+function lossLabel(data) {
+    const stopped=lostAfterStop(data);
+    return (stopped?'Arrêté '+Math.floor(stopped/60000)+' min puis signal perdu':pilotStatus.offline)+
+        (state.alertEngine?.offRouteAtLoss(data.id)?' · hors trace':'');
+}
+
+function alertRank(data) {
+    if(lostAfterStop(data)) return 0;
+    const status=visibleStatus(data);
+    return status==='immobile'?1:status==='ok'?3:2;
+}
+
 function statusLabel(data) {
     const status=visibleStatus(data);
-    return pilotStatus[status]+(status!=='unverified' && collectionUncertain(data)?' · Dernier état connu':'');
+    return (status==='offline'?lossLabel(data):pilotStatus[status])+(status!=='unverified' && collectionUncertain(data)?' · Dernier état connu':'');
 }
 
 function updateParticipant(data, restore = false) {
@@ -550,6 +568,7 @@ function updateMarkerStyle(participant, status) {
     // Remove all status classes then add the current one
     dot.classList.remove('status-ok', 'status-immobile', 'status-off_route', 'status-offline', 'status-unverified');
     dot.classList.add(`status-${visibleStatus(data) || status || 'ok'}`);
+    dot.classList.toggle('lost-after-stop',lostAfterStop(data)>0);
 }
 
 function textForMarkup(value) {
@@ -565,7 +584,7 @@ function buildPopup(data) {
     const timeSince = formatTimeSince(lastUpdate);
     
     const statusInfo = collectionUncertain(data) ? {label:statusLabel(data),dot:'var(--warning)'}
-        : status === 'offline'   ? { label: 'Hors Ligne', dot: 'var(--text-muted)' }
+        : status === 'offline'   ? { label: lossLabel(data), dot: lostAfterStop(data) ? 'var(--red)' : 'var(--text-muted)' }
         : status === 'immobile'               ? { label: 'Immobile',   dot: 'var(--red)' }
         : status === 'off_route'              ? { label: 'Hors trace', dot: 'var(--warning)' }
         : { label: 'OK', dot: 'var(--green)' };
@@ -625,7 +644,7 @@ function checkPilotHealth() {
         
         if (state.alertEngine && !collectionUncertain(p.data)) {
             const statusChanged = state.alertEngine.setOffline(id, p.data.name, isOffline, p.data);
-            if (!isOffline) state.alertEngine.check(p.data, []);
+            if (!isOffline) state.alertEngine.check(p.data, null);
             if (statusChanged || p.data.status !== state.alertEngine.getWorstStatus(id)) {
                 p.data.status = state.alertEngine.getWorstStatus(id);
                 hasChanges = true;
@@ -719,7 +738,7 @@ function renderParticipantList() {
         if(order==='name') return a.name.localeCompare(b.name,'fr');
         if(order==='age') return a.lastUpdate-b.lastUpdate;
         if(order==='bib') return Number(a.bib||Infinity)-Number(b.bib||Infinity);
-        return Number(visibleStatus(a)==='ok')-Number(visibleStatus(b)==='ok');
+        return alertRank(a)-alertRank(b);
     });
     container.replaceChildren();
     if(!visible.length) container.textContent=state.participants.size?'Aucun pilote pour ce filtre.':'En attente de pilotes.';
@@ -727,6 +746,7 @@ function renderParticipantList() {
         const row=document.createElement('div');
         row.className='participant-card'+(state.focusedId===d.id?' focused':'');
         row.dataset.status=visibleStatus(d);
+        row.classList.toggle('lost-after-stop',lostAfterStop(d)>0);
         row.innerHTML='<button class="pilot-summary"><b class="pilot-bib"></b><span class="p-info"><span class="p-name"></span><span class="p-meta"></span></span><span class="p-speed"></span></button><button class="pilot-more">•••</button>';
         row.querySelector('.pilot-bib').textContent=d.bib||'—';
         row.querySelector('.p-name').textContent=d.name;
@@ -884,13 +904,14 @@ function updateStats() {
 function initAlertEngine() {
     state.alertEngine = new AlertEngine({
         offRouteThresh: state.settings.offRouteThresh,
+        offRouteCount: state.settings.offRouteCount,
         immobileThresh: state.settings.immobileThresh
     });
 
     state.alertEngine.onAlert = (alert,participant) => {
         const incident=window.RaceControl?.record(alert,false,participant);
         addAlertToLog(alert);
-        showToast(alert.message, alert.type === AlertType.IMMOBILE ? 'error' : 'warn');
+        showToast(alert.message, alert.type === AlertType.IMMOBILE || alert.stopped ? 'error' : 'warn');
         if (state.settings.soundAlert) playAlertSound();
         if (state.settings.browserNotif) sendBrowserNotif(alert.message);
         
@@ -932,7 +953,7 @@ function renderAlertList() {
     list.replaceChildren();
     for (const alert of state.alertLog.slice(0,15)) {
         const item=document.createElement('div');
-        item.className='alert-item type-'+alert.type;
+        item.className='alert-item type-'+alert.type+(alert.stopped?' lost-after-stop':'');
         const stamp=document.createElement('div');
         stamp.className='alert-ts';
         stamp.textContent=new Date(alert.ts).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
@@ -1084,6 +1105,15 @@ function applySettings() {
         orSlider.oninput = () => { if (val) val.textContent = orSlider.value + ' m'; };
     }
     
+    const orCount = document.getElementById('s-offroute-count');
+    if (orCount) {
+        orCount.value = state.settings.offRouteCount || 3;
+        const val = document.getElementById('s-offroute-count-val');
+        const show = () => { if (val) val.textContent = orCount.value + (orCount.value === '1' ? ' relevé' : ' relevés'); };
+        show();
+        orCount.oninput = show;
+    }
+
     if (immSlider) {
         immSlider.value = state.settings.immobileThresh || 5;
         const val = document.getElementById('s-immobile-val');
@@ -1129,6 +1159,7 @@ function applySettings() {
 
     const sAlertChat = document.getElementById('s-alert-chat-id');
     if (sAlertChat) sAlertChat.value = state.settings.alertChatId || '';
+    window.TelegramDesk?.askMode();
 
 
 }
@@ -1137,6 +1168,8 @@ function collectSettings() {
     const token = document.getElementById('s-token').value.trim();
     const orSlider = document.getElementById('s-offroute');
     if (orSlider) state.settings.offRouteThresh = parseInt(orSlider.value);
+    const orCount = document.getElementById('s-offroute-count');
+    if (orCount) state.settings.offRouteCount = parseInt(orCount.value);
 
     const immSlider = document.getElementById('s-immobile');
     if (immSlider) state.settings.immobileThresh = parseInt(immSlider.value);
@@ -1185,6 +1218,7 @@ function collectSettings() {
     if (state.alertEngine) {
         state.alertEngine.updateSettings({
             offRouteThresh: state.settings.offRouteThresh,
+            offRouteCount: state.settings.offRouteCount,
             immobileThresh: state.settings.immobileThresh
         });
     }
@@ -1194,6 +1228,7 @@ function collectSettings() {
         Notification.requestPermission();
     }
     saveSettings();
+    window.TelegramDesk?.askMode();
     showToast('Paramètres enregistrés', 'success');
     closeSettingsModal();
 }
@@ -1671,7 +1706,7 @@ async function clearDatabase() {
 
 /**
  * v3.1.9: sendSafetyAlert (Safety Bot A)
- * Uses the user's Tracking Bot (Bot A) to send SOS/Immobile alerts
+ * Transmet par le bot de course les alertes automatiques. Aucun SOS pilote n'existe.
  * Only if the "ID Chat Alertes Tracking" is configured in settings.
  */
 async function sendSafetyAlert(message) {

@@ -534,3 +534,14 @@
 #tg-desk details > * {margin:5px 0}
 #tg-desk a {display:block;color:var(--blue)}
 #tg-approve {white-space:normal;max-width:100%;overflow-wrap:anywhere}
+
+.participant-card.lost-after-stop{--signal:var(--red)}
+.participant-card.lost-after-stop .p-meta{color:var(--red)}
+#leaflet-map .p-marker-dot.lost-after-stop{background:#962e32;border-style:dashed}
+.alert-item.lost-after-stop{border-left-color:var(--red)}
+#tg-mode{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 12px;flex:none;background:var(--bg-card);border-bottom:1px solid var(--warning);color:var(--text-primary);font-size:12px}
+#tg-mode[hidden]{display:none}
+#tg-mode button{padding:6px 10px;border:1px solid var(--border-bright);border-radius:6px;background:transparent;color:var(--text-primary);cursor:pointer}
+#wiz-mode{border:1px solid var(--border-bright);border-radius:6px;padding:10px;font-size:13px}
+#wiz-mode label{display:flex;gap:8px;align-items:flex-start;padding:6px 0;cursor:pointer}
+#wiz-mode-error{color:var(--red);font-size:13px}
