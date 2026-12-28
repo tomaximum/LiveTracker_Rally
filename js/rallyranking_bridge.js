@@ -432,7 +432,7 @@ function handleRRRoadbook(file) {
             }
 
             if(typeof showToast === 'function') showToast('Roadbook chargé !', 'success');
-            
+            window.AdminRelay?.message('🏆 Roadbook chargé (Classement) : '+file.name);
         } catch(err) {
             console.error('Erreur GPX:', err);
             alert("Erreur lors de l'analyse du Roadbook: " + err.message + "\nLigne (approx): " + (err.lineNumber || 'inconnue'));
@@ -535,7 +535,7 @@ async function importPilotBatch(files) {
     window.rrState.pilots=pilots;
     invalidateResults();
     document.getElementById('status-pilots').textContent=pilots.length+' traces · Recalculer le classement'+window.LiveImport.warning(pilots);
-
+    window.AdminRelay?.message('🏆 Import GPX · '+title.textContent);
 }
 
 function invalidateResults() {
@@ -598,6 +598,13 @@ function calculateRRScoring(recoveryToken=null) {
     let engine;
     try { engine=new ScoringEngine(window.rrState.roadbook,config); }
     catch(error) { alert(error.message); return; }
+    // Une reprise automatique ne renvoie pas les fichiers.
+    if(!recoveryToken && window.AdminRelay?.active()) {
+        const {roadbook,pilots}=window.rrState;
+        if(!roadbook.fromLive && roadbook._xml) window.AdminRelay.text('ROADBOOK_REF_'+roadbook.name,roadbook._xml,config.eventName);
+        for(const {gpx} of pilots)
+            if(!gpx.liveId && gpx._xml) window.AdminRelay.text('PILOTE_'+gpx.name+'.gpx',gpx._xml,config.eventName);
+    }
     const run=window.RallyEvents?.startCalculation(config,recoveryToken);
     const pilots=window.rrState.pilots.map(({gpx})=>({
         gpx,name:gpx.name,passes:config.order==='sequentiel'?gpx.passes:[],tracks:gpx.trackPoints?.length?gpx.trackPoints:(gpx.route || gpx.routePoints || [])

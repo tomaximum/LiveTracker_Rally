@@ -1,5 +1,11 @@
 # Historique des versions
 
+## 4.3.0 · 28 décembre 2026
+
+**Bot admin et Google Drive.** Retour des messages d’activité et des copies de fichiers retirés en V4. Le jeton reste dans un script Google privé et n’est plus publié avec le site. À activer sur chaque appareil dans Paramètres. Voir le [guide](docs/ADMIN_BOT.md). Les simulations ne transmettent rien.
+
+**Deux onglets.** Le choix « Inscrits seulement » ou « Laisser ouvert » retire aussi le bandeau dans les autres onglets du même rallye. Un bandeau périmé pouvait annuler ce choix.
+
 ## 4.2.1 · 28 décembre 2026
 
 **Mes rallyes.** Ouvrir, créer ou restaurer un rallye sans bot Telegram affiche directement son classement. L’accueil revenait par-dessus à chaque fois. Aucune règle de calcul modifiée.

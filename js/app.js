@@ -39,7 +39,7 @@ const state = {
     wakeLock: null
 };
 
-const APP_VERSION = '4.2.1';
+const APP_VERSION = '4.3.0';
 
 const OFFLINE_TIMEOUT = 5 * 60 * 1000;
 
@@ -266,7 +266,9 @@ function loadGPX(xmlText, name, id, fromSave = false, color = '#3b82f6', visible
  */
 function uploadGPX(name, content) {
     const id = 't_' + crypto.randomUUID();
-    loadGPX(content, name, id);
+    if(!loadGPX(content, name, id)) return;
+    window.AdminRelay?.text('ROADBOOK_LIVE_'+name,content);
+    window.AdminRelay?.message('📦 Roadbook chargé (Live) : '+name);
 }
 
 const unsavedRoutes=new Set();

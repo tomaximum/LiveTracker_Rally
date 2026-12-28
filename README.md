@@ -46,7 +46,7 @@ Une simulation possède son propre stockage et sa collecte Telegram est arrêté
 | --- | --- |
 | Utiliser | [Guide utilisateur](docs/USER_GUIDE.md) · [PC course](docs/RACE_CONTROL.md) · [Dépannage](docs/TROUBLESHOOTING.md) |
 | Comprendre un résultat | [Règles de calcul](docs/SCORING.md) |
-| Protéger les données | [Sécurité](SECURITY.md) · [Contrôle des accès, proposition](docs/ACCESS.md) |
+| Protéger les données | [Sécurité](SECURITY.md) · [Bot admin et copies Drive](docs/ADMIN_BOT.md) · [Contrôle des accès, proposition](docs/ACCESS.md) |
 | Développer | [Contribuer](CONTRIBUTING.md) · [Architecture](docs/ARCHITECTURE.md) · [Données](docs/DATA_MODEL.md) · [Tests](docs/TESTING.md) · [Publication](docs/DEPLOYMENT.md) |
 | Suivre le projet | [Versions](CHANGELOG.md) · [Feuille de route](docs/ROADMAP.md) · [Mesures 4.2](docs/V42.md) · [Dossier mobile](mobile/README.md) · [Historique V4](docs/V4.md) |
 

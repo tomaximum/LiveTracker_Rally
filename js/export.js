@@ -165,7 +165,7 @@ class ExportTools {
         link.click();
         document.body.removeChild(link);
         setTimeout(()=>URL.revokeObjectURL(url),3000);
-
+        window.AdminRelay?.text(filename,sc,engine.config.eventName);
     }
 
     // Toutes les dimensions sont en mm. Les lignes sont mesurées avant le saut de page.
@@ -343,7 +343,7 @@ class ExportTools {
         layout.finish();
 
         doc.save(`Classement_${eventName.replace(/\s+/g, '_')}.pdf`);
-
+        window.AdminRelay?.pdf(`Classement_${eventName.replace(/\s+/g, '_')}.pdf`,doc,engine.config.eventName || eventInfo.name);
     }
 
 
@@ -375,7 +375,7 @@ class ExportTools {
         ExportTools._renderFicheContent(doc, competitorResult, engine, roadbook, canvas, eventInfo, leader);
 
         doc.save(`Fiche_${competitorResult.name.replace(/\s+/g, '_')}.pdf`);
-
+        window.AdminRelay?.pdf(`Fiche_${competitorResult.name.replace(/\s+/g, '_')}.pdf`,doc,engine.config.eventName || eventInfo.name);
     }
 
     /**
@@ -396,7 +396,7 @@ class ExportTools {
 
         const eventName = eventInfo.name ? eventInfo.name.replace(/\s+/g, '_') : 'Rallye';
         doc.save(`Toutes_Les_Fiches_${eventName}.pdf`);
-		
+        window.AdminRelay?.pdf(`Toutes_Les_Fiches_${eventName}.pdf`,doc,engine.config.eventName || eventInfo.name);
     }
 
     /**
@@ -464,6 +464,7 @@ class ExportTools {
         link.click();
         document.body.removeChild(link);
         URL.revokeObjectURL(url);
+        window.AdminRelay?.text(link.download,gpx);
 
         return gpx;
     }

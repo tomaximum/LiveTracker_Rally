@@ -9,7 +9,7 @@ ASSETS = (
     "index.html", "LICENSE", "sw.js", "manifest.json", "favicon.png", "icons/icon-512.png",
     "css/style.css", "css/race-control.css",
     *("js/"+module+".js" for module in (
-        "alerts", "app", "checks", "events", "export", "geo", "gpx", "live-import", "map",
+        "admin-relay", "alerts", "app", "checks", "events", "export", "geo", "gpx", "live-import", "map",
         "mapCanvas", "offline", "parser", "qrcode.min", "race-control", "rallyranking_bridge",
         "rules", "scoring", "scoring-runner", "scoring-worker", "simulator", "sport-log",
         "storage", "telegram-desk", "telegram-client", "wizard"
