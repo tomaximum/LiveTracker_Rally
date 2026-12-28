@@ -198,20 +198,63 @@ class ScoringEngine {
     }
 
 
+    // Le dernier franchissement est-il déjà dans le cercle de w ? Si oui, donner
+    // l'entrée réelle, qui a pu précéder le contrôle précédent.
+    enteredBefore(tracks, w, segment, fraction) {
+        const a=tracks[segment-1], b=tracks[segment];
+        const lon=GeoTools._getLon(a);
+        const here={lat:a.lat+fraction*(b.lat-a.lat),lon:lon+fraction*(GeoTools._getLon(b)-lon)};
+        const inside=p=>GeoTools.entryFraction(w,p,p)===0;
+        if (!inside(here)) return null;
+        let k=segment;
+        while (k>1 && inside(tracks[k-1]) && !this.isGap(tracks[k-2],tracks[k-1])) k--;
+        const f=GeoTools.entryFraction(w,tracks[k-1],tracks[k]);
+        return f===null ? null : {segment:k,fraction:f};
+    }
+
     *passages(tracks, waypoints, blocks=this.blocks(tracks)) {
         const size=64;
-        let segment=1, fraction=0, departure=null;
+        let segment=1, fraction=0, departure=null, started=false;
+        const opened={};
+        const openers={ass:'dss',fz:'dz',fn:'dn',ft:'dt'};
         controls: for (let j=0; j<waypoints.length; j++) {
             const w=waypoints[j], lon=GeoTools._getLon(w);
             const roles=w.roles || [w.type];
+            // Départ et arrivée voisins : quitter les deux cercles avant de valider l'arrivée.
             const sharedFinish=departure && roles.includes('ass') &&
-                departure.lat===w.lat && GeoTools._getLon(departure)===lon;
+                GeoTools.distance(w.lat,lon,departure.lat,GeoTools._getLon(departure))<w.clear+departure.clear;
             let firstSegment=segment;
             if (sharedFinish) {
                 let exit=departure.segment;
-                const outer={...w,clear:Math.max(w.clear,departure.clear)};
-                while (exit<tracks.length && GeoTools.entryFraction(outer,tracks[exit],tracks[exit])===0) exit++;
+                const near=p=>[w,departure].some(c=>GeoTools.entryFraction(c,p,p)===0);
+                while (exit<tracks.length && near(tracks[exit])) exit++;
                 firstSegment=Math.max(firstSegment,exit+1);
+            }
+            const validate=(at,f)=>{
+                if (roles.includes('ass')) departure=null;
+                if (roles.includes('dss')) departure={...w,segment:at};
+                for (const role of roles) opened[role]={segment:at,fraction:f};
+                segment=at;
+                fraction=f;
+                started=true;
+                const a=tracks[at-1];
+                return {index:j,segment:at,time:Math.round(a.time+f*(tracks[at].time-a.time))};
+            };
+            // Cercles qui se chevauchent : le contrôle attendu peut être déjà atteint.
+            // Une fin doit avoir été atteinte après le début qu'elle ferme.
+            const ends=roles.filter(role=>openers[role]);
+            const starts=roles.some(role=>['dss','dz','dn','dt'].includes(role));
+            const entry=started && (ends.length || starts) ? this.enteredBefore(tracks,w,segment,fraction) : null;
+            const reached=entry && (!sharedFinish || entry.segment>=firstSegment) && ends.every(role=>{
+                const start=opened[openers[role]];
+                return !start || entry.segment>start.segment ||
+                    (entry.segment===start.segment && entry.fraction>start.fraction);
+            });
+            // Un départ seul attend d'abord un vrai retour après la liaison.
+            const waitReturn=roles.includes('dss') && !ends.length;
+            if (reached && !waitReturn) {
+                yield validate(segment,fraction);
+                continue;
             }
             // Enveloppe légèrement plus large que le cercle de entryFraction.
             const latRadius=w.clear/111000;
@@ -227,14 +270,11 @@ class ScoringEngine {
                     if (f===null || (i===segment && f<fraction)) continue;
                     // Une position encore dans le cercle ne constitue pas une nouvelle entrée.
                     if (f===0 && i>1 && !this.isGap(tracks[i-2],a)) continue;
-                    if (roles.includes('ass')) departure=null;
-                    if (roles.includes('dss')) departure={...w,segment:i};
-                    segment=i;
-                    fraction=f;
-                    yield {index:j,segment,time:Math.round(a.time+f*(point.time-a.time))};
+                    yield validate(i,f);
                     continue controls;
                 }
             }
+            if (reached) yield validate(segment,fraction);
         }
     }
 

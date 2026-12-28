@@ -90,6 +90,18 @@ class GPXParser {
                   warn(wp.name + " : contrôle ignoré, rayons absents",wp);
               if (wp.defaultClear) warn(wp.name + " : rayon de validation par défaut (90 m)",wp);
           }
+          // Une zone dont les deux cercles se touchent n'a pas de durée mesurable.
+          for (const [start,end] of [['dz','fz'],['dn','fn'],['dt','ft']]) {
+              let open=null;
+              for (const wp of waypoints) {
+                  if (open && wp.roles.includes(end)) {
+                      if (GeoTools.distance(open.lat,open.lon,wp.lat,wp.lon)<open.clear+wp.clear)
+                          warn(wp.name+' : cercle '+end+' en contact avec celui du '+start+' ('+open.name+'), rayons à vérifier',wp);
+                      open=null;
+                  }
+                  if (wp.roles.includes(start)) open=wp;
+              }
+          }
           if (!routePoints.some((pt,i)=>i && !pt.segmentStart))
               warn("Tracé insuffisant : contrôle du corridor indisponible.");
           if (!waypoints.some(w=>w.roles.includes('dss'))) warn("Aucune spéciale DSS/ASS définie.");

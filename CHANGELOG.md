@@ -8,6 +8,7 @@
 - Réglages séparés pour neutralisation et transfert, avec plafond facultatif par traversée.
 - Barème de survitesse au temps gagné, copie modifiable du modèle RDS, limite DZ à l’entrée ou à la sortie du cercle, limite de catégorie.
 - Régularité avec coefficients d’avance et de retard, plafond de pénalités et temps maximum d’étape.
+- Contrôles aux cercles qui se chevauchent validés au lieu d’être déclarés manquants, vrai retour exigé pour les spéciales en boucle, avertissement sur les zones mal définies.
 - Traces dont l’horloge recule entre deux segments conservées pour vérification.
 
 **Fiabilité.** Simulations jusqu’à 200 pilotes, affichage allégé du replay, contrôle des dates avant restauration et prise en compte des écritures GPS en cours dans les exports. Rattrapage accéléré des lots Telegram complets. Voir les [mesures et limites](docs/V42.md).

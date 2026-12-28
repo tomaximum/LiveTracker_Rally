@@ -23,9 +23,18 @@ Le réglage **Ordre de validation des waypoints** concerne les points de navigat
 - **Un accord sans effet place le pilote dans « À vérifier ».** Le retirer s’il n’est pas nécessaire, puis recalculer.
 - **Points absents du roadbook pilote.** Un point masqué reste contrôlé sans bloquer la navigation.
 
-Les contrôles DSS, ASS, DZ, FZ, DN, FN, DT et FT restent toujours dans l’ordre du roadbook, indépendamment de ce réglage. Un départ et une arrivée au même centre exigent une sortie puis un retour. Un contrôle de spéciale ou de zone manquant place le pilote dans « À vérifier ». Le logiciel ne prononce jamais de disqualification.
+Les contrôles DSS, ASS, DZ, FZ, DN, FN, DT et FT restent toujours dans l’ordre du roadbook, indépendamment de ce réglage. Un contrôle de spéciale ou de zone manquant place le pilote dans « À vérifier ». Le logiciel ne prononce jamais de disqualification.
 
-> **Cercles qui se chevauchent.** Si le pilote est déjà dans le cercle d’un contrôle DSS, ASS, DZ, FZ, DN, FN, DT ou FT au moment où celui-ci devient attendu, l’entrée n’est pas reconnue et le contrôle est déclaré manquant. Exemple : une ASS de 200 m de rayon placée 50 m après une FZ de 50 m. Tous les pilotes passent alors dans « À vérifier ». Vérifier les rayons des contrôles rapprochés avant l’épreuve.
+### Cercles qui se chevauchent
+
+| Situation | Traitement |
+| --- | --- |
+| Le pilote a déjà atteint le contrôle quand celui-ci devient attendu, par exemple une grande ASS qui englobe la FZ précédente | Validé à l’instant du contrôle précédent |
+| Un DSS englobe l’ASS précédente | Validé au retour dans le cercle après la liaison. Sans retour, validé à l’instant de l’ASS |
+| Départ et arrivée d’une même spéciale voisins | L’arrivée exige de quitter les deux cercles, puis de revenir |
+| La fin d’une zone est atteinte avant son propre début | Pilote dans « À vérifier ». La durée de la zone n’a pas de sens |
+
+**Contrôle GPX** signale les zones DZ–FZ, DN–FN et DT–FT dont les deux cercles se touchent. Corriger ces rayons avant l’épreuve.
 
 ## Temps et score
 
@@ -93,4 +102,6 @@ Le même rallye peut donner un résultat différent. Comparer les deux versions 
 
 - L’ordre des waypoints doit être choisi. Un ancien règlement sans ordre bloque le calcul jusqu’à ce choix.
 - En mode Normal, un point franchi hors de l’ordre du roadbook est désormais validé. La 4.1 le comptait manqué.
+- Un contrôle déjà atteint à cause de cercles qui se chevauchent est validé. La 4.1 le comptait manquant et plaçait le pilote dans « À vérifier ».
+- Une spéciale en boucle dont le départ et l’arrivée sont voisins, sans être au même point, exige un vrai retour. La 4.1 pouvait enregistrer une spéciale de quelques secondes.
 - Une vitesse absente au début d’une DN ou d’une DT bloque le calcul, comme pour une DZ.
