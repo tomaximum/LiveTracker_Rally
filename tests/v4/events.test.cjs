@@ -101,6 +101,20 @@ test('Simulation isolée et rejet des tracés discontinus',async t=>{
     course.route[2].segmentStart=true;
     assert.throws(()=>a.RallySimulator.generate(course,1),/continu/);
 });
+test('Ordre des waypoints : prêt dans une simulation neuve, à choisir pour une ancienne archive',async t=>{
+    const a=page(t);
+    const data=a.RallySimulator.generate(a.RallySimulator.demo(),2);
+    const order=async archive=>{
+        const w=page(t,a,await a.RallyEvents.create('Ordre',archive));
+        await w.RallyEvents.restore();
+        return w.document.getElementById('rr-cfg-order').value;
+    };
+    assert.equal(await order(data),'normal');
+    data.ranking.config['rr-cfg-order']='sequentiel';
+    assert.equal(await order(data),'sequentiel');
+    delete data.ranking.config['rr-cfg-order'];
+    assert.equal(await order(data),'');
+});
 test('Journal sportif : deux fenêtres, notes conservées après copie et aucune écriture dans un autre rallye',async t=>{
     const a=page(t), b=page(t,a);
     const note=(w,author)=>({id:'sport-'+w.crypto.randomUUID(),date:new Date().toISOString(),

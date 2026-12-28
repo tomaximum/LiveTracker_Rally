@@ -66,7 +66,7 @@ window.RallySimulator=(()=>{
             return {name:'SIM '+String(n+1).padStart(3,'0')+' · '+kind,xml:xml+'</trkseg></trk></gpx>'};
         });
         return {format:'rally-control/1',simulation:true,name:'Simulation',routes:[],pilots:[],incidents:[],
-            ranking:{roadbook:{name:roadbook.name,xml:roadbook._xml},pilots,config:{'rr-cfg-name':'Simulation','rr-cfg-date':'2026-01-01'}}};
+            ranking:{roadbook:{name:roadbook.name,xml:roadbook._xml},pilots,config:{'rr-cfg-name':'Simulation','rr-cfg-date':'2026-01-01','rr-cfg-order':'normal'}}};
     }
     return {demo,generate};
 })();

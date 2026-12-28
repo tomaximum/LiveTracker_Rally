@@ -1,9 +1,8 @@
 name: Rally Control — vérification et publication
 on:
   pull_request:
-    branches: [master, testing]
   push:
-    branches: [master, testing, 'feature/**']
+    branches: [master, testing, 'feature/**', 'codex/**']
   workflow_dispatch:
 
 permissions:
