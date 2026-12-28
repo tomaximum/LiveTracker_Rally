@@ -32,7 +32,7 @@ Le texte `RallyControl-Reglement/2` décrit les réglages sportifs. Les clés so
 
 Pour modifier un format, ajouter une fixture de la version précédente, tester la restauration sur une base vide puis sur une session existante, et vérifier que l’original reste lisible.
 
-### Navigation
+## Ordre des waypoints et accords
 
 La clé TXT order et le champ JSON rr-cfg-order valent normal ou sequentiel. Les anciens fichiers sans ordre demandent un choix avant calcul. Le journal conserve les réglages et les accords de chaque calcul. Chaque trace peut porter passes, tableau de {waypoint (numéro à partir de 1), time (ms UTC), author, reason}. Un remplacement du roadbook par un autre retire ces accords de la session active. Le journal antérieur reste consultable.
 

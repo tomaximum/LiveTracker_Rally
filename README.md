@@ -1,25 +1,18 @@
 # Rally Control · LiveTracker Rally
 
-**Version 4.2.0-alpha.1** · [Ouvrir la version en production](https://tomaximum.github.io/LiveTracker_Rally/)
+Suivi de rallye-raid et classement à partir de traces GPX, dans le navigateur et sans serveur. Le classement fonctionne sans bot Telegram. Les résultats restent provisoires jusqu’au contrôle de l’organisation.
 
-Cette version permet de préparer un roadbook, suivre des pilotes via Telegram, traiter les incidents et recalculer une épreuve à partir de traces GPX. Le classement fonctionne sans bot. Les résultats restent provisoires jusqu’au contrôle de l’organisation.
+**[Ouvrir la version en production](https://tomaximum.github.io/LiveTracker_Rally/)**
 
-[Guide utilisateur](docs/USER_GUIDE.md) · [PC course](docs/RACE_CONTROL.md) · [Règles sportives](docs/SCORING.md) · [Dépannage](docs/TROUBLESHOOTING.md)
-[Audit et mesures de charge 4.2](docs/V42.md)
+| Branche | Rôle |
+| --- | --- |
+| `master` | Production. Chaque envoi publie le site après réussite des tests |
+| `testing` | Préparation de la version suivante, **4.2.0-alpha.1**. Aucune publication |
+| `stable` | Archive de l’ancienne V3 |
 
-[Roadmap Telegram puis application mobile](docs/ROADMAP.md) · [Options de contrôle des accès](docs/ACCESS.md)
+Le numéro affiché dans l’application indique la version réellement utilisée.
 
-## Essayer en cinq minutes
-
-1. Télécharger le ZIP de master et le décompresser. Sur Mac avec Python 3, ouvrir **Lancer-Rally-Control.command**. Depuis le terminal, la commande équivalente est `python3 scripts/preview.py`. Sur Linux, installer ImageMagick. Le navigateur ouvre [la préproduction locale](http://127.0.0.1:8758/). Garder le terminal ouvert. Prévoir une connexion au premier chargement.
-2. Ouvrir **Mes rallyes → Simulation indépendante**, choisir **Zagora fictif**, six pilotes et les six scénarios mélangés.
-3. Choisir **Créer et ouvrir la simulation**, puis **Calculer**. Conserver le mode scratch et valider.
-4. Vérifier les quatre classés et les deux dossiers à vérifier. Examiner une coupure, revenir au tableau puis télécharger une fiche PDF.
-5. Exporter le rallye actif en JSON. Restaurer une copie pour tester la reprise, puis recalculer.
-
-Une simulation possède son propre stockage et sa collecte Telegram est arrêtée. Un lien de rallye seul ne transporte aucune donnée. La [version publique](https://tomaximum.github.io/LiveTracker_Rally/) peut différer de cette branche. Vérifier la version affichée avant toute comparaison.
-
-## Choisir un parcours
+## Ce que fait l’application
 
 | Besoin | Entrée | Résultat |
 | --- | --- | --- |
@@ -28,24 +21,40 @@ Une simulation possède son propre stockage et sa collecte Telegram est arrêté
 | Suivre le terrain | Suivi en direct | Carte, recherche par dossard, alertes et dossiers d’incident |
 | Vérifier une décision | Journal sportif | Paramètres et résultats comparés entre deux calculs |
 
-À l’accueil ou dans **Paramètres → Thème**, choisissez **Bivouac** (par défaut) ou **Nocturne**. Le changement est immédiat et mémorisé sur ce navigateur, indépendamment du rallye. Les fonds Satellite et Topo gardent leurs couleurs.
+## Limites à connaître
 
-Dans le replay, **Agrandir** masque les autres panneaux. **Réduire** ou Échap rétablit la vue initiale. **Calques** permet de choisir le fond de carte et les traces visibles. Faites défiler les relevés des pilotes horizontalement.
+- **Ce n’est pas un dispositif de secours.** Il n’y a pas de bouton SOS. Prévoir un moyen d’appel indépendant.
+- **Les alertes dépendent d’un navigateur ouvert** et connecté sur un seul poste. PC en veille ou onglet fermé, aucune alerte ne part.
+- **Un poste à la fois.** Les données restent dans le navigateur. Il n’y a ni comptes, ni partage entre postes. Le transfert passe par une archive JSON.
+- **La 4.2 n’a pas été validée sur une épreuve réelle.** Comparer ses résultats à un classement connu avant tout usage officiel.
 
-## Données et limites
+Après préparation du cache, le calcul, le replay et les exports restent disponibles hors connexion. Telegram et les fonds de carte nécessitent le réseau.
 
-Le navigateur conserve les épreuves sur cet appareil. Après préparation du cache, le calcul, le replay et les exports locaux restent disponibles hors connexion. Telegram, les tuiles cartographiques et le premier téléchargement des bibliothèques nécessitent le réseau. Prévoir une collecte indépendante des traces et un moyen de communication de secours.
+## Essayer en cinq minutes
 
-Le jeton du bot est enregistré dans le navigateur du poste configuré. Les archives JSON peuvent contenir des identifiants, positions, horaires, observations et noms de pilotes. Les conserver dans un emplacement protégé. La V4 alpha.58 retire les transmissions au développeur. Consulter [SECURITY.md](SECURITY.md) avant de reprendre une ancienne installation.
+1. Télécharger le ZIP de la branche voulue et le décompresser. Sur Mac avec Python 3, ouvrir **Lancer-Rally-Control.command**. Depuis un terminal, lancer `python3 scripts/preview.py`. Sur Linux, installer ImageMagick. Le navigateur ouvre [la préproduction locale](http://127.0.0.1:8758/). Garder le terminal ouvert. Prévoir une connexion au premier chargement.
+2. Ouvrir **Mes rallyes → Simulation indépendante**, choisir **Zagora fictif**, six pilotes et les six scénarios mélangés.
+3. Choisir **Créer et ouvrir la simulation**, puis **Calculer**. Conserver le mode scratch et valider.
+4. Vérifier les quatre classés et les deux dossiers à vérifier. Examiner une coupure, revenir au tableau puis télécharger une fiche PDF.
+5. Exporter le rallye actif en JSON. Restaurer une copie pour tester la reprise, puis recalculer.
 
-## Développement
+Une simulation possède son propre stockage et sa collecte Telegram est arrêtée. Un lien de rallye seul ne transporte aucune donnée.
 
-- [Architecture](docs/ARCHITECTURE.md) et [stockage](docs/DATA_MODEL.md)
-- [Contribuer](CONTRIBUTING.md) et [exécuter la recette](docs/TESTING.md)
-- [Construire, déployer et revenir en arrière](docs/DEPLOYMENT.md)
-- [Versions](CHANGELOG.md) et [historique technique détaillé](docs/V4.md)
+## Documentation
 
-Sous Node 24, exécuter `npm ci` puis `npm test`. La recette complète utilise également Python, Chromium et ImageMagick. Un résultat vert sur données synthétiques ne certifie pas la conformité sportive d’une épreuve réelle.
+| Pour | Lire |
+| --- | --- |
+| Utiliser | [Guide utilisateur](docs/USER_GUIDE.md) · [PC course](docs/RACE_CONTROL.md) · [Dépannage](docs/TROUBLESHOOTING.md) |
+| Comprendre un résultat | [Règles de calcul](docs/SCORING.md) |
+| Protéger les données | [Sécurité](SECURITY.md) · [Contrôle des accès, proposition](docs/ACCESS.md) |
+| Développer | [Contribuer](CONTRIBUTING.md) · [Architecture](docs/ARCHITECTURE.md) · [Données](docs/DATA_MODEL.md) · [Tests](docs/TESTING.md) · [Publication](docs/DEPLOYMENT.md) |
+| Suivre le projet | [Versions](CHANGELOG.md) · [Feuille de route](docs/ROADMAP.md) · [Mesures 4.2](docs/V42.md) · [Dossier mobile](mobile/README.md) · [Historique V4](docs/V4.md) |
+
+Sous Node 24, `npm ci` puis `npm test` lancent les tests rapides. La recette complète utilise aussi Python, Chromium et ImageMagick.
+
+## Données personnelles
+
+Le jeton du bot est enregistré dans le navigateur du poste. Les archives JSON peuvent contenir des noms, identifiants, positions et horaires. Les conserver dans un emplacement protégé et ne jamais les ajouter au dépôt, qui est public. Consulter [SECURITY.md](SECURITY.md) avant de reprendre une installation antérieure à la V4.
 
 ## Licence
 

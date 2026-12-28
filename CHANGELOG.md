@@ -2,9 +2,19 @@
 
 ## 4.2.0-alpha.1 · Branche de consolidation
 
-Simulations jusqu’à 200 pilotes, affichage allégé du replay, contrôle des dates avant restauration et prise en compte des écritures GPS en cours dans les exports. Rattrapage accéléré des lots Telegram complets. Voir les [mesures et limites](docs/V42.md).
+**Règles de calcul modifiées.** Un même rallye peut donner un résultat différent de la 4.1. Voir [passer de la 4.1 à la 4.2](docs/SCORING.md#passer-de-la-41-à-la-42).
 
-Alertes pilotes : une perte de signal après un arrêt d’au moins une minute est distinguée et placée en tête de liste. L’alerte hors trace attend trois relevés consécutifs par défaut, réglables de 1 à 10. Un écart non confirmé est indiqué si le signal est perdu. Le mode d’accès des pilotes demande un choix explicite. Retrait de la mention SOS, sans fonction associée.
+- Ordre des waypoints normal ou séquentiel, accords horodatés du directeur de course et points absents du roadbook pilote.
+- Réglages séparés pour neutralisation et transfert, avec plafond facultatif par traversée.
+- Barème de survitesse au temps gagné, copie modifiable du modèle RDS, limite DZ à l’entrée ou à la sortie du cercle, limite de catégorie.
+- Régularité avec coefficients d’avance et de retard, plafond de pénalités et temps maximum d’étape.
+- Traces dont l’horloge recule entre deux segments conservées pour vérification.
+
+**Fiabilité.** Simulations jusqu’à 200 pilotes, affichage allégé du replay, contrôle des dates avant restauration et prise en compte des écritures GPS en cours dans les exports. Rattrapage accéléré des lots Telegram complets. Voir les [mesures et limites](docs/V42.md).
+
+**Alertes pilotes.** Une perte de signal après un arrêt d’au moins une minute est distinguée et placée en tête de liste. L’alerte hors trace attend trois relevés consécutifs par défaut, réglables de 1 à 10. Un écart non confirmé est indiqué si le signal est perdu. Le mode d’accès des pilotes demande un choix explicite. Retrait de la mention SOS, sans fonction associée.
+
+**Dépôt.** Retrait des fichiers inutilisés de la V3 : script Google de télémétrie, ancien lecteur GPX, script et procédure de version, GPX d’exemple. Ils restent dans l’historique et la branche `stable`. Documentation mise à jour.
 
 ## 4.1.0 · 27 décembre 2026
 

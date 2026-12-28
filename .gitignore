@@ -23,12 +23,14 @@ Thumbs.db
 # Secrets
 telegram_token.txt
 
-# Node — plus utilisé mais au cas où
+# Node (package-lock.json est versionné)
 node_modules/
-package-lock.json
 
-# Fichiers de build
+# Construction et outils de test
 build/
+_site/
+.qa/
+.venv/
 
 # Sous-repos externes (projets séparés présents en local)
 GPX-Tools/

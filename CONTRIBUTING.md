@@ -1,6 +1,6 @@
 # Contribuer à Rally Control
 
-1. Partir de la branche de développement convenue. Vérifier le workflow actif sur la branche cible avant tout envoi. Les anciennes branches peuvent encore publier directement sur Pages.
+1. Partir de `testing` à jour, sur une branche `feature/…` ou `codex/…`, et ouvrir la demande de fusion vers `testing`. Ne rien envoyer directement sur `master`, dont chaque envoi publie le site.
 2. Documenter le problème avec un GPX synthétique minimal, les réglages, le résultat attendu et le résultat obtenu. Exclure les données réelles et les jetons.
 3. Séparer lecture XML, géométrie, calcul et rendu. Éviter les accès au DOM dans le moteur. Conserver les unités et les identifiants stables. Une modification du format de sauvegarde nécessite un test de migration.
 4. Ajouter un test qui échoue avant la correction. Lancer la [recette](docs/TESTING.md), notamment les parcours hors connexion lors d’un changement des scripts ou du cache.

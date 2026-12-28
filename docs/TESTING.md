@@ -1,4 +1,4 @@
-# Recette V4
+# Tests et recette
 
 ## Installation reproductible
 
@@ -42,7 +42,7 @@ Les tests automatiques ne contactent pas un bot réel. Un test local vert et une
 
 ## Schéma OpenRally
 
-Utiliser une copie identifiée du [schéma officiel cross-country](https://github.com/openrally/openrally/blob/master/cross-country/openrally.xsd) en version 1.0.3. Archiver sa révision avec la recette. Ce contrôle séparé exige le fichier XSD et ne fait pas partie des dix suites.
+Utiliser une copie identifiée du [schéma officiel cross-country](https://github.com/openrally/openrally/blob/master/cross-country/openrally.xsd) en version 1.0.3. Archiver sa révision avec la recette. Ce contrôle séparé exige le fichier XSD et ne fait pas partie des treize suites.
 
 ```sh
 python tests/v4/test_xsd.py openrally.xsd

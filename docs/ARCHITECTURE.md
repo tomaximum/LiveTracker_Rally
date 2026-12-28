@@ -1,4 +1,4 @@
-# Architecture de la V4
+# Architecture
 
 Rally Control est une application statique. Le navigateur exécute les modules chargés par index.html, conserve l’état et assure la communication avec Telegram. Le workflow de déploiement ne fait pas partie du traitement des positions.
 
@@ -7,9 +7,10 @@ Rally Control est une application statique. Le navigateur exécute les modules c
 | Domaine | Fichiers dans js/ | Responsabilité |
 | --- | --- | --- |
 | Démarrage | wizard.js, app.js | Choix du parcours, paramètres, carte du direct, coordination de l’interface |
-| Doublons et validation | parser.js, checks.js, gpx.js | Lecture XML, unités, contrôles composites, adaptation au suivi et anomalies |
+| Lecture et validation GPX | parser.js, checks.js, gpx.js | Lecture XML, unités, contrôles composites, adaptation au suivi et anomalies |
 | Géométrie | geo.js | Distance, entrée de cercle, couloir, projection des sanctions |
-| Collecte | telegram-client.js, alerts.js | Messages, mises à jour différées, état réseau et seuils |
+| Collecte | telegram-client.js, telegram-desk.js | Messages, mises à jour différées, état réseau, invitations et mode d’accès |
+| Alertes | alerts.js | Hors trace, immobilité et perte de signal. Sans parcours évalué, passer `null`. Un tableau vide signifie qu’aucun parcours n’est surveillé |
 | Organisation | events.js, storage.js | Sélection de l’épreuve, IndexedDB, archives et reprise |
 | Source du classement | live-import.js, simulator.js | Copies figées du direct et scénarios synthétiques |
 | Barème | rules.js | Règlement TXT, validation et aperçu des différences |
@@ -37,4 +38,4 @@ La copie vers le module sportif ne modifie pas l’historique du suivi. Le journ
 
 ## Points de vigilance
 
-Les scripts classiques partagent des objets globaux. Vérifier l’ordre de chargement dans index.html et l’import des scripts du Worker avant tout déplacement. app.js et rallyranking_bridge.js restent les deux principaux points de couplage. Le projet ne fournit pas de synchronisation multi-postes ni de serveur partagé de secrets.
+Les scripts classiques partagent des objets globaux. Vérifier l’ordre de chargement dans index.html et l’import des scripts du Worker avant tout déplacement. app.js et rallyranking_bridge.js restent les deux principaux points de couplage. Le projet ne fournit pas de synchronisation multi-postes ni de serveur partagé de secrets. Le dossier [mobile](../mobile/README.md) est une étude séparée, absente du site publié.

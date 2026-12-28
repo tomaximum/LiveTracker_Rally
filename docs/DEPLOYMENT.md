@@ -1,6 +1,6 @@
 # Construire et publier Rally Control
 
-## Lancer la RC1 sur un poste d’essai
+## Lancer l’application sur un poste d’essai
 
 Extraire l’archive dans un dossier de confiance. Sur Mac, ouvrir `Lancer-Rally-Control.command` ou lancer `python3 scripts/preview.py` depuis la racine. Le lanceur utilise Python 3 et sips ou ImageMagick. Il crée un paquet temporaire, ouvre le navigateur sur 127.0.0.1 au port 8758 et attend Ctrl+C. Ce serveur ne reçoit pas de connexions distantes.
 
@@ -15,22 +15,22 @@ python3 scripts/build_site.py _site
 python3 -m http.server 8081 --bind 127.0.0.1 --directory _site
 ```
 
-Ouvrir [la préproduction locale](http://127.0.0.1:8081/). Utiliser un profil de test. Vérifier le numéro de version et la préparation du cache. Les 32 fichiers du paquet comprennent l’application, les styles, le manifeste, les icônes normalisées, le service worker et LICENSE. Les tests, archives, dépendances de développement et fichiers de secrets en sont exclus.
+Ouvrir [la préproduction locale](http://127.0.0.1:8081/). Utiliser un profil de test. Vérifier le numéro de version et la préparation du cache. Les 33 fichiers du paquet comprennent l’application, les styles, le manifeste, les icônes normalisées, le service worker et LICENSE. Les tests, archives, dépendances de développement et fichiers de secrets en sont exclus.
 
-## Workflow de la branche V4
+## Workflow GitHub
 
 | Déclencheur | Résultat prévu après réussite des tests |
 | --- | --- |
-| Envoi sur feature/** ou testing | Paquet rally-preview associé au commit, conservé sept jours |
-| Demande de fusion vers master ou testing | Vérification et paquet sans déploiement Pages |
+| Envoi sur feature/**, codex/** ou testing | Paquet rally-preview associé au commit, conservé sept jours |
+| Demande de fusion, quelle que soit la branche cible | Vérification et paquet sans déploiement Pages |
 | Déclenchement manuel | Vérification et paquet, y compris depuis master |
 | Envoi sur master | Déploiement du paquet vérifié dans l’environnement github-pages |
 
 Le paquet de préproduction est téléchargeable dans GitHub Actions. Il ne fournit pas automatiquement de domaine public. Extraire l’archive et servir le dossier contenant index.html sur un port ou un domaine séparé. Pour un téléphone distant, prévoir un hébergement HTTPS isolé. Ne jamais servir le dépôt complet sur un réseau public.
 
-## Première adoption
+## Avant de publier
 
-Les branches non migrées conservent leur propre workflow. Vérifier celui du commit à livrer avant de pousser sur testing ou master. Contrôler les anciennes publications et suivre [la procédure de retrait des secrets](../SECURITY.md). Vérifier que Pages est configuré pour GitHub Actions et que les règles de l’environnement autorisent uniquement la production attendue.
+Pages doit rester configuré sur **GitHub Actions**. Le mode « Deploy from a branch » publierait le dépôt entier sans passer par les tests. Aligner le numéro de version dans index.html, js/app.js, sw.js, package.json et package-lock.json. La branche `stable` contient l’ancienne V3 et son propre workflow : ne pas l’utiliser comme base.
 
 Exiger la réussite du job verify sur la révision exacte et examiner l’artefact de préproduction. Effectuer la [recette terrain](TESTING.md). Sauvegarder le rallye et le barème sur le poste de course. Conserver un paquet de repli déjà vérifié, sans réintroduire l’ancien mécanisme de secrets.
 

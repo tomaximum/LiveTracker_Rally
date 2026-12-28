@@ -13,6 +13,8 @@ Avant de réinitialiser quoi que ce soit, exporter le rallye actif, le règlemen
 | Trace refusée | Consulter le numéro de point. Rechercher une heure absente, dupliquée ou inversée, une date invalide ou une coordonnée hors limites. Garder l’original. |
 | Référence de régularité invalide | Contrôler les segments et les dates du roadbook. Utiliser une référence manuelle conforme au règlement si la trace ne permet pas le calcul. |
 | Pilote absent du général | Effacer les filtres, consulter À vérifier et examiner les contrôles manquants et les coupures GPS. |
+| Tous les pilotes à vérifier pour un contrôle manquant | Comparer les rayons des contrôles rapprochés. Un cercle déjà occupé quand le contrôle devient attendu n’est pas reconnu. Voir les [règles de calcul](SCORING.md). |
+| Pilote à vérifier pour un accord sans effet | Retirer l’accord inutile dans les paramètres du classement, puis recalculer. |
 | Calcul arrêté pendant la fermeture | Rouvrir le même rallye avec le même profil. Relancer le calcul proposé ou recalculer depuis les données restaurées. |
 | Écart entre deux exports | Vérifier la version, le mode, le barème et la précision d’affichage. Utiliser Scores et écarts pour les millièmes. |
 | Stockage saturé | Garder le poste ouvert, sauvegarder les données, tester la restauration ailleurs et réessayer l’écriture. Éviter la suppression globale des données du site. |
