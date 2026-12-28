@@ -41,4 +41,4 @@ Archiver ensuite l'ancien déploiement du script V3 : son adresse a été publi�
 - L'adresse du script permet d'écrire dans le dossier et d'envoyer des messages par le bot. Réglée sur GitHub, elle est lisible dans la page publique, même si GitHub la range parmi les secrets : une personne malveillante peut envoyer de faux messages ou fichiers, mais pas lire le dossier ni obtenir le jeton. En cas d'abus, archiver le déploiement et en créer un nouveau.
 - Sans réseau, le fichier reste sur l'appareil et l'application signale l'échec. Recalculer le classement ou refaire l'export pour renvoyer.
 - Les traces sont des données personnelles. Informer les pilotes de cette copie et supprimer les fichiers devenus inutiles.
-- Réglée sur GitHub, l'adresse s'applique à **tous les visiteurs du site**. Un avis les en informe et chacun peut choisir « Ne rien envoyer ».
+- Réglée sur GitHub, l'adresse s'applique à **tous les visiteurs du site**. Une ligne sur la page d'accueil les en informe et chacun peut choisir « Ne rien envoyer ».

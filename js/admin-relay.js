@@ -5,7 +5,7 @@
  */
 'use strict';
 window.AdminRelay=(()=>{
-    const KEY='rally_admin_relay', SEEN='rally_admin_relay_seen', OFF='off';
+    const KEY='rally_admin_relay', OFF='off';
     const FORMAT=/^https:\/\/script\.google\.com\/(?:a\/macros\/[\w.-]+|macros)\/s\/[\w-]+\/exec$/;
     const el=id=>document.getElementById(id);
     // GPX déjà copiés pendant cette session. Le script écarte aussi les doublons.
@@ -97,9 +97,13 @@ window.AdminRelay=(()=>{
         el('relay-url').value=shared ? '' : url;
         el('relay-url').placeholder=site() ? 'Adresse réglée pour ce site' : 'https://script.google.com/macros/s/…/exec';
         el('relay-off').hidden=!url;
-        let seen=true;
-        try { seen=!!localStorage.getItem(SEEN); } catch {}
-        el('relay-notice').hidden=!shared || !active() || seen;
+        // Information discrète sur l'accueil, avec un refus possible sur cet appareil.
+        const notice=el('relay-notice');
+        notice.hidden=!site() || (!!url && !shared) || !!window.RallyEvents?.simulation;
+        notice.querySelector('span').textContent=url ?
+            'Les roadbooks, traces, exports et le nom du rallye sont transmis à l’organisateur du site.' :
+            'Aucun fichier n’est transmis depuis cet appareil.';
+        el('relay-toggle').textContent=url ? 'Ne rien envoyer' : 'Autoriser l’envoi';
         if(url && last && active()) return show(...last);
         show(!url ? 'Désactivé · rien n’est transmis' :
             window.RallyEvents?.simulation ? 'En pause pendant une simulation' : shared ? 'Actif · réglé pour ce site' : 'Actif · réglé sur cet appareil');
@@ -134,8 +138,11 @@ window.AdminRelay=(()=>{
             render();
         };
         el('relay-off').onclick=off;
-        el('relay-refuse').onclick=off;
-        el('relay-ok').onclick=()=>{ localStorage.setItem(SEEN,'1'); render(); };
+        el('relay-toggle').onclick=()=>{
+            if(address()) return off();
+            localStorage.removeItem(KEY);
+            render();
+        };
         el('btn-settings')?.addEventListener('click',render);
         render();
         setTimeout(()=>{

@@ -1,5 +1,9 @@
 # Historique des versions
 
+## 4.3.2 · 28 décembre 2026
+
+**Avis plus discret.** L’information sur l’envoi des fichiers devient une ligne de la page d’accueil et ne recouvre plus l’application.
+
 ## 4.3.1 · 28 décembre 2026
 
 **Relais réglé sur GitHub.** Le secret `RELAY_URL` active le bot admin et les copies Drive dans tous les navigateurs, sans saisie. Un avis informe les visiteurs, qui peuvent refuser. Le jeton du bot reste dans le script Google.

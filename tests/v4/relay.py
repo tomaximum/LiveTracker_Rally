@@ -29,6 +29,7 @@ with sync_playwright() as pw:
     page.on('dialog',lambda d:d.accept())
     q=page.locator
     page.goto('https://rally.test/')
+    expect(q('#relay-notice')).to_be_hidden()
     q('#btn-wiz-results').click()
     page.wait_for_function('()=>!!window.rrState?.map')
     gpx=lambda name,o=0:dict(name=name,mimeType='application/gpx+xml',buffer=track(o))
@@ -132,18 +133,19 @@ with sync_playwright() as pw:
     assert q('#relay-notice').evaluate('e=>e.scrollWidth<=e.clientWidth')
     if os.getenv('SHOT'): page.screenshot(path=os.environ['SHOT']+'.notice.png')
     assert page.evaluate("()=>AdminRelay.message('x')") is True and len(sent)==1
-    q('#relay-ok').click()
+    # Le choix fait sur l'accueil est conservé, et réversible.
+    q('#relay-toggle').click()
     page.reload()
-    expect(q('#relay-notice')).to_be_hidden()
-    assert page.evaluate("()=>AdminRelay.active()") is True
-    page.evaluate("localStorage.removeItem('rally_admin_relay_seen')")
-    page.reload()
-    q('#relay-refuse').click()
-    page.reload()
-    expect(q('#relay-notice')).to_be_hidden()
+    expect(q('#relay-notice')).to_contain_text('Aucun fichier')
     sent.clear()
     assert page.evaluate("()=>AdminRelay.message('x')") is False and not sent
+    q('#relay-toggle').click()
+    expect(q('#relay-notice')).to_contain_text('transmis à l’organisateur')
+    assert page.evaluate("()=>AdminRelay.active()") is True
+    q('#relay-toggle').click()
+    # Rien ne recouvre l'application une fois l'accueil quitté.
     q('#btn-wiz-results').click()
+    expect(q('#relay-notice')).to_be_hidden()
     page.evaluate('openSettingsModal()')
     q('#relay-save').click()
     expect(q('#relay-status')).to_contain_text('message de test envoyé')

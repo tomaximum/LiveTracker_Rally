@@ -546,7 +546,6 @@
 #wiz-mode label{display:flex;gap:8px;align-items:flex-start;padding:6px 0;cursor:pointer}
 #wiz-mode-error{color:var(--red);font-size:13px}
 
-#relay-notice{position:fixed;left:12px;right:12px;bottom:12px;z-index:2147483000;display:flex;flex-wrap:wrap;align-items:center;gap:8px;max-width:720px;margin:auto;padding:10px 12px;background:var(--bg-card);border:1px solid var(--warning);border-radius:8px;color:var(--text-primary);font-size:13px}
+#relay-notice{margin:14px 0 0;color:var(--text-secondary);font-size:11px;line-height:1.5}
 #relay-notice[hidden]{display:none}
-#relay-notice span{flex:1 1 240px}
-#relay-notice button{padding:6px 10px;border:1px solid var(--border-bright);border-radius:6px;background:transparent;color:var(--text-primary);cursor:pointer}
+#relay-notice button{display:inline;width:auto;min-height:0;margin:0;padding:4px 0;border:0;background:none;color:inherit;font:inherit;text-decoration:underline;cursor:pointer}
