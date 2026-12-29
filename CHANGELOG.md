@@ -2,7 +2,7 @@
 
 ## 4.3.5 · 29 décembre 2026
 
-**Sortir des anciennes versions.** Depuis une version 4.2 ou 4.3, un rechargement de la page suffit pour recevoir la nouvelle version. Il n’est plus nécessaire de fermer tous les onglets.
+**Sortir des anciennes versions.** Depuis une version 4.2 ou 4.3, un rechargement de la page suffit pour recevoir la nouvelle version. Il n’est plus nécessaire de fermer tous les onglets. La page `maj.html` force la mise à jour d’un navigateur bloqué, sans effacer les rallyes.
 
 ## 4.3.4 · 29 décembre 2026
 

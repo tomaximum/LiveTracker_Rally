@@ -34,7 +34,7 @@ La commande complète exécute dix-sept suites avec au plus trois tâches simult
 | `python tests/v4/reconnect.py` | Réponses Telegram simulées, coupure, incidents et persistance |
 | `python tests/v4/alerts.py` | Arrêt puis perte de signal, confirmation hors trace, incidents, choix du mode d’accès et assistant |
 | `python tests/v4/open.py` | Ouverture, création et rechargement d’un rallye avec ou sans bot |
-| `python tests/v4/update.py` | Annonce, report et installation d’une nouvelle version, avec un ou deux onglets |
+| `python tests/v4/update.py` | Annonce, report et installation d’une nouvelle version, avec un ou deux onglets, et page de secours |
 | `python tests/v4/tabs.py` | Mode d’accès Telegram choisi dans un onglet et repris dans l’autre |
 | `python tests/v4/relay.py` | Relais administrateur : activation, copies, messages, panne et silence sans configuration |
 | `python tests/v4/telegram.py` | Invitations à usage unique, filtrage, groupe, conflit webhook et rechargement sur deux largeurs |

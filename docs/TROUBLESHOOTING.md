@@ -8,6 +8,7 @@ Avant de réinitialiser quoi que ce soit, exporter le rallye actif, le règlemen
 | Le bot répond au test mais aucune position ne remonte | Vérifier le bandeau SIMULATION, le réseau, un éventuel deuxième lecteur du bot et le partage en direct. Tester une nouvelle position depuis une conversation avec le bot. |
 | Toute la liste passe à confirmer | Examiner la collecte du PC avant de conclure à plusieurs pannes individuelles. Contrôler le rattrapage après reconnexion. |
 | Carte vide hors ligne | Les tuiles distantes demandent le réseau. Vérifier si le tracé, les résultats et le replay restent utilisables. |
+| Ancienne version affichée malgré les rechargements | Fermer les autres onglets de l’application, ouvrir `maj.html` à l’adresse du site et choisir Mettre à jour. Les rallyes sont conservés. Ne pas effacer les données du site. |
 | Cache incomplet | Revenir en ligne, fermer les onglets anciens et utiliser Réparer le cache dans Mes rallyes. Vérifier la réouverture après installation. |
 | Trajectoire affichée mais pas d’alerte d’écart | Vérifier séparément le choix Écarts et la présence de tronçons exploitables. |
 | Trace refusée | Consulter le numéro de point. Rechercher une heure absente, dupliquée ou inversée, une date invalide ou une coordonnée hors limites. Garder l’original. |

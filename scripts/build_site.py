@@ -9,7 +9,7 @@ from subprocess import run
 
 ROOT = Path(__file__).resolve().parents[1]
 ASSETS = (
-    "index.html", "LICENSE", "sw.js", "manifest.json", "favicon.png", "icons/icon-512.png",
+    "index.html", "maj.html", "LICENSE", "sw.js", "manifest.json", "favicon.png", "icons/icon-512.png",
     "css/style.css", "css/race-control.css",
     *("js/"+module+".js" for module in (
         "admin-relay", "alerts", "app", "checks", "events", "export", "geo", "gpx", "live-import", "map",

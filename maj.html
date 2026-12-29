@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Mise à jour · Rally Live Tracker</title>
+  <style>
+    body{margin:0;min-height:100vh;display:grid;place-items:center;background:#f3eadc;color:#2b211c;font:16px/1.5 system-ui}
+    main{box-sizing:border-box;width:min(460px,calc(100vw - 24px));padding:24px;background:#fffbf3;border:1px solid #c9b8a2;border-radius:14px}
+    h1{margin:0 0 8px;font-size:20px}
+    button{margin-top:8px;padding:10px 16px;border:0;border-radius:8px;background:#8f3237;color:#fff;font:600 16px system-ui;cursor:pointer}
+  </style>
+</head>
+<body>
+<main>
+  <h1>Mise à jour forcée</h1>
+  <p>Remplace la copie du site gardée par ce navigateur. Les rallyes, traces et réglages sont conservés. Une connexion est nécessaire.</p>
+  <p>Fermez d’abord les autres onglets de Rally Live Tracker.</p>
+  <button type="button" id="go">Mettre à jour</button>
+  <p id="out" role="status"></p>
+</main>
+<script>
+'use strict';
+// Page hors du cache des versions V4 : elle reste joignable même si l'application est bloquée.
+// Ne jamais effacer ici localStorage ou IndexedDB : ils contiennent les rallyes.
+const out=document.getElementById('out'), go=document.getElementById('go');
+go.onclick=async()=>{
+    go.disabled=true;
+    out.textContent='Mise à jour…';
+    try {
+        const scope=new URL('./',location.href).href, stamp=Date.now();
+        // Sans réseau, garder la copie utilisable hors connexion.
+        const page=await fetch('./index.html?maj='+stamp,{cache:'reload'}).catch(()=>null);
+        const live=await fetch('./manifest.json?maj='+stamp,{method:'HEAD',cache:'no-store'}).catch(()=>null);
+        if(!page?.ok || !live?.ok) throw Error('Site inaccessible. Vérifier la connexion, puis réessayer.');
+        if(navigator.serviceWorker)
+            for(const item of await navigator.serviceWorker.getRegistrations())
+                if(item.scope===scope) await item.unregister();
+        if(window.caches)
+            for(const name of await caches.keys())
+                if(name.startsWith('rally-control:'+scope+':') || name.startsWith('livetrack-rally-')) await caches.delete(name);
+        location.replace('./?maj='+stamp);
+    } catch(error) {
+        go.disabled=false;
+        out.textContent=error.message;
+    }
+};
+</script>
+</body>
+</html>

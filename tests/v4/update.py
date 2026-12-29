@@ -18,7 +18,7 @@ class Site(BaseHTTPRequestHandler):
     def do_GET(self):
         name=urlparse(self.path).path[len('/rally/'):] or 'index.html'
         file=root/name
-        if not re.fullmatch(r'index\.html|sw\.js|manifest\.json|(css|js)/[\w.-]+',name) or not file.is_file():
+        if not re.fullmatch(r'index\.html|maj\.html|sw\.js|manifest\.json|(css|js)/[\w.-]+',name) or not file.is_file():
             return self.send_error(404)
         data=file.read_bytes().replace(NOW.encode(),Site.version.encode())+(Site.suffix if name=='sw.js' else b'')
         if Site.legacy and name=='js/offline.js':
@@ -143,6 +143,18 @@ with sync_playwright() as pw:
         if taken:
             until(page,"()=>navigator.serviceWorker.getRegistration().then(r=>r.active?.scriptURL.endsWith('/sw.js') && !r.waiting && !r.installing)")
             expect(page.locator('#app-update')).to_be_hidden()
+        else:
+            # Page de secours : l'application change, les données et les autres caches restent.
+            page.evaluate("localStorage.setItem('temoin','1');caches.open('autre-projet')")
+            other.close()
+            page.goto(url+'maj.html')
+            with page.expect_navigation(): page.locator('#go').click()
+            page.wait_for_load_state('load')
+            assert version(page)=='9.0.3'
+            assert page.evaluate("localStorage.getItem('temoin')")=='1'
+            until(page,"async()=>{const k=(await caches.keys()).sort();return k.length===2 && k[0]==='autre-projet' && k[1].endsWith('9.0.3')}")
+            page.reload()
+            assert version(page)=='9.0.3'
         ctx.close()
     assert not errors,errors
     browser.close()
