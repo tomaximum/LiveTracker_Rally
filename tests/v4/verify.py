@@ -19,5 +19,5 @@ def check(name):
 
 if __name__=="__main__":
     with ThreadPoolExecutor(max_workers=3) as pool:
-        codes=list(pool.map(check,["browser","unit","test_site","desk","replay","offline","layers","reconnect","telegram","alerts","open","tabs","relay","pdf","worker","preview"]))
+        codes=list(pool.map(check,["browser","unit","test_site","desk","replay","offline","layers","reconnect","telegram","alerts","open","tabs","relay","update","pdf","worker","preview"]))
     sys.exit(int(any(codes)))

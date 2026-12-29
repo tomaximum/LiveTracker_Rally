@@ -1,5 +1,9 @@
 # Historique des versions
 
+## 4.3.4 · 29 décembre 2026
+
+**Mises à jour en un clic.** L’application cherche une nouvelle version à l’ouverture, au retour sur l’onglet et toutes les 10 minutes, puis propose « Mettre à jour ». Elle ne se recharge jamais seule. « Mes rallyes » permet de lancer la recherche à la main.
+
 ## 4.3.3 · 29 décembre 2026
 
 **Nouveau nom.** L’application s’affiche sous le nom Rally Live Tracker : barre du haut, accueil, onglet, PDF et messages. Les rallyes et sauvegardes existants restent compatibles.

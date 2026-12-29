@@ -549,3 +549,8 @@
 #relay-notice{margin:14px 0 0;color:var(--text-secondary);font-size:11px;line-height:1.5}
 #relay-notice[hidden]{display:none}
 #relay-notice button{display:inline;width:auto;min-height:0;margin:0;padding:4px 0;border:0;background:none;color:inherit;font:inherit;text-decoration:underline;cursor:pointer}
+
+#app-update{position:fixed;left:50%;bottom:34px;transform:translateX(-50%);z-index:2147483000;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px;width:max-content;max-width:calc(100vw - 24px);box-sizing:border-box;padding:8px 12px;background:var(--bg-card);border:1px solid var(--accent);border-radius:10px;color:var(--text-primary);font-size:13px;box-shadow:0 4px 16px #0003}
+#app-update[hidden]{display:none}
+#app-update button{padding:6px 10px;border:1px solid var(--border-bright);border-radius:6px;background:transparent;color:var(--text-primary);cursor:pointer}
+#app-update #app-update-now{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}

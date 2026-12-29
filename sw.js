@@ -1,7 +1,7 @@
 'use strict';
 const SCOPE=self.registration.scope;
 const PREFIX='rally-control:'+SCOPE+':';
-const VERSION='4.3.3';
+const VERSION='4.3.4';
 const CACHE_NAME=PREFIX+VERSION;
 const ASSETS=[
   'index.html','manifest.json','css/style.css','css/race-control.css',
@@ -44,6 +44,18 @@ self.addEventListener('fetch',event=>{
     event.respondWith((async()=>{
         const cache=await caches.open(CACHE_NAME);
         return (await cache.match(key)) || fetch(req);
+    })());
+});
+
+// Activer la nouvelle version sur demande. Les autres onglets garderaient
+// l'ancienne interface avec les nouveaux fichiers : il faut d'abord les fermer.
+self.addEventListener('message',event=>{
+    if(event.data!=='rally-update' || !event.ports[0]) return;
+    event.waitUntil((async()=>{
+        const pages=await self.clients.matchAll({type:'window',includeUncontrolled:true});
+        const tabs=pages.filter(page=>page.url.startsWith(SCOPE)).length;
+        event.ports[0].postMessage({tabs});
+        if(tabs<=1) await self.skipWaiting();
     })());
 });
 

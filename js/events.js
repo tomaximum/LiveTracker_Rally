@@ -328,11 +328,14 @@ window.RallyEvents = (() => {
         localStorage.setItem(prefix+id,name);
         return id;
     }
-    async function switchTo(id) {
+    async function settle() {
         if (pending.size) throw Error('Attendez la fin des imports avant de changer de rallye.');
         await ready;
         await queue;
         await journalQueue.catch(()=>{});
+    }
+    async function switchTo(id) {
+        await settle();
         const url=new URL(location.href);
         if(id===base.id) url.searchParams.delete('rally');
         else url.searchParams.set('rally',id);
@@ -417,5 +420,5 @@ window.RallyEvents = (() => {
         });
     }
     document.addEventListener('DOMContentLoaded',init);
-    return {withdraw,missing,startCalculation,dismissRun,appendSport,sportRecords,current,simulation,entries,scoped,database,settingsKey,incidentKey,save,archive,create,check,restore,pending,init};
+    return {withdraw,missing,startCalculation,dismissRun,appendSport,sportRecords,current,simulation,entries,scoped,database,settingsKey,incidentKey,save,archive,create,check,restore,pending,settle,init};
 })();
