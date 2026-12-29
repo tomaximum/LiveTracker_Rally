@@ -1,4 +1,4 @@
-# Roadmap Rally Control
+# Roadmap Rally Live Tracker
 
 ## 1 · Telegram et accès organisateur
 
@@ -10,7 +10,7 @@ Préparer un accès organisateur sur invitation, avec refus par défaut et journ
 
 Le collecteur permanent reste à construire. Prévoir un point de réception Telegram en HTTPS, validation du secret du webhook, enregistrement durable avant acquittement, dédoublonnage par bot et identifiant de mise à jour, surveillance et reprise. Stocker le jeton côté serveur. Un seul collecteur par bot. Préparer le basculement et son retour arrière sans abandonner les mises à jour en attente.
 
-## 2 · V5 — Application mobile Rally Control maîtrisée par l’organisation
+## 2 · V5 — Application mobile Rally Live Tracker maîtrisée par l’organisation
 
 Prochaine étape produit directement après Telegram. Aucune intégration Traccar prévue. L’organisation détient les dépôts, les comptes de distribution, les identifiants d’application, les clés de signature et le service de collecte.
 

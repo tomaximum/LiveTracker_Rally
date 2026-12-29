@@ -203,7 +203,7 @@ class ExportTools {
             block(0,0,210,25,ink);
             block(0,25,210,1.2,[240,166,43]);
             style(9,true,[255,199,92]);
-            doc.text('RALLY CONTROL   /   '+title.toUpperCase(),margin,8);
+            doc.text('RALLY LIVE TRACKER   /   '+title.toUpperCase(),margin,8);
             style(9,false,white);
             doc.text(fit(mode+'   /   '+date,85),198,8,{align:'right'});
             style(16,true,white);

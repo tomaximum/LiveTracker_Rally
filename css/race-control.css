@@ -37,7 +37,7 @@
 @media(max-width:720px){#topbar .logo,#btn-wakelock{display:none!important}#event-sim{font-size:10px}#event-open{max-width:19vw}#topbar .topbar-actions{gap:4px}#topbar{gap:4px}}
 
 /* Poste de direction de course */
-#topbar .logo .dot{font:italic 900 14px system-ui;color:var(--on-accent);box-shadow:none;background:var(--accent)}
+#topbar .logo .dot{font:italic 900 12px system-ui;color:var(--on-accent);box-shadow:none;background:var(--accent)}
 #course-tools{background:var(--bg-secondary);border-bottom:1px solid var(--border)}
 #course-tools summary{font-weight:600;cursor:pointer;padding:14px 16px;color:var(--text-secondary)}
 #course-tools[open] summary{color:var(--accent)}

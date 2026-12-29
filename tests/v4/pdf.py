@@ -20,7 +20,7 @@ def check(page,folder,name,command):
         text=p.get_text()
         if 'Carte du parcours' in text:
             assert p.get_image_info() and 'Carte indisponible' not in text
-        assert 'Page ' in text and 'RALLY CONTROL' in text
+        assert 'Page ' in text and 'RALLY LIVE TRACKER' in text
         texts.append(' '.join(text.split()))
     print(name,len(doc),'pages')
     return texts

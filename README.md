@@ -1,4 +1,4 @@
-# Rally Control · LiveTracker Rally
+# Rally Live Tracker
 
 Suivi de rallye-raid et classement à partir de traces GPX, dans le navigateur et sans serveur. Le classement fonctionne sans bot Telegram. Les résultats restent provisoires jusqu’au contrôle de l’organisation.
 

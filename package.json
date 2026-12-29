@@ -1,6 +1,6 @@
 {
   "name": "livetracker-rally",
-  "version": "4.3.2",
+  "version": "4.3.3",
   "license": "GPL-3.0-or-later",
   "dependencies": {
     "jsdom": "^29.0.1"

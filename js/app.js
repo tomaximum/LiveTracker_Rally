@@ -39,7 +39,7 @@ const state = {
     wakeLock: null
 };
 
-const APP_VERSION = '4.3.2';
+const APP_VERSION = '4.3.3';
 
 const OFFLINE_TIMEOUT = 5 * 60 * 1000;
 
@@ -1089,7 +1089,7 @@ function playAlertSound() {
 
 function sendBrowserNotif(msg) {
     if (Notification.permission === 'granted') {
-        new Notification('🚨 LiveTrack Rally', { body: msg, icon: '' });
+        new Notification('🚨 Rally Live Tracker', { body: msg, icon: '' });
     }
 }
 
@@ -1410,7 +1410,7 @@ function initUI() {
                 const resp = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ chat_id: chatId, text: '✅ Test LiveTracker : les alertes de suivi sont opérationnelles !', parse_mode: 'HTML' })
+                    body: JSON.stringify({ chat_id: chatId, text: '✅ Test Rally Live Tracker : les alertes de suivi sont opérationnelles !', parse_mode: 'HTML' })
                 });
                 const res = await resp.json();
                 if (res.ok) {

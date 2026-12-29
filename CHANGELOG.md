@@ -1,5 +1,9 @@
 # Historique des versions
 
+## 4.3.3 · 29 décembre 2026
+
+**Nouveau nom.** L’application s’affiche sous le nom Rally Live Tracker : barre du haut, accueil, onglet, PDF et messages. Les rallyes et sauvegardes existants restent compatibles.
+
 ## 4.3.2 · 28 décembre 2026
 
 **Avis plus discret.** L’information sur l’envoi des fichiers devient une ligne de la page d’accueil et ne recouvre plus l’application.

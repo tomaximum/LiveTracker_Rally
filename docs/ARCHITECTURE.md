@@ -1,6 +1,6 @@
 # Architecture
 
-Rally Control est une application statique. Le navigateur exécute les modules chargés par index.html, conserve l’état et assure la communication avec Telegram. Le workflow de déploiement ne fait pas partie du traitement des positions.
+Rally Live Tracker est une application statique. Le navigateur exécute les modules chargés par index.html, conserve l’état et assure la communication avec Telegram. Le workflow de déploiement ne fait pas partie du traitement des positions.
 
 ## Carte des modules
 

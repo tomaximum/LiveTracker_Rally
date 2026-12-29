@@ -34,7 +34,7 @@ def main():
         handler=partial(Handler,directory=os.fspath(folder))
         with ThreadingHTTPServer(("127.0.0.1",args.port),handler) as server:
             url=f"http://127.0.0.1:{server.server_port}/"
-            print(f"Rally Control · {url}\nGarder cette fenêtre ouverte. Ctrl+C pour arrêter.",flush=True)
+            print(f"Rally Live Tracker · {url}\nGarder cette fenêtre ouverte. Ctrl+C pour arrêter.",flush=True)
             if not args.no_browser:
                 webbrowser.open(url)
             try:

@@ -1,6 +1,6 @@
 {
-  "name": "LiveTrack Rally",
-  "short_name": "LiveTrack",
+  "name": "Rally Live Tracker",
+  "short_name": "Rally Tracker",
   "description": "Suivi GPS en temps réel pour rallye",
   "start_url": "./index.html",
   "display": "standalone",

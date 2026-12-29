@@ -147,7 +147,7 @@ window.AdminRelay=(()=>{
         render();
         setTimeout(()=>{
             if(!active()) return;
-            message('🚀 Rally Control '+APP_VERSION+' démarré · '+(window.RallyEvents?.current?.name || 'Rallye'));
+            message('🚀 Rally Live Tracker '+APP_VERSION+' démarré · '+(window.RallyEvents?.current?.name || 'Rallye'));
             stats();
         },5000);
         setInterval(()=>{ if(active()) stats(); },600000);

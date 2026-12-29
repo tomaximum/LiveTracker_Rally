@@ -9,7 +9,7 @@ from browser import root,serve
 server=subprocess.Popen([sys.executable,"-u",str(root/"scripts"/"preview.py"),"--no-browser","--port","0"],
     stdout=subprocess.PIPE,text=True)
 try:
-    url=next(line.split(" · ")[1].strip() for line in server.stdout if line.startswith("Rally Control · "))
+    url=next(line.split(" · ")[1].strip() for line in server.stdout if line.startswith("Rally Live Tracker · "))
     with sync_playwright() as pw:
         browser=pw.chromium.launch(executable_path=os.getenv("CHROMIUM_BIN"))
         page=browser.new_page(service_workers="block")

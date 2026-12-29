@@ -1,4 +1,4 @@
-# Contribuer à Rally Control
+# Contribuer à Rally Live Tracker
 
 1. Partir de `testing` à jour, sur une branche `feature/…` ou `codex/…`, et ouvrir la demande de fusion vers `testing`. Ne rien envoyer directement sur `master`, dont chaque envoi publie le site.
 2. Documenter le problème avec un GPX synthétique minimal, les réglages, le résultat attendu et le résultat obtenu. Exclure les données réelles et les jetons.

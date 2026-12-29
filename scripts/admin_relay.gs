@@ -1,5 +1,5 @@
 /**
- * Relais administrateur de Rally Control, à installer dans Google Apps Script.
+ * Relais administrateur de Rally Live Tracker, à installer dans Google Apps Script.
  * Installation : docs/ADMIN_BOT.md
  *
  * Ne rien écrire de secret ici. Paramètres du projet > Propriétés du script :
@@ -13,7 +13,7 @@ function doPost(e) {
     var data = JSON.parse(e.postData.contents);
     if (data.type === 'test') {
       root_();
-      notify_('✅ Rally Control · relais connecté');
+      notify_('✅ Rally Live Tracker · relais connecté');
       return answer_(true, 'Relais connecté');
     }
     if (data.type === 'message') {
@@ -33,7 +33,7 @@ function doPost(e) {
 /** À lancer une fois depuis l'éditeur pour donner les autorisations et tester. */
 function installer() {
   root_();
-  notify_('✅ Rally Control · autorisations accordées');
+  notify_('✅ Rally Live Tracker · autorisations accordées');
   if (setting_('SHEET_ID', true)) SpreadsheetApp.openById(setting_('SHEET_ID')).getName();
 }
 

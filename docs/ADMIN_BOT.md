@@ -2,7 +2,7 @@
 
 Ce relais facultatif prévient votre bot Telegram admin et copie les fichiers de course dans votre Google Drive. Il est distinct du bot tracker, qui reçoit les positions et envoie les alertes pilotes.
 
-Un script Google privé garde le jeton du bot. Rally Control ne connaît que l'adresse de ce script. Elle se règle une fois sur GitHub pour tous les navigateurs, ou sur un seul appareil dans Paramètres. Elle n'est pas incluse dans les sauvegardes.
+Un script Google privé garde le jeton du bot. Rally Live Tracker ne connaît que l'adresse de ce script. Elle se règle une fois sur GitHub pour tous les navigateurs, ou sur un seul appareil dans Paramètres. Elle n'est pas incluse dans les sauvegardes.
 
 ## Ce qui est transmis
 
@@ -32,7 +32,7 @@ Un fichier identique n'est pas copié deux fois. Un fichier modifié est ajouté
 7. Choisir où régler l'adresse :
    - **Pour tous les navigateurs :** dans GitHub, **Settings → Secrets and variables → Actions → New repository secret**, nom `RELAY_URL`, valeur l'adresse en `/exec`. Relancer ensuite la dernière publication de `master` dans **Actions → Re-run all jobs**.
    - **Pour un seul appareil :** suivre l'étape 8.
-8. Dans Rally Control, ouvrir **Paramètres → Confidentialité**, coller l'adresse et cliquer sur **Tester et activer**. Une adresse saisie ici remplace celle du site sur cet appareil.
+8. Dans Rally Live Tracker, ouvrir **Paramètres → Confidentialité**, coller l'adresse et cliquer sur **Tester et activer**. Une adresse saisie ici remplace celle du site sur cet appareil.
 
 Archiver ensuite l'ancien déploiement du script V3 : son adresse a été publiée.
 
