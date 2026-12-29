@@ -11,6 +11,7 @@ NOW=json.loads((root/'package.json').read_text())['version']
 class Site(BaseHTTPRequestHandler):
     version=NOW
     suffix=b''
+    legacy=False
     def log_message(self,*args): pass
     def do_HEAD(self):
         self.send_response(200); self.end_headers()
@@ -20,6 +21,11 @@ class Site(BaseHTTPRequestHandler):
         if not re.fullmatch(r'index\.html|sw\.js|manifest\.json|(css|js)/[\w.-]+',name) or not file.is_file():
             return self.send_error(404)
         data=file.read_bytes().replace(NOW.encode(),Site.version.encode())+(Site.suffix if name=='sw.js' else b'')
+        if Site.legacy and name=='js/offline.js':
+            # Avant la 4.3.4 : version dans l'adresse du service worker, aucun bouton.
+            data=data.replace(b"'./sw.js'",b"'./sw.js?v='+APP_VERSION")
+            start,end=data.index(b"registration.addEventListener('updatefound'"),data.index(b'            lookup();\n')+len(b'            lookup();\n')
+            data=data[:start]+data[end:]
         self.send_response(200)
         self.send_header('Content-type',mimetypes.guess_type(file)[0] or 'text/plain')
         self.send_header('Cache-Control','max-age=600')
@@ -34,6 +40,13 @@ def fixtures(route):
     file=dict([('unpkg.com',root/'node_modules/leaflet/dist'/Path(req.path).name),('cdnjs.cloudflare.com',pdf)]).get(req.hostname)
     if not file or not file.is_file(): return route.abort()
     route.fulfill(path=file,headers={'Access-Control-Allow-Origin':'*'})
+
+def until(page,script,arg=None):
+    # wait_for_function n'attend pas le résultat d'une fonction asynchrone.
+    for _ in range(100):
+        if page.evaluate(script,arg): return
+        page.wait_for_timeout(100)
+    raise AssertionError('Délai dépassé : '+script)
 
 with sync_playwright() as pw:
     browser=pw.chromium.launch(executable_path=os.getenv('CHROMIUM_BIN'))
@@ -98,7 +111,7 @@ with sync_playwright() as pw:
     # Même version, réglage du site modifié : aucune annonce.
     Site.suffix=b'\n// relais abc\n'
     look()
-    page.wait_for_function("()=>navigator.serviceWorker.getRegistration().then(r=>!r.waiting && !r.installing)")
+    until(page,"()=>navigator.serviceWorker.getRegistration().then(r=>!r.waiting && !r.installing)")
     expect(q('#app-update')).to_be_hidden()
 
     # Recherche périodique sans aucune action.
@@ -108,6 +121,29 @@ with sync_playwright() as pw:
     Site.version='9.0.2'
     page.clock.fast_forward(601000)
     expect(q('#app-update-text')).to_contain_text('9.0.2',timeout=15000)
+    ctx.close()
+
+    # Depuis une 4.2 ou 4.3, un rechargement suffit. Une version plus ancienne attend.
+    for old,taken in (('4.2.0',True),('4.3.3',True),('4.1.0',False)):
+        Site.version,Site.legacy=old,True
+        ctx=browser.new_context()
+        ctx.route('**/*',fixtures)
+        page=tab()
+        page.wait_for_function('()=>!!navigator.serviceWorker.controller')
+        assert version(page)==old
+        other=tab()
+        Site.version,Site.legacy='9.0.3',False
+        page.reload()
+        page.wait_for_load_state('load')
+        until(page,'''async v=>{const r=await navigator.serviceWorker.getRegistration();
+            return v ? !r.waiting && !r.installing && (await caches.keys()).every(k=>k.endsWith('9.0.3')) : !!r.waiting;}''',taken)
+        page.reload()
+        page.wait_for_load_state('load')
+        assert version(page)==('9.0.3' if taken else old),(old,version(page))
+        if taken:
+            until(page,"()=>navigator.serviceWorker.getRegistration().then(r=>r.active?.scriptURL.endsWith('/sw.js') && !r.waiting && !r.installing)")
+            expect(page.locator('#app-update')).to_be_hidden()
+        ctx.close()
     assert not errors,errors
     browser.close()
 print('Mises à jour : recherche, annonce, report, onglets multiples et installation OK')

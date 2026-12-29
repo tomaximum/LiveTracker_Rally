@@ -1,5 +1,9 @@
 # Historique des versions
 
+## 4.3.5 · 29 décembre 2026
+
+**Sortir des anciennes versions.** Depuis une version 4.2 ou 4.3, un rechargement de la page suffit pour recevoir la nouvelle version. Il n’est plus nécessaire de fermer tous les onglets.
+
 ## 4.3.4 · 29 décembre 2026
 
 **Mises à jour en un clic.** L’application cherche une nouvelle version à l’ouverture, au retour sur l’onglet et toutes les 10 minutes, puis propose « Mettre à jour ». Elle ne se recharge jamais seule. « Mes rallyes » permet de lancer la recherche à la main.

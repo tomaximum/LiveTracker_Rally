@@ -1,7 +1,7 @@
 'use strict';
 const SCOPE=self.registration.scope;
 const PREFIX='rally-control:'+SCOPE+':';
-const VERSION='4.3.4';
+const VERSION='4.3.5';
 const CACHE_NAME=PREFIX+VERSION;
 const ASSETS=[
   'index.html','manifest.json','css/style.css','css/race-control.css',
@@ -25,6 +25,11 @@ self.addEventListener('install',event=>event.waitUntil((async()=>{
     const cache=await caches.open(CACHE_NAME);
     await cache.addAll(ASSETS.map(fresh));
     await Promise.allSettled(ICONS.map(url=>cache.add(fresh(url))));
+    // Avant la 4.3.4, l'interface n'a pas de bouton de mise à jour. Les 4.2 et 4.3
+    // partagent ce moteur de calcul : prendre le relais, visible au prochain chargement.
+    const active=self.registration.active;
+    const old=active && new URL(active.scriptURL).searchParams.get('v');
+    if(/^4\.[23]\.\d+$/.test(old || '')) await self.skipWaiting();
 })()));
 
 self.addEventListener('activate',event=>event.waitUntil((async()=>{
