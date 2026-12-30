@@ -37,7 +37,6 @@
 @media(max-width:720px){#topbar .logo,#btn-wakelock{display:none!important}#event-sim{font-size:10px}#event-open{max-width:19vw}#topbar .topbar-actions{gap:4px}#topbar{gap:4px}}
 
 /* Poste de direction de course */
-#topbar .logo .dot{font:italic 900 12px system-ui;color:var(--on-accent);box-shadow:none;background:var(--accent)}
 #course-tools{background:var(--bg-secondary);border-bottom:1px solid var(--border)}
 #course-tools summary{font-weight:600;cursor:pointer;padding:14px 16px;color:var(--text-secondary)}
 #course-tools[open] summary{color:var(--accent)}
@@ -342,7 +341,6 @@
 .wizard-card {max-width:520px}
 .wizard-header {text-align:left;padding:30px}
 .rc-brand {display:flex;align-items:center;gap:12px;font:750 19px system-ui;color:var(--text-primary)}
-.rc-brand span {background:var(--accent);color:var(--on-accent);padding:7px 8px;border-radius:8px;font:italic 900 17px system-ui;letter-spacing:-1px}
 #wiz-launch h1 {font:600 14px system-ui;color:var(--text-secondary);margin:25px 0 12px}
 #wiz-launch button,#wiz-back,#rr-desk button,#pilot-clear,#rr-show-all {
     background:var(--bg-card);color:var(--text-primary);border:1px solid var(--border);border-radius:10px;

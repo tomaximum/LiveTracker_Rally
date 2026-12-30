@@ -1,5 +1,9 @@
 # Historique des versions
 
+## 4.3.8 · 30 décembre 2026
+
+**Logo.** La nouvelle icône remplace « RLT » en haut de l’application et sur la page d’accueil.
+
 ## 4.3.7 · 30 décembre 2026
 
 **Nouvelle icône.** Une piste, une flèche GPS et son signal sur fond bordeaux. Versions adaptées à l’onglet du navigateur, à l’iPhone et aux icônes rondes d’Android. Les dessins sources sont dans `icons/src`, et `scripts/make_icons.py` recrée les images.
