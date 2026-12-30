@@ -2,7 +2,7 @@
 
 ## 4.3.8 · 30 décembre 2026
 
-**Logo.** La nouvelle icône remplace « RLT » en haut de l’application et sur la page d’accueil.
+**Logo.** La nouvelle icône remplace « RLT » en haut de l’application et sur la page d’accueil. Le titre reste sur une ligne : sur un écran étroit, il n’agrandit plus le bandeau aux dépens du replay.
 
 ## 4.3.7 · 30 décembre 2026
 

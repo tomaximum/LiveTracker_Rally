@@ -69,5 +69,11 @@ with sync_playwright() as pw:
     check_layout()
     assert page.evaluate("""()=>{const map=rrState.map.map;
         return map.getZoom()===13 && map.project(map.getCenter()).distanceTo(map.project([45,3]))<2}""")
+    # Une police système large ne doit pas agrandir le bandeau aux dépens du replay.
+    page.add_style_tag(content='*{font-family:"DejaVu Sans",Verdana,sans-serif!important}')
+    for w in (1024,900,844,812,780):
+        page.set_viewport_size(dict(width=w,height=375))
+        assert q("#topbar").bounding_box()["height"]<=57,w
+        assert page.evaluate("()=>document.querySelector('#topbar').scrollWidth<=innerWidth"),w
     assert not errors,errors
     browser.close()
