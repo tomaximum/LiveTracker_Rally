@@ -22,10 +22,15 @@ with tempfile.TemporaryDirectory() as tmp:
     site=base/"site"
     build(src,site)
     assert {p.relative_to(site).as_posix() for p in site.rglob("*") if p.is_file()}==set(ASSETS)
-    for path,size in [("favicon.png",180),("icons/icon-512.png",512)]:
+    for path,size in [("favicon.png",64),("icons/icon-192.png",192),("icons/icon-512.png",512),
+                      ("icons/icon-maskable-512.png",512),("icons/apple-touch-icon.png",180)]:
         header=(site/path).read_bytes()[:24]
         assert header[:8]==bytes.fromhex("89504e470d0a1a0a")
         assert header[16:]==size.to_bytes(4,"big")*2
+    for icon in json.loads((site/"manifest.json").read_text())["icons"]:
+        assert icon["src"] in ASSETS
+        width=int.from_bytes((site/icon["src"]).read_bytes()[16:20],"big")
+        assert icon["sizes"]==f"{width}x{width}",icon
     html=(site/"index.html").read_text()
     for path in re.findall(r'(?:src|href)="([^"?#]+)',html):
         if not path.startswith("https://"):

@@ -32,7 +32,7 @@ Après préparation du cache, le calcul, le replay et les exports restent dispon
 
 ## Essayer en cinq minutes
 
-1. Télécharger le ZIP de la branche voulue et le décompresser. Sur Mac avec Python 3, ouvrir **Lancer-Rally-Control.command**. Depuis un terminal, lancer `python3 scripts/preview.py`. Sur Linux, installer ImageMagick. Le navigateur ouvre [la préproduction locale](http://127.0.0.1:8758/). Garder le terminal ouvert. Prévoir une connexion au premier chargement.
+1. Télécharger le ZIP de la branche voulue et le décompresser. Sur Mac avec Python 3, ouvrir **Lancer-Rally-Control.command**. Depuis un terminal, lancer `python3 scripts/preview.py`. Le navigateur ouvre [la préproduction locale](http://127.0.0.1:8758/). Garder le terminal ouvert. Prévoir une connexion au premier chargement.
 2. Ouvrir **Mes rallyes → Simulation indépendante**, choisir **Zagora fictif**, six pilotes et les six scénarios mélangés.
 3. Choisir **Créer et ouvrir la simulation**, puis **Calculer**. Conserver le mode scratch et valider.
 4. Vérifier les quatre classés et les deux dossiers à vérifier. Examiner une coupure, revenir au tableau puis télécharger une fiche PDF.
@@ -50,7 +50,7 @@ Une simulation possède son propre stockage et sa collecte Telegram est arrêté
 | Développer | [Contribuer](CONTRIBUTING.md) · [Architecture](docs/ARCHITECTURE.md) · [Données](docs/DATA_MODEL.md) · [Tests](docs/TESTING.md) · [Publication](docs/DEPLOYMENT.md) |
 | Suivre le projet | [Versions](CHANGELOG.md) · [Feuille de route](docs/ROADMAP.md) · [Mesures 4.2](docs/V42.md) · [Dossier mobile](mobile/README.md) · [Historique V4](docs/V4.md) |
 
-Sous Node 24, `npm ci` puis `npm test` lancent les tests rapides. La recette complète utilise aussi Python, Chromium et ImageMagick.
+Sous Node 24, `npm ci` puis `npm test` lancent les tests rapides. La recette complète utilise aussi Python et Chromium.
 
 ## Données personnelles
 

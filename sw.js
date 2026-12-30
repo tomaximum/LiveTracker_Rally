@@ -1,7 +1,7 @@
 'use strict';
 const SCOPE=self.registration.scope;
 const PREFIX='rally-control:'+SCOPE+':';
-const VERSION='4.3.6';
+const VERSION='4.3.7';
 const CACHE_NAME=PREFIX+VERSION;
 const ASSETS=[
   'index.html','manifest.json','css/style.css','css/race-control.css',
@@ -14,7 +14,7 @@ const ASSETS=[
   'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css',
   'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js'
 ].map(path=>new URL(path,SCOPE).href);
-const ICONS=['favicon.png','icons/icon-512.png'].map(path=>new URL(path,SCOPE).href);
+const ICONS=['favicon.png','icons/icon-192.png','icons/icon-512.png','icons/icon-maskable-512.png','icons/apple-touch-icon.png'].map(path=>new URL(path,SCOPE).href);
 const allowed=new Set([...ASSETS,...ICONS]);
 const entry=new URL('index.html',SCOPE).href;
 

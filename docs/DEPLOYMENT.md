@@ -2,13 +2,13 @@
 
 ## Lancer l’application sur un poste d’essai
 
-Extraire l’archive dans un dossier de confiance. Sur Mac, ouvrir `Lancer-Rally-Control.command` ou lancer `python3 scripts/preview.py` depuis la racine. Le lanceur utilise Python 3 et sips ou ImageMagick. Il crée un paquet temporaire, ouvre le navigateur sur 127.0.0.1 au port 8758 et attend Ctrl+C. Ce serveur ne reçoit pas de connexions distantes.
+Extraire l’archive dans un dossier de confiance. Sur Mac, ouvrir `Lancer-Rally-Control.command` ou lancer `python3 scripts/preview.py` depuis la racine. Le lanceur utilise Python 3. Il crée un paquet temporaire, ouvre le navigateur sur 127.0.0.1 au port 8758 et attend Ctrl+C. Ce serveur ne reçoit pas de connexions distantes.
 
 En cas de port occupé, essayer `python3 scripts/preview.py --port 8759`. Un autre port correspond à une autre origine et à un autre stockage. Pour retrouver les données, conserver le même navigateur et le même port. La fermeture du serveur supprime le paquet temporaire, sans effacer le stockage du navigateur.
 
 ## Construire une préproduction locale
 
-Installer Python 3.12 et ImageMagick ou utiliser sips sur Mac. Depuis une copie de confiance de la révision retenue, choisir un dossier de sortie neuf. Le script refuse un dossier existant et interrompt la construction en cas de fichier requis absent, de lien symbolique ou de marqueur interdit. Ne pas réutiliser un dossier partiellement produit.
+Installer Python 3.12. Depuis une copie de confiance de la révision retenue, choisir un dossier de sortie neuf. Le script refuse un dossier existant et interrompt la construction en cas de fichier requis absent, de lien symbolique ou de marqueur interdit. Ne pas réutiliser un dossier partiellement produit.
 
 ```sh
 python3 scripts/build_site.py _site

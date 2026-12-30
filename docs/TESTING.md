@@ -2,7 +2,7 @@
 
 ## Installation reproductible
 
-Utiliser Node 24, Python 3.12 et ImageMagick (commande magick ou convert). Depuis la racine dans un terminal Unix, créer un environnement Python et installer les dépendances. Les PDF sont produits avec la même version de jsPDF que la page.
+Utiliser Node 24 et Python 3.12. Depuis la racine dans un terminal Unix, créer un environnement Python et installer les dépendances. Les PDF sont produits avec la même version de jsPDF que la page.
 
 ```sh
 npm ci --ignore-scripts

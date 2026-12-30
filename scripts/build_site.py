@@ -4,12 +4,12 @@ import hashlib
 import os
 import re
 from pathlib import Path
-from shutil import copyfile, which
-from subprocess import run
+from shutil import copyfile
 
 ROOT = Path(__file__).resolve().parents[1]
 ASSETS = (
-    "index.html", "maj.html", "LICENSE", "sw.js", "manifest.json", "favicon.png", "icons/icon-512.png",
+    "index.html", "maj.html", "LICENSE", "sw.js", "manifest.json", "favicon.png",
+    "icons/icon-512.png", "icons/icon-192.png", "icons/icon-maskable-512.png", "icons/apple-touch-icon.png",
     "css/style.css", "css/race-control.css",
     *("js/"+module+".js" for module in (
         "admin-relay", "alerts", "app", "checks", "events", "export", "geo", "gpx", "live-import", "map",
@@ -48,17 +48,9 @@ def build(source, destination, relay=""):
         target=destination / name
         target.parent.mkdir(parents=True, exist_ok=True)
         if name.endswith(".png"):
-            # Les originaux historiques sont des JPEG 1024 px avec une extension PNG.
-            size="512" if name.startswith("icons/") else "180"
-            tool=which("magick") or which("convert")
-            if which("sips") and not which("magick"):
-                run(["sips","-s","format","png","-Z",size,str(src),"--out",str(target)],check=True)
-            elif tool:
-                run([tool,str(src),"-strip","-resize",size+"x"+size,"PNG:"+str(target)],check=True)
-            else:
-                raise RuntimeError("Installer ImageMagick ou utiliser sips sur macOS.")
-        else:
-            copyfile(src, target)
+            if src.read_bytes()[:8]!=b"\x89PNG\r\n\x1a\n":
+                raise ValueError(f"Image PNG attendue : {name}")
+        copyfile(src, target)
     if relay:
         add_relay(destination,relay)
     print("Relais administrateur : "+("actif pour ce site" if relay else "absent"))

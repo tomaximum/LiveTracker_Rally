@@ -1,5 +1,9 @@
 # Historique des versions
 
+## 4.3.7 · 30 décembre 2026
+
+**Nouvelle icône.** Une piste, une flèche GPS et son signal sur fond bordeaux. Versions adaptées à l’onglet du navigateur, à l’iPhone et aux icônes rondes d’Android. Les dessins sources sont dans `icons/src`, et `scripts/make_icons.py` recrée les images.
+
 ## 4.3.6 · 30 décembre 2026
 
 **Licence.** Le projet passe en « Tous droits réservés ». Les versions jusqu’à la 4.3.5 gardent leur licence MIT ou GPL. Aucun changement de fonctionnement.
