@@ -1,5 +1,7 @@
 # Contribuer à Rally Live Tracker
 
+Le code est sous [droits réservés](LICENSE). Toute contribution extérieure demande un accord écrit préalable avec l’auteur, y compris sur la cession des droits.
+
 1. Partir de `testing` à jour, sur une branche `feature/…` ou `codex/…`, et ouvrir la demande de fusion vers `testing`. Ne rien envoyer directement sur `master`, dont chaque envoi publie le site.
 2. Documenter le problème avec un GPX synthétique minimal, les réglages, le résultat attendu et le résultat obtenu. Exclure les données réelles et les jetons.
 3. Séparer lecture XML, géométrie, calcul et rendu. Éviter les accès au DOM dans le moteur. Conserver les unités et les identifiants stables. Une modification du format de sauvegarde nécessite un test de migration.

@@ -1,5 +1,9 @@
 # Historique des versions
 
+## 4.3.6 · 30 décembre 2026
+
+**Licence.** Le projet passe en « Tous droits réservés ». Les versions jusqu’à la 4.3.5 gardent leur licence MIT ou GPL. Aucun changement de fonctionnement.
+
 ## 4.3.5 · 29 décembre 2026
 
 **Sortir des anciennes versions.** Depuis une version 4.2 ou 4.3, un rechargement de la page suffit pour recevoir la nouvelle version. Il n’est plus nécessaire de fermer tous les onglets. La page `maj.html` force la mise à jour d’un navigateur bloqué, sans effacer les rallyes.

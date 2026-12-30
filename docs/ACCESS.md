@@ -21,7 +21,7 @@ Limiter les journaux à l’heure, l’identité, l’action, l’épreuve et le
 3. Vérifier l’alerte administrateur et la récupération de compte. Prévoir une solution locale de secours protégée sur le poste de course.
 4. Retirer la publication publique après validation explicite. Contrôler les anciennes copies en cache sur les appareils gérés. Une copie déjà téléchargée et utilisable hors ligne ne peut être révoquée ou auditée à distance de façon garantie.
 
-Le contrôle du service hébergé ne donne pas le contrôle des copies du code déjà distribuées sous GPL. Conserver la licence et les mentions applicables. Examiner séparément le périmètre et les licences du futur client mobile.
+Le contrôle du service hébergé ne donne pas le contrôle des copies du code déjà distribuées sous MIT ou GPL, jusqu’à la version 4.3.5. Conserver les mentions applicables. Examiner séparément le périmètre et les licences du futur client mobile.
 
 ## Références
 

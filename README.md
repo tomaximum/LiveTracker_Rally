@@ -58,6 +58,6 @@ Le jeton du bot est enregistré dans le navigateur du poste. Les archives JSON p
 
 ## Licence
 
-GNU GPL version 3 ou ultérieure (`GPL-3.0-or-later`). Voir [LICENSE](LICENSE). Les bibliothèques tierces conservent leurs licences respectives.
+Tous droits réservés à partir de la version 4.3.6. Le code est consultable, mais sa réutilisation demande un accord écrit. Voir [LICENSE](LICENSE). Les versions antérieures et les bibliothèques tierces conservent leurs licences respectives.
 
 Développé par Antigravity et Tomaximum.
